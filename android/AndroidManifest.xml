@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="net.lazoo.app"
-    android:versionCode="66"
-    android:versionName="3">
+    android:versionCode="67"
+    android:versionName="4">
     <!-- La APK lleva su propio número («App N»), aparte del de LaZoo (el .exe).
          Solo sube si cambia algo de android/; versionCode = 63 + N y nunca baja. -->
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- App 2: «Seguir viendo en el móvil» abre el vídeo en Brave (o en el navegador). -->
     <queries>
@@ -36,5 +38,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- App 4: avisar al PC de una llamada aunque la app esté en el bolsillo.
+             specialUse: no usa micrófono, contactos ni el registro de llamadas. -->
+        <service
+            android:name=".LlamadaService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Detectar una llamada por el modo de audio del sistema y avisarle al PC, sin micrófono ni contactos." />
+        </service>
     </application>
 </manifest>

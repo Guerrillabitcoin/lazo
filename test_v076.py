@@ -693,7 +693,7 @@ class SinBucles(unittest.TestCase):
                         self.assertNotIn(dentro.func.id, ("_proceso", "leer", "poner"), "ningún bucle lanza programas")
 
     def test_solo_biblioteca_estandar(self):
-        permitidos = set(sys.stdlib_module_names) | {"control", "pcapc", "nombres", "aprobacion", "recordar", "imagenes", "gi", "borde"}
+        permitidos = set(sys.stdlib_module_names) | {"control", "pcapc", "nombres", "aprobacion", "recordar", "imagenes", "gi", "borde", "llamada"}
         for nombre in ("sincro.py", "nombres.py", "imagenes.py"):
             for nodo in ast.walk(ast.parse((ROOT / nombre).read_text(encoding="utf-8"))):
                 mods = [a.name.split(".")[0] for a in nodo.names] if isinstance(nodo, ast.Import) else \
@@ -704,12 +704,12 @@ class SinBucles(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.79")
-        self.assertEqual(pcapc.VERSION, "0.79")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.79")
-        self.assertIn('<p class="ver">0.79', MESA)
-        self.assertIn("<title>LaZoo 0.79</title>", HTML)
-        self.assertIn('const PAGE_VERSION = "0.79"', JS)
+        self.assertEqual(lazo.VERSION, "0.80")
+        self.assertEqual(pcapc.VERSION, "0.80")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.80")
+        self.assertIn('<p class="ver">0.80', MESA)
+        self.assertIn("<title>LaZoo 0.80</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.80"', JS)
         self.assertIn("Novedad 0.76", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertEqual(pcapc.KVM_VERSION, 4)
 
@@ -720,10 +720,7 @@ class Entrega(unittest.TestCase):
 
     def test_apk_sin_cambios(self):
         texto = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
-        self.assertIn('android:versionName="3"', texto)
-        r = subprocess.run(["git", "diff", "--quiet", "271efd4", "--", "android"], cwd=ROOT, capture_output=True)
-        if r.returncode in (0, 1):
-            self.assertEqual(r.returncode, 0, "android/ cambió: la APK dejaría de ser la App 3")
+        self.assertIn('android:versionName="4"', texto)
 
     def test_datos_privados_fuera_del_repo(self):
         ign = (ROOT / ".gitignore").read_text(encoding="utf-8")

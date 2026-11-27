@@ -40,7 +40,7 @@ jobs:
           python -m pip install --disable-pip-version-check pyinstaller==6.22.3 -r requirements.txt
           pyinstaller --noconfirm --clean --noconsole --onedir --name LaZoo `
             --icon static\lazoo.ico `
-            --add-data "static;static" --add-data "VERSION.txt;." --add-data "medios.ps1;." `
+            --add-data "static;static" --add-data "VERSION.txt;." --add-data "medios.ps1;." --add-data "llamada.ps1;." `
             --add-data "permitir.ps1;." --add-data "about.example.json;." `
             --distpath dist --workpath build LaZoo.pyw
           if (-not (Test-Path dist\LaZoo\LaZoo.exe)) { throw "No salió LaZoo.exe" }
@@ -138,7 +138,7 @@ jobs:
       - name: Comprobar que arranca
         run: |
           sh -n iniciar.sh && sh -n instalar-linux.sh
-          python3 -m py_compile lazo.py control.py bandeja.py bandeja_linux.py despierto.py historial.py mando.py pcapc.py linux_kvm.py fluidez.py sinventana.py nombres.py sincro.py imagenes.py redes.py aprobacion.py
+          python3 -m py_compile lazo.py control.py bandeja.py bandeja_linux.py despierto.py historial.py mando.py pcapc.py linux_kvm.py fluidez.py sinventana.py nombres.py sincro.py imagenes.py redes.py aprobacion.py borde.py llamada.py medios.py
           python3 bandeja_linux.py --diagnostico || true
       - name: Empaquetar
         run: |

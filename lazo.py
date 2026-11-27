@@ -33,6 +33,7 @@ import sigues
 import anuncios
 import patrocinios
 import despierto
+import llamada
 import sobre
 import fluidez
 import nombres
@@ -43,7 +44,7 @@ import redes
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IMG_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
-VERSION = "0.79"
+VERSION = "0.80"
 pcapc.VERSION = VERSION  # 0.70: el User-Agent de «Controlar otro PC» lleva la versión
 PROTO = 2  # 0.57: versión del emparejamiento (saludo X25519 de 0.54). El móvil la compara.
 PAIRING = protocol.Pairing()
@@ -259,6 +260,8 @@ def connection_info() -> dict:
                                       "categorias", "todas", "por_categoria", "ultimo_salto", "entero")},
         "despierto": despierto.DESPIERTO.status()["on"],
         "despierto_activo": despierto.DESPIERTO.status()["activo"],
+        "silencio_llamada": llamada.SILENCIO.status()["on"],
+        "silencio_llamada_activo": llamada.SILENCIO.status()["activo"],
         "approve_where": approve_where(),
         "version": VERSION,
         "diag": conn_diag(),
@@ -355,6 +358,7 @@ def kick_device(who: str) -> bool:
     pcapc.RECEPCION.cortar(who)  # 0.70: si era un PC que controlaba este, se corta ya (y suelta las teclas)
     PAIRING.phone_gone(who)
     PAIRING.away_gone(who)
+    llamada.SILENCIO.aviso_desconexion(who)
     conn_log(f"{who[:4]} expulsado" if done else f"{who[:4]} expulsar: no estaba")
     return done
 
@@ -800,6 +804,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/despierto":
             self._guard(lambda _body: despierto.DESPIERTO.status())
             return
+        if path == "/api/llamada":
+            self._guard(lambda _body: llamada.SILENCIO.status())
+            return
         if path == "/api/status":
             self._guard(lambda _body: {**control.status(), **pcapc.para_movil(), "version": VERSION,
                                        "movil_nombre": aprobacion.APODOS.get(self.peer or "", es_pc=False)})
@@ -916,6 +923,7 @@ class Handler(BaseHTTPRequestHandler):
             conn_log(f"{who[:4]} deja de controlar este PC ({why})")
         finally:
             PAIRING.phone_gone(who)
+            llamada.SILENCIO.aviso_desconexion(who)
             self.close_connection = True
             try:
                 sock.shutdown(socket.SHUT_RDWR)
@@ -1116,6 +1124,16 @@ class Handler(BaseHTTPRequestHandler):
             # 0.63: mantener el PC despierto mientras se usa desde el móvil (despierto.py).
             self._guard(lambda body: despierto.DESPIERTO.set_on(body.get("on")))
             return
+        if path == "/api/llamada":
+            # 0.80: el Panel enciende o apaga el silencio; el móvil avisa de una llamada.
+            def _llamada(body: dict) -> dict:
+                if body.get("desde") == "movil":
+                    return llamada.SILENCIO.aviso_movil(self._who(), body.get("on"))
+                if "on" in body:
+                    return llamada.SILENCIO.set_on(body.get("on"))
+                return llamada.SILENCIO.status()
+            self._guard(_llamada)
+            return
         if path.startswith("/api/pcapc/"):
             self._local_only(lambda body: self._pcapc(path.rsplit("/", 1)[-1], body))  # 0.70: solo el Panel de este PC
             return
@@ -1179,7 +1197,9 @@ class Handler(BaseHTTPRequestHandler):
             self._local_only(lambda _body: control.choose_photos_dir())
             return
         if path == "/api/bye":
-            PAIRING.phone_gone(parse_qs(urlsplit(self.path).query).get("i", [self._who()])[0])
+            who = parse_qs(urlsplit(self.path).query).get("i", [self._who()])[0]
+            PAIRING.phone_gone(who)
+            llamada.SILENCIO.aviso_desconexion(who)
             self._send(200, {"ok": True})
             return
         if path == "/api/dispositivos/renombrar":  # 0.71: nombre propio, solo desde este PC
@@ -1715,6 +1735,8 @@ def start(argv: list[str] | None = None, console: bool = True):
                         help="No contesta el aviso «¿Sigues ahí?» de YouTube (igual que LAZO_SIN_SIGUES=1)")
     parser.add_argument("--sin-despierto", action="store_true",
                         help="Deja que Windows bloquee o suspenda el PC aunque se use desde el móvil (igual que LAZO_SIN_DESPIERTO=1)")
+    parser.add_argument("--sin-llamada", action="store_true",
+                        help="No pausa YouTube ni la música al recibir una llamada (igual que LAZO_SIN_LLAMADA=1)")
     parser.add_argument("--sin-anuncios", action="store_true",
                         help="No salta los anuncios de YouTube (igual que LAZO_SIN_ANUNCIOS=1)")
     parser.add_argument("--sin-patrocinios", action="store_true",
@@ -1747,6 +1769,8 @@ def start(argv: list[str] | None = None, console: bool = True):
         patrocinios.PATROCINIOS.on = True  # 0.65: solo esta sesión (viene apagado de serie)
     if args.sin_despierto:
         despierto.DESPIERTO.disabled = True
+    if args.sin_llamada:
+        llamada.SILENCIO.disabled = True
     if args.sin_portapapeles:
         control.CLIP_WATCH.enabled = False
     APPROVALS.auto = args.auto_aprobar or os.environ.get("LAZO_AUTOAPPROVE") == "1"
@@ -1847,6 +1871,10 @@ def start(argv: list[str] | None = None, console: bool = True):
         pass
     try:
         despierto.watch()
+    except Exception:
+        pass
+    try:
+        llamada.watch()
     except Exception:
         pass
     try:

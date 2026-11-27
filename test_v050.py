@@ -54,10 +54,10 @@ def bursty(seconds=2.0, seed=1):
 
 class Version(unittest.TestCase):
     def test_version(self) -> None:
-        self.assertEqual(lazo.VERSION, "0.79")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.79")
-        self.assertIn('android:versionName="3"', APK)
-        self.assertIn('android:versionCode="66"', APK)
+        self.assertEqual(lazo.VERSION, "0.80")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.80")
+        self.assertIn('android:versionName="4"', APK)
+        self.assertIn('android:versionCode="67"', APK)
 
 
 class Continuo(unittest.TestCase):

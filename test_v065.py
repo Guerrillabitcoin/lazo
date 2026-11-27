@@ -342,19 +342,19 @@ class App2(unittest.TestCase):
         self.assertIn('<package android:name="com.brave.browser" />', APK)
 
     def test_numero(self):
-        self.assertIn('android:versionName="3"', APK)
-        self.assertIn('android:versionCode="66"', APK)
+        self.assertIn('android:versionName="4"', APK)
+        self.assertIn('android:versionCode="67"', APK)
 
 
 class Version(unittest.TestCase):
     def test_065(self):
-        self.assertEqual(lazo.VERSION, "0.79")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.79")
-        self.assertIn('const PAGE_VERSION = "0.79"', JS)
-        self.assertIn("<title>LaZoo 0.79</title>", HTML)
-        self.assertIn('<p class="ver">0.79', MESA)
+        self.assertEqual(lazo.VERSION, "0.80")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.80")
+        self.assertIn('const PAGE_VERSION = "0.80"', JS)
+        self.assertIn("<title>LaZoo 0.80</title>", HTML)
+        self.assertIn('<p class="ver">0.80', MESA)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("# LaZoo 0.79", readme)
+        self.assertIn("# LaZoo 0.80", readme)
         self.assertIn("**Novedad 0.65:**", readme)
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("mando.py", agents)

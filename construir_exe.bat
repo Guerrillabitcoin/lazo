@@ -8,7 +8,7 @@ python -m venv "%VENV%" || goto :fail
 "%VENV%\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check pyinstaller -r requirements.txt || goto :fail
 "%VENV%\Scripts\pyinstaller.exe" --noconfirm --clean --noconsole --onedir --name LaZoo ^
   --icon static\lazoo.ico ^
-  --add-data "static;static" --add-data "VERSION.txt;." --add-data "medios.ps1;." ^
+  --add-data "static;static" --add-data "VERSION.txt;." --add-data "medios.ps1;." --add-data "llamada.ps1;." ^
   --add-data "permitir.ps1;." --add-data "about.example.json;." ^
   --distpath dist --workpath build LaZoo.pyw || goto :fail
 rmdir /s /q "%VENV%"

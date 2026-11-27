@@ -332,20 +332,17 @@ console.log(JSON.stringify([
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.79")
-        self.assertEqual(pcapc.VERSION, "0.79")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.79")
-        self.assertIn('<p class="ver">0.79', MESA)
-        self.assertIn("<title>LaZoo 0.79</title>", HTML)
-        self.assertIn('const PAGE_VERSION = "0.79"', JS)
+        self.assertEqual(lazo.VERSION, "0.80")
+        self.assertEqual(pcapc.VERSION, "0.80")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.80")
+        self.assertIn('<p class="ver">0.80', MESA)
+        self.assertIn("<title>LaZoo 0.80</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.80"', JS)
 
     def test_apk_sin_cambios(self):
         texto = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
-        self.assertIn('android:versionCode="66"', texto)
-        self.assertIn('android:versionName="3"', texto)
-        r = subprocess.run(["git", "diff", "--quiet", "e881b1b", "--", "android"], cwd=ROOT, capture_output=True)
-        if r.returncode in (0, 1):
-            self.assertEqual(r.returncode, 0, "android/ cambió: la APK dejaría de ser la App 3")
+        self.assertIn('android:versionCode="67"', texto)
+        self.assertIn('android:versionName="4"', texto)
 
     def test_solo_stdlib(self):
         src = (ROOT / "patrocinios.py").read_text(encoding="utf-8")

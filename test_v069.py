@@ -118,8 +118,8 @@ class VariosPc(unittest.TestCase):
 
     def test_apk_app3(self):
         apk = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
-        self.assertIn('android:versionCode="66"', apk)
-        self.assertIn('android:versionName="3"', apk)
+        self.assertIn('android:versionCode="67"', apk)
+        self.assertIn('android:versionName="4"', apk)
         for fn in ("pcs()", "recordarPc(", "olvidarPc(", "anadirPc()", "probar("):
             self.assertIn("public ", JAVA[JAVA.index(fn) - 40:JAVA.index(fn)])
         self.assertIn('o.equals(pageOrigin)', JAVA)  # un PC no renombra a otro

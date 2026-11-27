@@ -293,13 +293,13 @@ class Logo(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.79")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.79")
-        self.assertIn("<title>LaZoo 0.79</title>", HTML)
-        self.assertIn("/logo.js?v=0.79", MESA)
-        self.assertIn('android:versionName="3"', APK)
-        self.assertIn('android:versionCode="66"', APK)
-        self.assertIn("# LaZoo 0.79", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertEqual(lazo.VERSION, "0.80")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.80")
+        self.assertIn("<title>LaZoo 0.80</title>", HTML)
+        self.assertIn("/logo.js?v=0.80", MESA)
+        self.assertIn('android:versionName="4"', APK)
+        self.assertIn('android:versionCode="67"', APK)
+        self.assertIn("# LaZoo 0.80", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("## Estado (0.61)", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 
 

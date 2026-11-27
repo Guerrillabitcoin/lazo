@@ -463,23 +463,20 @@ class Panel(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.79")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.79")
+        self.assertEqual(lazo.VERSION, "0.80")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.80")
         import pcapc
-        self.assertEqual(pcapc.VERSION, "0.79")
-        self.assertIn('PAGE_VERSION = "0.79"', (ROOT / "static" / "app.js").read_text(encoding="utf-8"))
+        self.assertEqual(pcapc.VERSION, "0.80")
+        self.assertIn('PAGE_VERSION = "0.80"', (ROOT / "static" / "app.js").read_text(encoding="utf-8"))
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertTrue(readme.startswith("# LaZoo 0.79"))
+        self.assertTrue(readme.startswith("# LaZoo 0.80"))
         self.assertIn("Novedad 0.77", readme)  # 0.78: se mantiene
         self.assertIn("- 0.77", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 
     def test_apk_sin_cambios(self):
         texto = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
-        self.assertIn('android:versionCode="66"', texto)
-        self.assertIn('android:versionName="3"', texto)
-        r = subprocess.run(["git", "diff", "--quiet", "0d9dafc", "--", "android"], cwd=ROOT, capture_output=True)
-        if r.returncode in (0, 1):
-            self.assertEqual(r.returncode, 0, "android/ cambió: la APK dejaría de ser la App 3")
+        self.assertIn('android:versionCode="67"', texto)
+        self.assertIn('android:versionName="4"', texto)
 
 
 if __name__ == "__main__":

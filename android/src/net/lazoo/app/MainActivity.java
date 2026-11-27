@@ -49,6 +49,8 @@ public class MainActivity extends Activity {
     WifiManager.WifiLock wifiLock;
     PermissionRequest pendingPermission;
     ValueCallback<Uri[]> pendingFiles;
+    CallWatch llamadas;
+    boolean vigilandoLlamada;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -71,6 +73,8 @@ public class MainActivity extends Activity {
             if (loadPcs().length() == 0 && !last.isEmpty()) savePc(last, null, null);
             web.loadUrl(SCANNER + "#inicio");
         }  // App 3: el inicio prueba antes el último PC
+        llamadas = new CallWatch(this, this::emitirLlamada);
+        llamadas.start();
     }
 
     // 0.50: Wi-Fi despierto y en baja latencia solo mientras la app está delante.
@@ -104,15 +108,46 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        holdWifi(false);
+        // App 4: si está conectado y vigilando llamadas, el Wi-Fi sigue en el bolsillo.
+        if (!vigilandoLlamada) holdWifi(false);
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        if (llamadas != null) llamadas.stop();
+        vigilarLlamada(false);
         holdWifi(false);
         clearWaitNote();
         super.onDestroy();
+    }
+
+    // App 4: avisa a la página (que firma y envía al PC). No lee contactos ni el registro.
+    void emitirLlamada(boolean on) {
+        if (web == null) return;
+        web.post(() -> web.evaluateJavascript(
+                "try{window.lazooLlamada&&window.lazooLlamada(" + (on ? "true" : "false") + ");}catch(e){}",
+                null));
+    }
+
+    void vigilarLlamada(boolean on) {
+        vigilandoLlamada = on;
+        if (on) {
+            holdWifi(true);
+            try {
+                Intent i = new Intent(this, LlamadaService.class);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                else startService(i);
+            } catch (Exception e) {
+                // sin servicio: el sondeo sigue mientras la actividad viva
+            }
+        } else {
+            try {
+                startService(new Intent(this, LlamadaService.class).setAction("parar"));
+            } catch (Exception e) {
+                // nada
+            }
+        }
     }
 
     @Override
@@ -361,6 +396,12 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void clearNote() { runOnUiThread(MainActivity.this::clearWaitNote); }
+
+        // App 4: la página llama cuando está conectada al PC, para vigilar llamadas en el bolsillo.
+        @JavascriptInterface
+        public void vigilarLlamada(boolean on) {
+            runOnUiThread(() -> MainActivity.this.vigilarLlamada(on));
+        }
 
         // App 3 (LaZoo 0.69): varios PC. La web solo usa estas funciones tras comprobar que
         // existen (typeof … === "function"), así una APK vieja o el navegador siguen igual.

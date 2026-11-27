@@ -216,6 +216,18 @@ function Smtc($s, $a, $seg) {
     $to = [math]::Max(0, $to)
     return [bool](Espera ($s.TryChangePlaybackPositionAsync([int64][math]::Round($to * 10000000))) ([bool]))
   }
+  if ($a -eq 'pause') {
+    if ([string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing') {
+      if ($c.IsPauseEnabled -or $c.IsPlayPauseToggleEnabled) { return [bool](Espera ($s.TryPauseAsync()) ([bool])) }
+      return $false
+    }
+    return $true
+  }
+  if ($a -eq 'play') {
+    if ([string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing') { return $true }
+    if ($c.IsPlayEnabled -or $c.IsPlayPauseToggleEnabled) { return [bool](Espera ($s.TryPlayAsync()) ([bool])) }
+    return $false
+  }
   return $false
 }
 while ($true) {
@@ -393,10 +405,10 @@ class Mando:
 
     # --- 0.78: órdenes sin foco ----------------------------------------------------
     def smtc(self, titulo: str, accion: str, segundos: float = 0.0) -> bool:
-        """Play/pausa, siguiente, anterior o saltar por los controles multimedia de Windows
-        (la sesión del navegador con ese título). Funciona con la ventana detrás, minimizada
-        o con YouTube en una pestaña de fondo. True si Windows lo aceptó."""
-        if accion not in ("toggle", "next", "prev", "pos", "rel") or not str(titulo).strip():
+        """Play, pausa, siguiente, anterior o saltar por los controles multimedia de Windows
+        (la sesión del navegador con ese título). pause/play (0.80) no hacen toggle:
+        si ya estaba en pausa, pause no lo arranca. Sin traer la ventana al frente."""
+        if accion not in ("toggle", "next", "prev", "pos", "rel", "pause", "play") or not str(titulo).strip():
             return False
         res = self.pedir(c="smtc", titulo=str(titulo), a=accion, s=round(float(segundos), 2))
         return bool(res.get("ok", True)) and bool(res.get("aceptado"))

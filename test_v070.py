@@ -579,17 +579,17 @@ class Bandeja(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.79")
-        self.assertEqual(pcapc.VERSION, "0.79")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.79")
+        self.assertEqual(lazo.VERSION, "0.80")
+        self.assertEqual(pcapc.VERSION, "0.80")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.80")
         mesa = (ROOT / "static" / "mesa.html").read_text(encoding="utf-8")
-        self.assertIn('<p class="ver">0.79', mesa)
+        self.assertIn('<p class="ver">0.80', mesa)
         for ident in ('id="pc-permitir"', 'id="pc-tecla"', 'id="pc-anadir-caja"', "/api/pcapc"):  # 0.76: en Dispositivos
             self.assertIn(ident, mesa)
 
     def test_apk_sin_cambios(self):
         manifest = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
-        self.assertIn('android:versionCode="66"', manifest)
+        self.assertIn('android:versionCode="67"', manifest)
 
     def test_solo_biblioteca_estandar(self):
         src = (ROOT / "pcapc.py").read_text(encoding="utf-8")

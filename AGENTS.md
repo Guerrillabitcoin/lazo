@@ -58,6 +58,14 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.80 (rama `lazoo/silencio-llamada`, encima de `lazoo/borde-pantalla` `dd1ad51`; el dueño: «silencia youtube y música al recibir llamadas de telegram, whatsapp o apps de mensajeria», en el móvil y en el PC). APK App 4 (`versionCode` 67).
+  - Al entrar una llamada (audio o vídeo) se pausa YouTube (pausa explícita, no toggle) y el resto de la música que estuviera sonando; al colgar la última, solo se reanuda lo que se pausó. Varias llamadas a la vez: un solo recorte, se suelta al terminar la última.
+  - Casilla en el Panel, encendida de serie, en `ajustes.json` (`silencio_llamada`). `--sin-llamada` / `LAZO_SIN_LLAMADA=1`.
+  - Móvil: `AudioManager.getMode()` (RINGTONE / IN_CALL / IN_COMMUNICATION), con un instante de confirmación. Un recado de voz suele quedarse en MODE_NORMAL y no cuenta. Sin READ_PHONE_STATE, SMS, contactos ni registro. La página firma `POST /api/llamada` `{on, desde:"movil"}`. Latido cada 5 s; caduca a los 20 s o al desconectar (`/api/bye`, expulsar). En el bolsillo, un servicio silencioso (`specialUse`) mantiene el Wi-Fi.
+  - PC Windows: títulos de ventana de Telegram/WhatsApp/etc. + audio a dos bandas (captura y reproducción del mismo programa nativo). En un navegador no basta el micrófono (evita el recado de voz de WhatsApp Web): hace falta el título.
+  - PC Linux: `pactl` (`media.role=phone` o el mismo programa a dos bandas) y títulos con `wmctrl` si está. Sin configuración extra.
+  - No se toca el volumen maestro. No se pausan las sesiones del propio Telegram/WhatsApp. Sin foco ni ratón (`mando.smtc` pause/play o `playerctl`).
+  - Pruebas: `test_v080.py`.
 - 0.79 (rama `lazoo/borde-pantalla`, encima de `lazoo/youtube-fondo` `703390d`; el dueño: «cambiar de pantalla solo con el ratón y copiar el portapapeles» y «un esquema editable… indicar donde seproduce el cambio, para gente que tiene pcs alineados»). APK sin cambios (App 3).
   - Disposición del dueño (izquierda a derecha): secundaria de Windows, principal de Windows, Linux. El salto es solo en el borde exterior de cada conjunto, nunca entre las dos de Windows.
   - `borde.py`: geometría del set, costura, colocación del otro PC como grupo, proyección proporcional del punto a lo largo del borde, empujón/espera (`Empuje`, 0,28 s + movimientos o 0,7 s quieto) e histeresis (hay que alejarse 40 px al entrar para no rebotar). Esquinas (12 px) no cuentan.

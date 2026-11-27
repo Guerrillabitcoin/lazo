@@ -839,16 +839,16 @@ class BandejaLinux(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.79")
-        self.assertEqual(pcapc.VERSION, "0.79")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.79")
-        self.assertIn('<p class="ver">0.79', MESA)
+        self.assertEqual(lazo.VERSION, "0.80")
+        self.assertEqual(pcapc.VERSION, "0.80")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.80")
+        self.assertIn('<p class="ver">0.80', MESA)
         for ident in ('id="pc-porta"', 'id="pc-arreglar"', 'id="pc-diag"', '"/api/nombre"'):  # 0.76: el nombre común
             self.assertIn(ident, MESA)
 
     def test_apk_sin_cambios(self):
         manifest = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
-        self.assertIn('android:versionCode="66"', manifest)
+        self.assertIn('android:versionCode="67"', manifest)
 
     def test_solo_biblioteca_estandar(self):
         import ast
@@ -856,7 +856,8 @@ class Entrega(unittest.TestCase):
         permitidos = set(sys.stdlib_module_names) | {"pcapc", "sinventana", "linux_kvm", "control", "ydo", "aprobacion", "recordar", "protocol",
                                                     "fluidez",  # 0.74: fluidez.py (también solo stdlib)
                                                     "nombres", "sincro", "imagenes",  # 0.76 (también solo stdlib)
-                                                    "borde"}  # 0.79 (también solo stdlib)
+                                                    "borde",  # 0.79
+                                                    "llamada"}  # 0.80 (también solo stdlib)
         for nombre in ("linux_kvm.py", "pcapc.py"):
             arbol = ast.parse((ROOT / nombre).read_text(encoding="utf-8"))
             for nodo in ast.walk(arbol):

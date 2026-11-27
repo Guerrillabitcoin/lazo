@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.79";
+const PAGE_VERSION = "0.80";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -246,10 +246,23 @@ async function api(path, body, method = "POST") {
 
 let missedPolls = 0;
 
+function avisarLlamadas(on) {
+  try {
+    if (window.LaZooApp && typeof window.LaZooApp.vigilarLlamada === "function")
+      window.LaZooApp.vigilarLlamada(!!on);
+  } catch (err) { /* APK vieja o navegador */ }
+}
+
 function setLink(mode, text) {
   statusBar.dataset.link = mode;
   linkLabel.textContent = text || (mode === "on" ? (wireKey ? "Conectado · cifrado" : "Conectado") : "Sin conexión");
+  avisarLlamadas(mode === "on");
 }
+
+// 0.80: la APK avisa cuando el móvil entra o sale de una llamada (AudioManager).
+window.lazooLlamada = function (on) {
+  api("/api/llamada", { on: !!on, desde: "movil" }).catch(() => {});
+};
 
 function showPin(reason) {
   const msg = document.querySelector("#pin-msg");

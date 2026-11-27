@@ -185,7 +185,7 @@
       .url-fila { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; }
       .clip-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
 
-      /* 0.79: esquema editable de pantallas y el borde por el que se cambia de PC */
+      /* 0.80: esquema editable de pantallas y el borde por el que se cambia de PC */
       .borde-caja { margin: 10px 0 12px; display: grid; gap: 8px; }
       .borde-caja .chip { width: 100%; flex-wrap: wrap; border-radius: 12px; }
       .pc-mapa { background: var(--hondo); border: 1px solid var(--borde); border-radius: 12px; padding: 8px; }
@@ -207,7 +207,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.79</p>
+          <p class="ver">0.80</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -268,6 +268,9 @@
           <p class="cfg-sub">Este PC</p>
           <label class="chip" title="Mientras uses LaZoo desde el móvil, y hasta 1 h 21 min después, Windows no apaga la pantalla ni se bloquea ni se suspende.">
           <input id="despierto" type="checkbox" /> No bloquear el PC mientras se usa el móvil
+          </label>
+          <label class="chip" title="Si te llaman al móvil o al PC (Telegram, WhatsApp u otras), se pausa YouTube y el resto de la música; al colgar, vuelve como estaba. No se abre ninguna ventana.">
+          <input id="silencio-llamada" type="checkbox" /> Pausar YouTube y la música al recibir una llamada
           </label>
           <p class="cfg-sub">Otro PC</p>
           <label class="chip" title="Otro PC con LaZoo podrá usar el ratón y el teclado de este. Solo en tu red local, y solo después de aceptarlo aquí, como un móvil.">
@@ -842,6 +845,7 @@
           if (data.sigues_info) $("#sigues-cuenta").textContent = siguesTexto(data.sigues_info, new Date());
           if (document.activeElement !== $("#anuncios")) $("#anuncios").checked = !!data.anuncios;
           if (document.activeElement !== $("#despierto")) $("#despierto").checked = !!data.despierto;
+          if (document.activeElement !== $("#silencio-llamada")) $("#silencio-llamada").checked = data.silencio_llamada !== false;
           if (data.anuncios_info) $("#anuncios-cuenta").textContent = `Anuncios saltados: ${data.anuncios_info.total || 0} · hoy: ${data.anuncios_info.hoy || 0}`;
           if (document.activeElement !== $("#patrocinios")) $("#patrocinios").checked = !!data.patrocinios;
           if (data.patrocinios_info) {
@@ -993,6 +997,9 @@
       });
       $("#despierto").addEventListener("change", (event) => {
         devCall("/api/despierto", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
+      });
+      $("#silencio-llamada").addEventListener("change", (event) => {
+        devCall("/api/llamada", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
       });
       $("#anuncios").addEventListener("change", (event) => {
         devCall("/api/anuncios", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
@@ -1307,6 +1314,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.79"></script>
+    <script src="/logo.js?v=0.80"></script>
   </body>
 </html>
