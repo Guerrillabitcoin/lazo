@@ -235,6 +235,13 @@ class InyectorUinput:
         if ev:
             self._mandar(*ev)
 
+
+    def ir_a(self, x: int, y: int) -> bool:
+        """0.79: coloca el puntero (al entrar por el borde). En Wayland a veces no se puede."""
+        import borde
+
+        return borde.poner_cursor(x, y)
+
     def boton(self, b: int, abajo: bool) -> None:
         self._mandar((EV_KEY, BOTON_A_EVDEV[b], 1 if abajo else 0))
 
@@ -345,6 +352,13 @@ class InyectorYdotool:
     def mover(self, dx: int, dy: int) -> None:
         self._orden("mover", dx, dy)
 
+
+    def ir_a(self, x: int, y: int) -> bool:
+        """0.79: coloca el puntero (al entrar por el borde). En Wayland a veces no se puede."""
+        import borde
+
+        return borde.poner_cursor(x, y)
+
     def boton(self, b: int, abajo: bool) -> None:
         self._orden("boton", b, abajo)
 
@@ -386,6 +400,13 @@ class InyectorXdotool:
 
     def mover(self, dx: int, dy: int) -> None:
         self.run(orden_xdotool("mover", dx, dy))
+
+
+    def ir_a(self, x: int, y: int) -> bool:
+        """0.79: coloca el puntero (al entrar por el borde). En Wayland a veces no se puede."""
+        import borde
+
+        return borde.poner_cursor(x, y)
 
     def boton(self, b: int, abajo: bool) -> None:
         self.run(orden_xdotool("boton", b, abajo))

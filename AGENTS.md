@@ -58,6 +58,15 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.79 (rama `lazoo/borde-pantalla`, encima de `lazoo/youtube-fondo` `703390d`; el dueño: «cambiar de pantalla solo con el ratón y copiar el portapapeles» y «un esquema editable… indicar donde seproduce el cambio, para gente que tiene pcs alineados»). APK sin cambios (App 3).
+  - Disposición del dueño (izquierda a derecha): secundaria de Windows, principal de Windows, Linux. El salto es solo en el borde exterior de cada conjunto, nunca entre las dos de Windows.
+  - `borde.py`: geometría del set, costura, colocación del otro PC como grupo, proyección proporcional del punto a lo largo del borde, empujón/espera (`Empuje`, 0,28 s + movimientos o 0,7 s quieto) e histeresis (hay que alejarse 40 px al entrar para no rebotar). Esquinas (12 px) no cuentan.
+  - Opción `otro_pc_borde` en `ajustes.json`, apagada hasta que hay un PC colocado; `otro_pc_mapa` {pcs: {id: {lado, pantallas}}}. Apagar no borra el esquema.
+  - Canal `/kvm` versión 4: `ENTRAR` y `EN_BORDE` (`<Bi>` lado, along). Con un PC anterior se cambia igual, pero el puntero aparece donde estaba. Ctrl+Alt+L no se toca.
+  - El esquema y las medidas de pantalla se sincronizan con el otro PC (`sincro.py`): si lo pones a tu derecha, allí sales tú a su izquierda.
+  - Panel (Dispositivos): casilla, SVG a escala, costura naranja «aquí cambia», desplegable para colocar cada PC.
+  - Límites: en Linux con Wayland, leer o colocar el puntero a veces no se puede (Ctrl+Alt+L sí; al volver desde el otro PC, el borde sí si ese PC puede leer el cursor). Ctrl+Alt+Supr, UAC y pantalla de bloqueo siguen sin poderse. Pantalla completa de un juego que capture el ratón puede no entregar el borde.
+  - Pruebas: `test_v079.py`.
 - 0.78 (rama `lazoo/youtube-fondo`, encima de `lazoo/iphone` `1920226`; el dueño: «deberia reconocer incluso en background YouTube y … la Ultima ventana de Youtube activa, pero siempre hay que acabar trayendo una ventana de Youtube al frente»). APK sin cambios (App 3).
   - Causa: `youtube()`, `_youtube_volume`, `_youtube_seek` (respaldo), `_youtube_speed` y `_youtube_fullscreen` en Windows siempre hacían `_focus_for_keys` + SendInput: toda orden traía la ventana delante. `pick_youtube` solo miraba id recordado / título / la primera (ni lo que suena ni la de delante) y la memoria `_YT_MEM` se perdía al reiniciar; una pestaña de fondo no se veía (el título de la ventana es el de la pestaña activa).
   - `control.elegir_youtube(rows, sesiones, memoria) -> (fila, motivo)`: única > sonando (sesión SMTC/MPRIS del navegador en Playing) > recordada (mismo id o título) > activa > primera; sin ventana con YouTube: «fondo» (sesión del navegador libre que suena o del vídeo recordado, fila sin id). `pick_youtube` la usa (compatibilidad, nunca devuelve «fondo»). `_find_youtube_unlocked` recuerda la ventana de YouTube que está delante, usa `medios.sesiones_ya()` (sin esperar al PowerShell) y añade `motivo`.

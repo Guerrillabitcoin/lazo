@@ -43,7 +43,7 @@ import redes
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IMG_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
-VERSION = "0.78"
+VERSION = "0.79"
 pcapc.VERSION = VERSION  # 0.70: el User-Agent de «Controlar otro PC» lleva la versión
 PROTO = 2  # 0.57: versión del emparejamiento (saludo X25519 de 0.54). El móvil la compara.
 PAIRING = protocol.Pairing()
@@ -889,7 +889,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Upgrade", "websocket")
         self.send_header("Connection", "Upgrade")
         self.send_header("Sec-WebSocket-Accept", protocol.ws_accept(self.headers.get("Sec-WebSocket-Key", "")))
-        self.send_header("X-LaZoo-KVM", str(pcapc.KVM_VERSION))  # 0.74: MOVER_T y fluidez; 0.76 (3): imágenes
+        self.send_header("X-LaZoo-KVM", str(pcapc.KVM_VERSION))  # 0.74: 2; 0.76: 3 imágenes; 0.79: 4 borde
         self.end_headers()
         sock = self.connection
         try:
@@ -1055,6 +1055,10 @@ class Handler(BaseHTTPRequestHandler):
                 sincro.SINCRO.avisar()
             elif step == "suavizar":  # 0.74: «Suavizar ratón entre PCs» (desde la próxima conexión)
                 pcapc.AJUSTES.set_suavizar(body.get("on") is True)
+            elif step == "borde":  # 0.79: cambiar de PC con el ratón en el borde
+                pcapc.AJUSTES.set_borde(body.get("on") is True)
+            elif step == "mapa":  # 0.79: colocar un PC a un lado en el esquema
+                pcapc.AJUSTES.colocar(str(body.get("id", ""))[:40], str(body.get("lado", ""))[:12])
             elif step == "fluidez":  # 0.74: «Probar fluidez» (el resultado sale en /api/pcapc)
                 pcapc.PRUEBA.empezar()
             elif step == "arreglar":  # 0.71: Linux: permisos en un paso (pkexec)
@@ -1847,6 +1851,12 @@ def start(argv: list[str] | None = None, console: bool = True):
         pass
     try:
         pcapc.CONTROL.armar()  # 0.70: la tecla rápida, solo si hay algún PC en la lista (Windows)
+        try:
+            import borde
+
+            borde.instalar(pcapc.CONTROL)
+        except Exception:
+            pass
     except Exception:
         pass
     if not args.no_browser:

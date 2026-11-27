@@ -1,6 +1,7 @@
 """LaZoo 0.70-0.71: «Controlar otro PC». El ratón y el teclado de este PC manejan otro PC de la red
-local, como Mouse Without Borders. Se cambia con una tecla rápida (Ctrl+Alt+L de serie), no por
-el borde de la pantalla. Solo biblioteca estándar (ctypes en Windows y en X11).
+local, como Mouse Without Borders. Se cambia con una tecla rápida (Ctrl+Alt+L de serie) o, desde
+la 0.79, opcionalmente llevando el ratón al borde del conjunto de pantallas (esquema en Dispositivos).
+Solo biblioteca estándar (ctypes en Windows y en X11).
 
 Quién es quién
     - Emisor: el PC cuyo ratón y teclado se usan. En Windows pone dos ganchos de bajo nivel
@@ -61,6 +62,16 @@ Fluidez (0.74, fluidez.py)
     hilo del gancho y el que manda con más prioridad, Windows sin «modo eficiencia» y Python
     cambiando de hilo cada 1 ms mientras se controla.
 
+Borde (0.79, borde.py)
+    Opción en Dispositivos, apagada hasta que colocas el otro PC en el esquema. Solo se cambia
+    al salir de TODO el conjunto de pantallas de este PC (entre tus monitores, el ratón sigue
+    igual). Al cruzar, se toma o se suelta el control y va el portapapeles, como con la tecla.
+    El receptor 0.79 contesta `X-LaZoo-KVM: 4`; solo con él el emisor coloca el puntero en el
+    borde de entrada y el receptor avisa al volver a ese borde:
+        15 ENTRAR   <Bi>  lado (0 izq, 1 der, 2 arriba, 3 abajo), posición a lo largo del borde
+        16 EN_BORDE <Bi>  el receptor dice que el puntero ha vuelto a ese borde (misma forma)
+    Con un receptor anterior se cambia igual, pero el puntero aparece donde estaba.
+
 Linux (0.71, linux_kvm.py)
     Receptor: ratón y teclado virtuales en /dev/uinput; si no, XTest (Xorg) o ydotool con la
     sintaxis de su versión (Wayland). Emisor: evdev con EVIOCGRAB; si no, XGrabKeyboard (Xorg).
@@ -106,19 +117,21 @@ EMERGENCIA = "Ctrl+Alt+Esc"
 UA_PREFIJO = "LaZoo-PC/"
 ARCHIVO_PCS = "otros-pcs.json"
 MAX_PCS = 20
-VERSION = "0.78"
+VERSION = "0.79"
 
 MOVER, BOTON, RUEDA, TECLA, SOLTAR, LATIDO_EV, RESPUESTA, PIDE_PORTA = 1, 2, 3, 4, 5, 6, 7, 8
 PORTA = 9  # solo en tramas P1
 PIDE_TODO = 13  # 0.76: solo si el receptor dice X-LaZoo-KVM: 3
 IMAGEN = 14     # 0.76: solo en tramas I1
+ENTRAR, EN_BORDE = 15, 16  # 0.79: solo si el receptor dice X-LaZoo-KVM: 4
 MOVER_T, PIDE_MEDIDA, MEDIDA = 10, 11, 12  # 0.74: solo si el receptor dice X-LaZoo-KVM: 2
-KVM_VERSION = 3  # 2 = 0.74 (MOVER_T, medida); 3 = 0.76 (imágenes)
+KVM_VERSION = 4  # 2 = 0.74 (MOVER_T); 3 = 0.76 (imágenes); 4 = 0.79 (borde)
 LATIDO_MEDIR = 0.1     # s entre latidos mientras se mide la fluidez (ida y vuelta)
 _FORMATOS = {MOVER: struct.Struct("<hh"), BOTON: struct.Struct("<BB"), RUEDA: struct.Struct("<Bh"),
              TECLA: struct.Struct("<HHB"), SOLTAR: struct.Struct(""), LATIDO_EV: struct.Struct("<I"),
              RESPUESTA: struct.Struct("<I"), PIDE_PORTA: struct.Struct("<I"), PIDE_TODO: struct.Struct("<I"),
-             MOVER_T: struct.Struct("<hhH"), PIDE_MEDIDA: struct.Struct("<IB"), MEDIDA: struct.Struct("<IHHHHB")}
+             MOVER_T: struct.Struct("<hhH"), PIDE_MEDIDA: struct.Struct("<IB"), MEDIDA: struct.Struct("<IHHHHB"),
+             ENTRAR: struct.Struct("<Bi"), EN_BORDE: struct.Struct("<Bi")}
 _VERSIONES: dict[str, int] = {}  # id del PC → versión del canal que dijo al conectar
 CABECERA = b"K1"
 CABECERA_PORTA = b"P1"
@@ -271,6 +284,8 @@ def decodificar(datos: bytes) -> tuple[int, list[tuple]]:
             raise protocol.ProtocolError("tecla no válida")
         if ev[0] == PIDE_MEDIDA and ev[2] not in (0, 1):
             raise protocol.ProtocolError("medida no válida")
+        if ev[0] in (ENTRAR, EN_BORDE) and ev[1] not in (0, 1, 2, 3):
+            raise protocol.ProtocolError("borde no válido")
     return numero, eventos
 
 
@@ -354,6 +369,8 @@ class Ajustes:
         self.suavizar = True  # 0.74: «Suavizar ratón entre PCs» (lo aplica el PC controlado)
         self.compartir_notas = True  # 0.76: «Compartir historial y notas entre mis dispositivos»
         self.pc_id = ""  # 0.76: id fijo de este PC para el registro común de nombres (nombres.py)
+        self.borde = False  # 0.79: cambiar de PC con el ratón en el borde (apagado de serie)
+        self.mapa: dict = {"pcs": {}}  # 0.79: {pcs: {id: {lado, pantallas}}}
         self._lock = threading.Lock()
 
     def archivo(self) -> Path:
@@ -370,6 +387,13 @@ class Ajustes:
         self.portapapeles = data.get("otro_pc_portapapeles") is not False
         self.suavizar = data.get("otro_pc_suavizar") is not False
         self.compartir_notas = data.get("compartir_notas") is not False
+        self.borde = data.get("otro_pc_borde") is True
+        try:
+            import borde
+
+            self.mapa = borde.limpiar_mapa(data.get("otro_pc_mapa"))
+        except Exception:  # noqa: BLE001
+            self.mapa = {"pcs": {}}
         try:
             import aprobacion
 
@@ -421,6 +445,45 @@ class Ajustes:
         self.suavizar = on is True
         self._guardar(otro_pc_suavizar=self.suavizar)
         return self.suavizar
+
+    def set_borde(self, on: Any) -> bool:
+        """0.79: solo se enciende si hay al menos un PC colocado en el esquema."""
+        import borde
+
+        puede = bool(borde.limpiar_mapa(self.mapa)["pcs"])
+        self.borde = on is True and puede
+        self._guardar(otro_pc_borde=self.borde)
+        try:
+            borde.instalar()
+        except Exception:  # noqa: BLE001
+            pass
+        return self.borde
+
+    def set_mapa(self, mapa: Any) -> dict:
+        import borde
+
+        self.mapa = borde.limpiar_mapa(mapa)
+        if not self.mapa["pcs"]:
+            self.borde = False
+        self._guardar(otro_pc_mapa=self.mapa, otro_pc_borde=self.borde)
+        try:
+            borde.instalar()
+        except Exception:  # noqa: BLE001
+            pass
+        return self.mapa
+
+    def colocar(self, pid: str, lado: str) -> dict:
+        """Coloca un PC añadido a un lado de este (o lo quita si lado está vacío)."""
+        import borde
+
+        pid = str(pid or "")[:40]
+        mapa = borde.limpiar_mapa(self.mapa)
+        if not lado:
+            mapa["pcs"].pop(pid, None)
+            return self.set_mapa(mapa)
+        actual = mapa["pcs"].get(pid) or {}
+        mapa["pcs"][pid] = {"lado": borde.lado_ok(lado), "pantallas": actual.get("pantallas") or []}
+        return self.set_mapa(mapa)
 
     def clave(self) -> str:
         """0.76: la clave de este PC en el registro común de nombres."""
@@ -587,6 +650,12 @@ class InyectorWindows:
     def mover(self, dx: int, dy: int) -> None:
         self._raton(0x0001, dx, dy)
 
+    def ir_a(self, x: int, y: int) -> bool:
+        """0.79: deja el puntero en un punto (al entrar por el borde)."""
+        import borde
+
+        return borde.poner_cursor(x, y)
+
     def boton(self, b: int, abajo: bool) -> None:
         if b in (4, 5):
             self._raton(0x0080 if abajo else 0x0100, data=b - 3)  # XBUTTON1 / XBUTTON2
@@ -639,6 +708,11 @@ class InyectorX11:
         self.xtst.XTestFakeRelativeMotionEvent(self.d, int(dx), int(dy), 0)
         self._flush()
 
+    def ir_a(self, x: int, y: int) -> bool:
+        import borde
+
+        return borde.poner_cursor(x, y)
+
     def boton(self, b: int, abajo: bool) -> None:
         self.xtst.XTestFakeButtonEvent(self.d, {1: 1, 2: 3, 3: 2, 4: 8, 5: 9}[b], 1 if abajo else 0, 0)
         self._flush()
@@ -675,6 +749,11 @@ class InyectorYdotool:
 
     def mover(self, dx: int, dy: int) -> None:
         self.b.ydo("mousemove", "-x", str(int(dx)), "-y", str(int(dy)))
+
+    def ir_a(self, x: int, y: int) -> bool:
+        import borde
+
+        return borde.poner_cursor(x, y)
 
     def boton(self, b: int, abajo: bool) -> None:
         self.b.ydo("click", f"0x{(0x40 if abajo else 0x80) | self.BOTONES[b]:02X}")
@@ -813,6 +892,15 @@ class Receptor:
             self._hilo.start()
         elif suavizar:  # 0.74: Recepcion.atender pasa AJUSTES.suavizar (encendido de serie)
             self.suave = fluidez.Suavizador(self._aplicar, hilo=hilo_suave)
+        # 0.79: borde de vuelta (el emisor entró por ENTRAR).
+        self.vuelta: str = ""  # lado
+        self.caja_local: dict | None = None
+        self.histeresis = None
+        self.empuje_vuelta = None
+        self._avisos_borde: list[tuple] = []
+        self._borde_lock = threading.Lock()
+        self._ojo: threading.Thread | None = None
+        self._push = 0  # 0.79: movimiento inyectado hacia el borde de vuelta, aunque el puntero no avance
 
     def _mover_lento(self) -> None:
         while True:
@@ -825,6 +913,7 @@ class Receptor:
                 self._mov = [0, 0]
             try:
                 self.iny.mover(dx, dy)
+                self._contar_push(dx, dy)
             except Exception:  # noqa: BLE001
                 pass
 
@@ -833,6 +922,7 @@ class Receptor:
             self.iny.mover(dx, dy)
         if self.midiendo:
             self.aplicados.apunta()
+        self._contar_push(dx, dy)
 
     def _mover(self, dx: int, dy: int, t_emisor: int | None = None) -> None:
         self.marcar()
@@ -848,6 +938,82 @@ class Receptor:
             self.suave.meter(dx, dy, t_emisor)
             return
         self._aplicar(dx, dy)
+
+    def _contar_push(self, dx: int, dy: int) -> None:
+        """Si el emisor sigue empujando hacia el borde de vuelta, cuenta aunque el puntero no avance."""
+        lado = self.vuelta
+        if not lado:
+            return
+        hacia = (lado == "izquierda" and dx < 0) or (lado == "derecha" and dx > 0) or (
+            lado == "arriba" and dy < 0) or (lado == "abajo" and dy > 0)
+        if hacia:
+            self._push += abs(int(dx) + int(dy))
+
+    def _entrar(self, codigo: int, along: int) -> None:
+        import borde
+
+        lado = borde.LADO_DE.get(int(codigo))
+        if not lado:
+            return
+        c = self.caja_local
+        if c is None:
+            return
+        x, y = borde.punto_de(c, lado, int(along))
+        ok = False
+        if hasattr(self.iny, "ir_a"):
+            try:
+                ok = bool(self.iny.ir_a(x, y))
+            except Exception:  # noqa: BLE001
+                ok = False
+        if not ok:
+            borde.poner_cursor(x, y)
+        self.vuelta = lado
+        self.caja_local = c
+        self.histeresis = borde.Histeresis()
+        self.empuje_vuelta = borde.Empuje()
+        self._push = 0
+        with self._borde_lock:
+            self._avisos_borde = []
+        if self._ojo is None or not self._ojo.is_alive():
+            self._ojo = threading.Thread(target=self._mirar_borde, name="lazo-borde-vuelta", daemon=True)
+            self._ojo.start()
+
+    def _mirar_borde(self) -> None:
+        import borde
+
+        while self.vuelta and not self._fin:
+            try:
+                self._tick_borde()
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(0.016)
+        if self.empuje_vuelta is not None:
+            self.empuje_vuelta.reset()
+
+    def _tick_borde(self) -> None:
+        import borde
+
+        if not self.vuelta or self.caja_local is None or self.histeresis is None:
+            return
+        pos = borde.leer_cursor()
+        if pos is None:
+            return
+        if not self.histeresis.listo(pos[0], pos[1], self.caja_local, self.vuelta):
+            return
+        en = borde.punto_en_borde(pos[0], pos[1], self.caja_local, self.vuelta)
+        movio = self._push > 0
+        if movio:
+            self._push = 0
+        if self.empuje_vuelta and self.empuje_vuelta.tocar(en, time.monotonic(), self.vuelta, movio=movio):
+            along = borde.along_de(self.caja_local, self.vuelta, pos[0], pos[1])
+            with self._borde_lock:
+                self._avisos_borde.append((EN_BORDE, borde.CODIGO_LADO[self.vuelta], int(along)))
+            self.vuelta = ""  # una vez
+
+    def _avisos_borde_ya(self) -> list[tuple]:
+        with self._borde_lock:
+            out, self._avisos_borde = self._avisos_borde, []
+        return out
 
     def medida(self, ident: int) -> tuple:
         """0.74: lo que vio este PC desde PIDE_MEDIDA fase 0 (para la prueba de fluidez del emisor)."""
@@ -900,7 +1066,13 @@ class Receptor:
                 continue
             if tipo == MEDIDA:
                 continue
+            if tipo == ENTRAR:  # 0.79: el emisor entra por este borde; el mismo es el de vuelta
+                self._entrar(int(ev[1]), int(ev[2]))
+                continue
+            if tipo == EN_BORDE:
+                continue
             if tipo == LATIDO_EV:
+                respuestas.extend(self._avisos_borde_ya())
                 respuestas.append((RESPUESTA, ev[1]))
                 continue
             if tipo == RESPUESTA:
@@ -945,6 +1117,7 @@ class Receptor:
                         self.iny.tecla(vk, scan, ext, False)
         if mx or my:
             self._mover(mx, my)
+        respuestas.extend(self._avisos_borde_ya())
         return respuestas
 
     def soltar_todo(self) -> int:
@@ -971,6 +1144,7 @@ class Receptor:
         if self.suave is not None:
             self.suave.cerrar()
         self.soltar_todo()
+        self.vuelta = ""
         with self._mcond:
             self._fin = True
             self._mcond.notify()
@@ -1077,6 +1251,12 @@ class Recepcion:
         comparte = AJUSTES.portapapeles
         receptor = Receptor(self.inyector(), marcar, porta_poner=self.porta_poner if comparte else None,
                             suavizar=AJUSTES.suavizar, imagen_poner=self.imagen_poner if comparte else None)
+        try:  # 0.79: las pantallas, UNA vez al empezar (no en el bucle de eventos)
+            import borde
+
+            receptor.caja_local = borde.caja(borde.pantallas_de_este())
+        except Exception:  # noqa: BLE001
+            pass
         yo = {"sock": sock, "who": who, "nombre": nombre}
         with self.lock:
             viejo, self.actual = self.actual, yo
@@ -1565,6 +1745,10 @@ class Control:
         # 0.74: fluidez. v2 = el receptor entiende MOVER_T (con la hora); medida = prueba en curso.
         self.v2 = False
         self.v3 = False  # 0.76: el receptor entiende imágenes (I1, PIDE_TODO)
+        self.v4 = False  # 0.79: el receptor entiende ENTRAR / EN_BORDE
+        self._entrada: tuple | None = None  # (lado, x, y) al pasar por el borde
+        self._al_volver: tuple | None = None  # (lado, along, caja) para recolocar el puntero aquí
+        self._vuelto: tuple | None = None  # (lado, along) que avisó el receptor
         self._t_mov = 0.0
         self.medida: fluidez.Medida | None = None
         self._acelerado = False
@@ -1624,6 +1808,17 @@ class Control:
             return
         with self._buf:
             self._ordenes.append(fn)
+            if self._obrero is None or not self._obrero.is_alive():
+                self._obrero = threading.Thread(target=self._trabajar, name="lazo-kvm-obrero", daemon=True)
+                self._obrero.start()
+        self._ordenes_ev.set()
+
+    def pedir_borde(self, pid: str, lado: str, x: int, y: int) -> None:
+        """Desde el vigilante del borde (nunca en el gancho): pasar a ese PC por ese lado."""
+        def _ir() -> None:
+            self.iniciar(pid, entrada=(lado, int(x), int(y)))
+        with self._buf:
+            self._ordenes.append(_ir)
             if self._obrero is None or not self._obrero.is_alive():
                 self._obrero = threading.Thread(target=self._trabajar, name="lazo-kvm-obrero", daemon=True)
                 self._obrero.start()
@@ -1703,7 +1898,7 @@ class Control:
             return self.ver()
         return self.iniciar(None)
 
-    def iniciar(self, pid: str | None) -> dict:
+    def iniciar(self, pid: str | None, entrada: tuple | None = None) -> dict:
         ok, motivo = self.puede_mandar()
         if not ok:
             raise ErrorPC(motivo)
@@ -1737,6 +1932,9 @@ class Control:
             version = _VERSIONES.get(fila["id"], 1)
             self.v2 = version >= 2
             self.v3 = version >= 3
+            self.v4 = version >= 4
+            self._entrada = entrada if entrada and len(entrada) >= 3 else None
+            self._al_volver = None
             if not self._acelerado:
                 fluidez.acelerar(True)  # 0.74: el gancho no espera a que otro hilo suelte Python
                 self._acelerado = True
@@ -1764,11 +1962,45 @@ class Control:
                     self._porta_salida = trozos_porta(self._porta_id, texto)
                 self._despertar.set()
                 self.apuntar(texto)
-        self._avisar("controlando", f"Controlando «{nombre}». {AJUSTES.tecla} vuelve a este PC; {EMERGENCIA} suelta siempre.")
+        if self._entrada and self.v4:
+            self._colar_entrada(fila, nombre)
+        aviso = f"Controlando «{nombre}». {AJUSTES.tecla} vuelve a este PC; {EMERGENCIA} suelta siempre."
+        if self._entrada:
+            aviso = f"Controlando «{nombre}» (entraste por el borde). {AJUSTES.tecla} o el borde contrario vuelven a este PC."
+        self._avisar("controlando", aviso)
         if AJUSTES.portapapeles and not texto and self.v3:
             # 0.76: sin texto, la imagen (una captura), en otro hilo: no frena el cambio
             _en_hilo(self._mandar_imagen, self._sesion, nombre)
         return self.ver()
+
+    def _colar_entrada(self, fila: dict, _nombre: str) -> None:
+        """0.79: dice al otro PC en qué borde aparece el puntero, y recuerda por dónde volver aquí."""
+        import borde
+
+        lado, x, y = self._entrada[0], int(self._entrada[1]), int(self._entrada[2])
+        try:
+            lado = borde.lado_ok(lado)
+        except ValueError:
+            return
+        este = borde.caja(borde.pantallas_de_este())
+        mapa = borde.limpiar_mapa(AJUSTES.mapa)
+        suyas = (mapa["pcs"].get(fila["id"]) or {}).get("pantallas") or []
+        otro = borde.caja(suyas) if suyas else None
+        if este is None:
+            return
+        if otro is None:
+            along = borde.along_de(este, lado, x, y)
+            dest = borde.invertir(lado)
+            largo_otro = borde.largo(este, lado)  # sin medida, misma escala
+        else:
+            cruce = borde.cruzar(este, otro, lado, x, y)
+            dest, along = cruce["lado"], cruce["along"]
+            largo_otro = borde.largo(otro, dest)
+        along_aqui = borde.along_de(este, lado, x, y)
+        self._al_volver = (lado, along_aqui, este, largo_otro)
+        with self._buf:
+            self._cola.append((ENTRAR, borde.CODIGO_LADO[dest], int(along)))
+        self._despertar.set()
 
     def _mandar_imagen(self, sesion: object, nombre: str) -> None:
         png = self.imagen_leer()
@@ -1835,9 +2067,35 @@ class Control:
                 sock.close()
             except OSError:
                 pass
+        if self._vuelto or (self._al_volver and "borde" in (motivo or "").lower()):
+            self._recolocar()
+        elif self._al_volver and self._vuelto is None:
+            # Volvimos por el borde (EN_BORDE ya puso _vuelto) o, si no, no movemos el puntero
+            # (vuelta por tecla: el puntero de este PC estaba en el centro y debe quedarse).
+            pass
+        self._entrada = self._al_volver = self._vuelto = None
         if motivo:
             self._avisar("libre", motivo)
         return True
+
+    def _recolocar(self) -> None:
+        """Deja el puntero en el borde por el que se salió, a la altura que trae el otro PC."""
+        import borde
+
+        if not self._al_volver:
+            return
+        lado = self._al_volver[0]
+        c = self._al_volver[2] if len(self._al_volver) > 2 else None
+        if c is None:
+            return
+        if self._vuelto:
+            along_otro = int(self._vuelto[1])
+            largo_otro = int(self._al_volver[3]) if len(self._al_volver) > 3 else borde.largo(c, lado)
+            along = borde.proyectar(along_otro, largo_otro, borde.largo(c, lado))
+        else:
+            along = int(self._al_volver[1])
+        x, y = borde.punto_de(c, lado, along)
+        borde.poner_cursor(x, y)
 
     def _esperar_porta(self, espera: tuple) -> Any:
         """Espera lo que manda el otro PC al volver: ESPERA_PORTA s, y mientras sigan llegando trozos
@@ -1932,6 +2190,17 @@ class Control:
                         m.respuesta(ev[1])
                     if ev[0] == MEDIDA and m is not None:
                         m.del_receptor(ev)
+                    if ev[0] == EN_BORDE:  # 0.79: el puntero ha vuelto al borde de entrada
+                        import borde
+
+                        lado = borde.LADO_DE.get(int(ev[1]), "")
+                        # El receptor avisa de SU borde (por donde entramos allí). Aquí volvemos
+                        # por el lado contrario: el de _al_volver.
+                        if self._al_volver:
+                            self._vuelto = (self._al_volver[0], int(ev[2]))
+                        elif lado:
+                            self._vuelto = (borde.invertir(lado), int(ev[2]))
+                        self.pedir("volver")
                     if ev[0] == PORTA:
                         self.ultimo_pong = self.reloj()
                         texto = juntar.trozo(*ev[1:])
@@ -2423,6 +2692,13 @@ def estado() -> dict:
             "tecla_ok": bool(getattr(cap, "tecla_ok", False)), "diagnostico": "", "falta": "", "arreglable": False}
     if sys.platform.startswith("linux"):
         data.update(diagnostico_linux())
+    try:
+        import borde
+
+        data["borde"] = borde.ver(AJUSTES, data["pcs"], nombre_este=data["nombre_este"])
+    except Exception:  # noqa: BLE001
+        data["borde"] = {"on": False, "puede": False, "este": {"nombre": "", "pantallas": []},
+                         "pcs": [], "sueltos": [], "costuras": [], "aviso": ""}
     return data
 
 

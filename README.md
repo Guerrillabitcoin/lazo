@@ -1,4 +1,4 @@
-# LaZoo 0.78
+# LaZoo 0.79
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.79:** puedes cambiar de PC llevando el ratón al borde de todo tu conjunto de pantallas, no entre las de un mismo PC. En Dispositivos hay un esquema editable: colocas el otro PC a la izquierda, a la derecha, arriba o abajo, y el borde compartido se marca en naranja («aquí cambia»). La opción está apagada hasta que lo colocas, y puedes apagarla después sin perder el esquema. Al cruzar se copia el portapapeles (texto e imágenes), igual que con Ctrl+Alt+L, que sigue funcionando. Hay que mantener el ratón un momento en el borde, o empujarlo un poco, para que no cambie sin querer. Si las pantallas no miden lo mismo, la altura se reparte en proporción.
 
 **Novedad 0.78:** YouTube se manda desde el móvil sin traer su ventana delante. LaZoo elige a qué YouTube van las órdenes: si solo hay uno, ese; si no, el que está sonando; si no, el último que estuvo delante o que mandaste (se recuerda aunque reinicies LaZoo). En Windows play/pausa, siguiente, anterior y ±10 s van por los controles multimedia del sistema (también con YouTube en una pestaña de fondo o la ventana minimizada); silenciar, subtítulos, modo cine y el volumen, por los botones del reproductor (accesibilidad), sin teclas, foco ni ratón. Solo si nada de eso responde se usan las teclas de antes (y entonces sí se trae la ventana). Pantalla completa, velocidad y tamaño de subtítulos siguen necesitando la ventana delante. También se arregla que, con tildes o emojis en el título (p. ej. 🔴 en directo), LaZoo no supiera qué vídeo sonaba.
 

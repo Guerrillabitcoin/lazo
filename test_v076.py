@@ -693,7 +693,7 @@ class SinBucles(unittest.TestCase):
                         self.assertNotIn(dentro.func.id, ("_proceso", "leer", "poner"), "ningún bucle lanza programas")
 
     def test_solo_biblioteca_estandar(self):
-        permitidos = set(sys.stdlib_module_names) | {"control", "pcapc", "nombres", "aprobacion", "recordar", "imagenes", "gi"}
+        permitidos = set(sys.stdlib_module_names) | {"control", "pcapc", "nombres", "aprobacion", "recordar", "imagenes", "gi", "borde"}
         for nombre in ("sincro.py", "nombres.py", "imagenes.py"):
             for nodo in ast.walk(ast.parse((ROOT / nombre).read_text(encoding="utf-8"))):
                 mods = [a.name.split(".")[0] for a in nodo.names] if isinstance(nodo, ast.Import) else \
@@ -704,14 +704,14 @@ class SinBucles(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.78")
-        self.assertEqual(pcapc.VERSION, "0.78")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.78")
-        self.assertIn('<p class="ver">0.78', MESA)
-        self.assertIn("<title>LaZoo 0.78</title>", HTML)
-        self.assertIn('const PAGE_VERSION = "0.78"', JS)
+        self.assertEqual(lazo.VERSION, "0.79")
+        self.assertEqual(pcapc.VERSION, "0.79")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.79")
+        self.assertIn('<p class="ver">0.79', MESA)
+        self.assertIn("<title>LaZoo 0.79</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.79"', JS)
         self.assertIn("Novedad 0.76", (ROOT / "README.md").read_text(encoding="utf-8"))
-        self.assertEqual(pcapc.KVM_VERSION, 3)
+        self.assertEqual(pcapc.KVM_VERSION, 4)
 
     def test_ci_compila_los_modulos_nuevos(self):
         ci = (ROOT / "ci" / "construir.yml").read_text(encoding="utf-8")

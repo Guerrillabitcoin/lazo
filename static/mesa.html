@@ -184,6 +184,22 @@
       .redes-nota { font-size: 11px; color: var(--suave); margin: 6px 0 0; }
       .url-fila { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; }
       .clip-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+
+      /* 0.79: esquema editable de pantallas y el borde por el que se cambia de PC */
+      .borde-caja { margin: 10px 0 12px; display: grid; gap: 8px; }
+      .borde-caja .chip { width: 100%; flex-wrap: wrap; border-radius: 12px; }
+      .pc-mapa { background: var(--hondo); border: 1px solid var(--borde); border-radius: 12px; padding: 8px; }
+      .pc-mapa svg { width: 100%; height: auto; display: block; touch-action: none; }
+      .pc-mapa .pantalla { fill: #3a332b; stroke: var(--borde); stroke-width: 2; rx: 6; }
+      .pc-mapa .pantalla.este { fill: #3a332b; stroke: #6a5c50; }
+      .pc-mapa .pantalla.este.pri { stroke: var(--naranja); }
+      .pc-mapa .pantalla.otro { fill: #243038; stroke: #4a6570; }
+      .pc-mapa .costura { stroke: var(--naranja); stroke-width: 5; stroke-linecap: round; }
+      .pc-mapa .etiqueta { fill: var(--naranja); font: 600 11px "Segoe UI", system-ui, sans-serif; }
+      .pc-mapa .nombre { fill: var(--texto); font: 600 11px "Segoe UI", system-ui, sans-serif; }
+      .pc-mapa .lado-btn { font-size: 11px; min-height: 28px; padding: 0 8px; border-radius: 8px; }
+      .pc-mapa-lados { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+      .pc-mapa-lados select, .pc-mapa-lados .pc-campo { min-height: 28px; font-size: 12px; flex: 1; min-width: 80px; }
     </style>
   </head>
   <body>
@@ -191,7 +207,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.78</p>
+          <p class="ver">0.79</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -300,6 +316,17 @@
             <p id="este-pc" class="este-pc"><span class="este-k">Este PC</span> <b id="nombre-este" class="este-n">—</b>
               <button type="button" class="lapiz" id="nombre-este-ok" title="Renombrar este PC (lo verán así todos tus PCs y móviles)" aria-label="Renombrar este PC">✎</button></p>
             <p id="pc-estado" class="pc-estado">Con el ratón y el teclado de este PC, maneja otro PC de tu red.</p>
+
+            <div id="pc-borde-caja" class="borde-caja">
+              <label class="chip" title="Llevas el ratón al borde naranja de todo tu conjunto de pantallas (no entre las de este PC) y, tras un momento o un pequeño empujón, pasas al otro PC. El portapapeles va y vuelve, igual que con la tecla rápida. Apágalo si quieres: el esquema se queda.">
+                <input id="pc-borde" type="checkbox" /> Cambiar de PC con el ratón en el borde
+              </label>
+              <div id="pc-mapa" class="pc-mapa" hidden>
+                <svg id="pc-mapa-svg" viewBox="0 0 400 180" role="img" aria-label="Esquema de pantallas de tus PCs"></svg>
+                <div id="pc-mapa-lados" class="pc-mapa-lados"></div>
+                <p id="pc-borde-aviso" class="pc-nota"></p>
+              </div>
+            </div>
             <ul id="devs" class="tarjetas"></ul>
             <label class="chip compartir" title="El historial del portapapeles y las notas son los mismos en todos tus PCs emparejados (y en el móvil conectado a cualquiera). Solo por tu red local, cifrado.">
             <input id="pc-compartir" type="checkbox" checked /> Compartir historial y notas entre mis dispositivos
@@ -1016,6 +1043,7 @@
         pintaDispositivos();
         if (document.activeElement !== $("#pc-porta")) $("#pc-porta").checked = d.portapapeles !== false;
         if (document.activeElement !== $("#pc-suave")) $("#pc-suave").checked = d.suavizar !== false;
+        pintaMapa(d);
         if (document.activeElement !== $("#pc-compartir")) $("#pc-compartir").checked = d.compartir_notas !== false;
         pintaFluidez(d.fluidez || {});
         $("#pc-falta").hidden = !d.falta;
@@ -1062,6 +1090,93 @@
       $("#pc-tecla-ok").addEventListener("click", () => pcCall("tecla", { tecla: $("#pc-tecla").value }));
       $("#pc-porta").addEventListener("change", (event) => pcCall("portapapeles", { on: event.target.checked }));
       $("#pc-suave").addEventListener("change", (event) => pcCall("suavizar", { on: event.target.checked }));
+      $("#pc-borde").addEventListener("change", (event) => pcCall("borde", { on: event.target.checked }));
+
+      const LADOS_TXT = {izquierda: "a la izquierda", derecha: "a la derecha", arriba: "arriba", abajo: "abajo"};
+      function pintaMapa(d) {
+        const b = d.borde || {};
+        const hayPcs = (d.pcs || []).length > 0;
+        const caja = $("#pc-mapa");
+        caja.hidden = !hayPcs;
+        const chk = $("#pc-borde");
+        if (document.activeElement !== chk) {
+          chk.checked = !!b.on;
+          chk.disabled = !b.puede;
+        }
+        $("#pc-borde-aviso").textContent = b.aviso || "";
+        if (!hayPcs) return;
+        const svg = $("#pc-mapa-svg");
+        const este = (b.este && b.este.pantallas) || [];
+        const otros = b.pcs || [];
+        const sueltos = b.sueltos || [];
+        const todos = este.map((p) => ({...p, _k: "este", _pri: !!p.primary}))
+          .concat(otros.flatMap((pc) => (pc.pantallas || []).map((p) => ({...p, _k: "otro", _n: pc.nombre, _id: pc.id}))));
+        if (!todos.length && !este.length) {
+          svg.innerHTML = "";
+          pintaLados(b, d);
+          return;
+        }
+        const xs = todos.flatMap((p) => [p.x, p.x + p.w]);
+        const ys = todos.flatMap((p) => [p.y, p.y + p.h]);
+        const x1 = Math.min(...xs), y1 = Math.min(...ys), x2 = Math.max(...xs), y2 = Math.max(...ys);
+        const pad = 24;
+        const bw = Math.max(1, x2 - x1), bh = Math.max(1, y2 - y1);
+        const vw = 400, vh = Math.max(140, Math.round(400 * (bh + pad * 2) / (bw + pad * 2)));
+        const sx = (vw - pad * 2) / bw, sy = (vh - pad * 2) / bh;
+        const k = Math.min(sx, sy);
+        const ox = pad + (vw - pad * 2 - bw * k) / 2, oy = pad + (vh - pad * 2 - bh * k) / 2;
+        const tx = (x) => ox + (x - x1) * k, ty = (y) => oy + (y - y1) * k;
+        svg.setAttribute("viewBox", `0 0 ${vw} ${vh}`);
+                const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+        let out = "";
+        for (const p of este) {
+          out += `<rect class="pantalla este${p.primary ? " pri" : ""}" x="${tx(p.x)}" y="${ty(p.y)}" width="${Math.max(8, p.w * k)}" height="${Math.max(8, p.h * k)}" rx="6"/>`;
+        }
+        if (este.length) {
+          out += `<text class="nombre" x="${tx(este[0].x) + 8}" y="${ty(este[0].y) + 16}">${esc((b.este && b.este.nombre) || "Este PC")}</text>`;
+        }
+        for (const pc of otros) {
+          for (const p of (pc.pantallas || [])) {
+            out += `<rect class="pantalla otro" data-id="${esc(pc.id)}" x="${tx(p.x)}" y="${ty(p.y)}" width="${Math.max(8, p.w * k)}" height="${Math.max(8, p.h * k)}" rx="6"/>`;
+          }
+          const p0 = (pc.pantallas || [])[0];
+          if (p0) out += `<text class="nombre" x="${tx(p0.x) + 8}" y="${ty(p0.y) + 16}">${esc(pc.nombre)}</text>`;
+        }
+        for (const c of (b.costuras || [])) {
+          out += `<line class="costura" x1="${tx(c.x1)}" y1="${ty(c.y1)}" x2="${tx(c.x2)}" y2="${ty(c.y2)}" />`;
+          const mx = (tx(c.x1) + tx(c.x2)) / 2, my = (ty(c.y1) + ty(c.y2)) / 2;
+          const etiqueta = "aquí cambia";
+          const dy = c.lado === "abajo" ? 14 : -8;
+          out += `<text class="etiqueta" x="${mx}" y="${my + dy}" text-anchor="middle">${etiqueta}</text>`;
+        }
+        svg.innerHTML = out;
+        pintaLados(b, d);
+      }
+      function pintaLados(b, d) {
+        const caja = $("#pc-mapa-lados");
+        const pcs = d.pcs || [];
+        if (!pcs.length) { caja.innerHTML = ""; return; }
+        caja.innerHTML = "";
+        for (const pc of pcs) {
+          const puesto = (b.pcs || []).find((x) => x.id === pc.id);
+          const lab = document.createElement("span");
+          lab.textContent = (pc.nombre || pc.host) + ":";
+          lab.style.alignSelf = "center";
+          lab.style.fontSize = "12px";
+          const sel = document.createElement("select");
+          sel.className = "pc-campo";
+          sel.setAttribute("aria-label", "Colocar " + (pc.nombre || pc.host));
+          for (const [v, t] of [["", "sin colocar"], ["izquierda", "a la izquierda"], ["derecha", "a la derecha"], ["arriba", "arriba"], ["abajo", "abajo"]]) {
+            const o = document.createElement("option");
+            o.value = v; o.textContent = t;
+            if ((puesto ? puesto.lado : "") === v) o.selected = true;
+            sel.appendChild(o);
+          }
+          sel.addEventListener("change", () => pcCall("mapa", { id: pc.id, lado: sel.value }));
+          caja.appendChild(lab);
+          caja.appendChild(sel);
+        }
+      }
       $("#pc-compartir").addEventListener("change", (event) => pcCall("compartir", { on: event.target.checked }));
       $("#pc-fluidez-ok").addEventListener("click", () => pcCall("fluidez", {}));
       $("#pc-arreglar").addEventListener("click", async () => {
@@ -1192,6 +1307,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.78"></script>
+    <script src="/logo.js?v=0.79"></script>
   </body>
 </html>

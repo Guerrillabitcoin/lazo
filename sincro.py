@@ -60,6 +60,12 @@ def paquete(completo: bool = True) -> dict:
 
     d: dict[str, Any] = {"v": VERSION_SYNC, "yo": yo(), "comparte": bool(pcapc.AJUSTES.compartir_notas),
                          "nombres": nombres.NOMBRES.exportar()}
+    try:
+        import borde
+
+        d["borde"] = {"pantallas": borde.pantallas_de_este()}
+    except Exception:  # noqa: BLE001
+        pass
     if d["comparte"]:
         notas = control.estado_notas()
         d["firma"] = control.firma_notas(notas)
@@ -98,9 +104,22 @@ def atender(who: str, ip: str, data: Any) -> tuple[int, dict]:
         return 400, {"error": "es este mismo PC"}
     nombres.NOMBRES.enlazar(who, "pc:" + suyo["pc_id"], host=f"{ip}:{suyo['puerto']}" if ":" not in ip else f"[{ip}]:{suyo['puerto']}")
     nombres.NOMBRES.fusionar(data.get("nombres"))
+    if isinstance(data.get("borde"), dict):
+        try:
+            import borde
+
+            borde.aplicar_suyo(pcapc.AJUSTES, who, data["borde"])
+        except Exception:  # noqa: BLE001
+            pass
     comparte = bool(pcapc.AJUSTES.compartir_notas)
     ENTRANTES[who] = {"visto": time.time(), "pc_id": suyo["pc_id"], "comparte": bool(data.get("comparte")) and comparte}
     resp = paquete(completo=False)
+    try:
+        import borde
+
+        resp["borde"] = borde.paquete_para(pcapc.AJUSTES, who)
+    except Exception:  # noqa: BLE001
+        pass
     if comparte and data.get("comparte") is True:
         sus_notas = data.get("notas")
         if isinstance(sus_notas, dict):
@@ -210,6 +229,12 @@ class Sincro:
         firma = control.firma_notas() if comparte else ""
         cuerpo = paquete(completo=not comparte or par.get("firma_ok") != firma)
         try:
+            import borde
+
+            cuerpo["borde"] = borde.paquete_para(pcapc.AJUSTES, pid)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             kd = self.pcs.clave(pid)
             code, r = (self._pedir or pcapc.peticion)(fila, RUTA, cuerpo, kd)
         except (pcapc.ErrorPC, OSError, ValueError) as exc:
@@ -229,6 +254,13 @@ class Sincro:
         host = f"[{fila['host']}]" if ":" in str(fila["host"]) else str(fila["host"])
         nombres.NOMBRES.enlazar(pid, "pc:" + suyo["pc_id"], host=f"{host}:{fila['puerto']}")
         nombres.NOMBRES.fusionar(r.get("nombres"))
+        if isinstance(r.get("borde"), dict):
+            try:
+                import borde
+
+                borde.aplicar_suyo(pcapc.AJUSTES, pid, r["borde"])
+            except Exception:  # noqa: BLE001
+                pass
         firma_ok = ""
         if comparte and r.get("comparte") is True:
             if isinstance(r.get("notas"), dict):

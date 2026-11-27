@@ -839,10 +839,10 @@ class BandejaLinux(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.78")
-        self.assertEqual(pcapc.VERSION, "0.78")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.78")
-        self.assertIn('<p class="ver">0.78', MESA)
+        self.assertEqual(lazo.VERSION, "0.79")
+        self.assertEqual(pcapc.VERSION, "0.79")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.79")
+        self.assertIn('<p class="ver">0.79', MESA)
         for ident in ('id="pc-porta"', 'id="pc-arreglar"', 'id="pc-diag"', '"/api/nombre"'):  # 0.76: el nombre común
             self.assertIn(ident, MESA)
 
@@ -855,7 +855,8 @@ class Entrega(unittest.TestCase):
 
         permitidos = set(sys.stdlib_module_names) | {"pcapc", "sinventana", "linux_kvm", "control", "ydo", "aprobacion", "recordar", "protocol",
                                                     "fluidez",  # 0.74: fluidez.py (también solo stdlib)
-                                                    "nombres", "sincro", "imagenes"}  # 0.76 (también solo stdlib)
+                                                    "nombres", "sincro", "imagenes",  # 0.76 (también solo stdlib)
+                                                    "borde"}  # 0.79 (también solo stdlib)
         for nombre in ("linux_kvm.py", "pcapc.py"):
             arbol = ast.parse((ROOT / nombre).read_text(encoding="utf-8"))
             for nodo in ast.walk(arbol):
