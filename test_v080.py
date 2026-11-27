@@ -250,7 +250,7 @@ class PanelYPermisos(unittest.TestCase):
 
     def test_llamada_solo_stdlib_y_modulos_propios(self):
         permitidos = set(sys.stdlib_module_names) | {
-            "sigues", "medios", "mando", "sinventana",
+            "sigues", "medios", "mando", "sinventana", "recordar",
         }
         arbol = ast.parse((ROOT / "llamada.py").read_text(encoding="utf-8"))
         for nodo in ast.walk(arbol):
