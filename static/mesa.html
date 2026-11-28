@@ -200,6 +200,27 @@
       .pc-mapa .lado-btn { font-size: 11px; min-height: 28px; padding: 0 8px; border-radius: 8px; }
       .pc-mapa-lados { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
       .pc-mapa-lados select, .pc-mapa-lados .pc-campo { min-height: 28px; font-size: 12px; flex: 1; min-width: 80px; }
+
+      /* 0.81: pastilla SponsorBlock. Lo primero es Reportar; las marcas solo si hay. */
+      .sb-pastilla { margin: 8px 0 14px 0; padding: 12px 14px; border: 1px solid #5a4a3a; border-radius: 14px; background: #1a1613; }
+      .sb-pastilla header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin: 0 0 6px; }
+      .sb-pastilla header strong { color: var(--naranja); font-size: 14px; letter-spacing: 0.04em; }
+      .sb-pastilla header span { margin-left: auto; font-size: 13px; color: var(--texto); }
+      .sb-video { margin: 0 0 8px; font-size: 13px; color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .sb-vacio { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--texto); }
+      .sb-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+      .sb-acciones button.chip { margin: 0; }
+      .sb-marcas-txt { margin: 0 0 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+      .sb-tipos { margin-left: 0; }
+      .sb-tipos .chip { cursor: pointer; }
+      .sb-tipos .chip.elegida { border-color: var(--naranja); color: var(--naranja); }
+      .sb-aviso { margin: 8px 0; font-size: 13px; color: var(--texto); }
+      .sb-cerca { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #241f1a; font-size: 13px; }
+      .sb-cerca button { margin: 6px 6px 0 0; }
+      button.chip.sb-enviar { background: var(--naranja); color: #1a1410; font-weight: 650; margin-top: 6px; }
+      .sb-linea { position: relative; height: 10px; margin: 12px 0 4px; border-radius: 99px; background: #2a2420; }
+      .sb-linea i { position: absolute; top: -3px; width: 8px; height: 16px; margin-left: -4px; border-radius: 99px; background: var(--naranja); opacity: 0.85; }
+      .sb-linea i.popular { width: 10px; height: 18px; top: -4px; margin-left: -5px; }
     </style>
   </head>
   <body>
@@ -207,7 +228,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.80</p>
+          <p class="ver">0.81</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -265,6 +286,28 @@
             <label class="chip" data-cat="music_offtopic"><input type="checkbox" data-cat="music_offtopic" /> Partes sin música en vídeos musicales <span class="n"></span></label>
           </div>
           <span class="chip" id="patrocinios-ultimo" hidden></span>
+          <article class="sb-pastilla" id="sb-pastilla">
+            <header>
+              <strong>SponsorBlock</strong>
+              <span id="sb-minutos">Has reportado: 0 min</span>
+            </header>
+            <p class="sb-video" id="sb-video">Ningún vídeo</p>
+            <p class="sb-vacio" id="sb-vacio">Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.</p>
+            <div class="sb-flujo">
+              <div class="sb-acciones">
+                <button type="button" class="chip" id="sb-atras" title="Retrocede 5 segundos sin traer YouTube delante">Atrás 5 s</button>
+                <button type="button" class="chip" id="sb-inicio">Marcar inicio</button>
+                <button type="button" class="chip" id="sb-fin">Marcar fin</button>
+              </div>
+              <p class="sb-marcas-txt" id="sb-rango">Inicio — · Fin —</p>
+              <p class="cfg-nota">Tipo de tramo</p>
+              <div class="cats sb-tipos" id="sb-tipos"></div>
+              <p class="sb-aviso" id="sb-aviso" hidden></p>
+              <div class="sb-cerca" id="sb-cerca" hidden></div>
+              <button type="button" class="chip sb-enviar" id="sb-enviar">Enviar a SponsorBlock</button>
+            </div>
+            <div class="sb-linea" id="sb-linea" hidden aria-hidden="true"></div>
+          </article>
           <p class="cfg-sub">Este PC</p>
           <label class="chip" title="Mientras uses LaZoo desde el móvil, y hasta 1 h 21 min después, Windows no apaga la pantalla ni se bloquea ni se suspende.">
           <input id="despierto" type="checkbox" /> No bloquear el PC mientras se usa el móvil
@@ -855,6 +898,7 @@
             $("#patrocinios-ultimo").textContent = det;
             $("#patrocinios-ultimo").hidden = !det;
           }
+          if (data.reportar) pintarSBResumen(data.reportar);
           $("#patrocinios-cats").classList.toggle("apagado", !data.patrocinios);
           pintaRedes(data);
           ponTexto($("#st-net"), (data.targets || []).map((t) => t.label + " " + t.ip).join(" · ") || "sin red");
@@ -1012,6 +1056,135 @@
           devCall("/api/patrocinios", { categorias: { [box.dataset.cat]: box.checked } }).then(watchConn).catch(() => watchConn());
         });
       });
+
+      /* 0.81: pastilla SponsorBlock. Reportar es lo primero; las marcas solo si hay. */
+      const sb = { inicio: null, fin: null, cat: "sponsor", st: null, tipos: false };
+      function fmtReloj(s) {
+        if (s == null || s === "") return "—";
+        s = Math.max(0, Math.round(Number(s) || 0));
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      }
+      function pintarSBResumen(info) {
+        const min = (info && info.minutos_texto) || "0 min";
+        $("#sb-minutos").textContent = "Has reportado: " + min;
+        const titulo = (info && info.titulo) || "";
+        if (!sb.st) $("#sb-video").textContent = titulo || "Ningún vídeo";
+      }
+      function pintarSB(st) {
+        sb.st = st || {};
+        $("#sb-minutos").textContent = "Has reportado: " + (st.minutos_texto || "0 min");
+        $("#sb-video").textContent = st.titulo || (st.video ? st.video : "Ningún vídeo");
+        const vacio = $("#sb-vacio");
+        if (!st.video) vacio.textContent = "Cuando suene un vídeo de YouTube, márcalo aquí: inicio, fin y tipo, y envía.";
+        else if (!st.hay_marcas) vacio.textContent = "Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.";
+        else vacio.textContent = "Si ya hay un reporte cerca, te lo digo para no duplicarlo. Si no, marca el tuyo.";
+        const tipos = $("#sb-tipos");
+        if (!sb.tipos && Array.isArray(st.categorias)) {
+          tipos.innerHTML = "";
+          st.categorias.forEach((c) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "chip";
+            b.dataset.cat = c.id;
+            b.textContent = c.nombre;
+            b.addEventListener("click", () => { sb.cat = c.id; pintarTipos(); });
+            tipos.appendChild(b);
+          });
+          sb.tipos = true;
+        }
+        if (st.categoria && sb.inicio == null) sb.cat = st.categoria;
+        pintarTipos();
+        $("#sb-rango").textContent = "Inicio " + fmtReloj(sb.inicio) + " · Fin " + fmtReloj(sb.fin);
+        const aviso = $("#sb-aviso");
+        aviso.textContent = st.aviso || "";
+        aviso.hidden = !st.aviso;
+        const cercaBox = $("#sb-cerca");
+        const cerca = st.cerca;
+        if (cerca && cerca.uuid) {
+          cercaBox.hidden = false;
+          cercaBox.textContent = "";
+          const p = document.createElement("p");
+          p.style.margin = "0 0 4px";
+          p.textContent = "Ya hay un reporte de «" + (cerca.nombre || "") + "» en " + fmtReloj(cerca.inicio) + ". Puedes votarlo en vez de mandar otro.";
+          cercaBox.appendChild(p);
+          const up = document.createElement("button");
+          up.type = "button"; up.className = "chip"; up.textContent = "Votar a favor";
+          up.addEventListener("click", () => sbVotar(cerca.uuid, 1));
+          const down = document.createElement("button");
+          down.type = "button"; down.className = "chip"; down.textContent = "Votar en contra";
+          down.addEventListener("click", () => sbVotar(cerca.uuid, 0));
+          cercaBox.appendChild(up); cercaBox.appendChild(down);
+        } else {
+          cercaBox.hidden = true;
+          cercaBox.textContent = "";
+        }
+        const linea = $("#sb-linea");
+        const marcas = st.hay_marcas ? (st.marcas || []) : [];
+        const dur = Number(st.duracion) || 0;
+        linea.hidden = !marcas.length || !dur;
+        linea.innerHTML = "";
+        if (!linea.hidden) {
+          marcas.forEach((m) => {
+            const i = document.createElement("i");
+            i.style.left = Math.max(0, Math.min(100, (m.inicio / dur) * 100)) + "%";
+            i.className = m.popular ? "popular" : "";
+            i.title = (m.nombre || "") + " en " + fmtReloj(m.inicio);
+            linea.appendChild(i);
+          });
+        }
+      }
+      function pintarTipos() {
+        document.querySelectorAll("#sb-tipos [data-cat]").forEach((b) => {
+          b.classList.toggle("elegida", b.dataset.cat === sb.cat);
+        });
+      }
+      function sbCargar() {
+        return devCall("/api/reportar").then(pintarSB).catch(() => {});
+      }
+      function sbAccion(body) {
+        return devCall("/api/reportar", body).then((st) => {
+          pintarSB(st);
+          if (st.pos != null && sb.inicio == null) { /* atras puede mover pos */ }
+          return st;
+        }).catch((err) => {
+          const aviso = $("#sb-aviso");
+          aviso.textContent = err.message || "No se pudo";
+          aviso.hidden = false;
+        });
+      }
+      $("#sb-atras").addEventListener("click", () => sbAccion({ accion: "atras", s: 5 }));
+      $("#sb-inicio").addEventListener("click", () => {
+        const pos = sb.st && sb.st.pos;
+        if (pos == null) { $("#sb-aviso").textContent = "No veo la posición del vídeo."; $("#sb-aviso").hidden = false; return; }
+        sb.inicio = pos; if (sb.fin != null && sb.fin <= sb.inicio) sb.fin = null;
+        $("#sb-rango").textContent = "Inicio " + fmtReloj(sb.inicio) + " · Fin " + fmtReloj(sb.fin);
+      });
+      $("#sb-fin").addEventListener("click", () => {
+        const pos = sb.st && sb.st.pos;
+        if (pos == null) { $("#sb-aviso").textContent = "No veo la posición del vídeo."; $("#sb-aviso").hidden = false; return; }
+        sb.fin = pos;
+        if (sb.inicio == null) sb.inicio = Math.max(0, pos - 1);
+        $("#sb-rango").textContent = "Inicio " + fmtReloj(sb.inicio) + " · Fin " + fmtReloj(sb.fin);
+      });
+      $("#sb-enviar").addEventListener("click", () => {
+        if (sb.inicio == null || sb.fin == null) {
+          $("#sb-aviso").textContent = "Marca el inicio y el fin."; $("#sb-aviso").hidden = false; return;
+        }
+        const nombre = ((sb.st && sb.st.categorias) || []).find((c) => c.id === sb.cat);
+        const txt = "¿Enviar de " + fmtReloj(sb.inicio) + " a " + fmtReloj(sb.fin) + " como «" + ((nombre && nombre.nombre) || sb.cat) + "» a SponsorBlock?";
+        if (!confirm(txt)) return;
+        const body = { accion: "enviar", inicio: sb.inicio, fin: sb.fin, categoria: sb.cat, confirmar: true };
+        if (sb.st && sb.st.cerca) body.forzar = true;
+        sbAccion(body).then((st) => { if (st && st.enviado) { sb.inicio = null; sb.fin = null; pintarSB(st); } });
+      });
+      function sbVotar(uuid, tipo) {
+        const ok = tipo === 1 ? "¿Votar a favor de este reporte?" : "¿Votar en contra de este reporte?";
+        if (!confirm(ok)) return;
+        sbAccion({ accion: "votar", uuid, tipo, confirmar: true });
+      }
+      setInterval(() => { if (document.getElementById("sb-pastilla")) sbCargar(); }, 3000);
+      sbCargar();
+
       $("#sigues").addEventListener("change", (event) => {
         devCall("/api/sigues", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
       });
@@ -1314,6 +1487,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.80"></script>
+    <script src="/logo.js?v=0.81"></script>
   </body>
 </html>

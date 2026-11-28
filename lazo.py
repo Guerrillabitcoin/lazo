@@ -34,6 +34,7 @@ import anuncios
 import patrocinios
 import despierto
 import llamada
+import reportar
 import sobre
 import fluidez
 import nombres
@@ -44,7 +45,7 @@ import redes
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IMG_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
-VERSION = "0.80"
+VERSION = "0.81"
 pcapc.VERSION = VERSION  # 0.70: el User-Agent de «Controlar otro PC» lleva la versión
 PROTO = 2  # 0.57: versión del emparejamiento (saludo X25519 de 0.54). El móvil la compara.
 PAIRING = protocol.Pairing()
@@ -262,6 +263,7 @@ def connection_info() -> dict:
         "despierto_activo": despierto.DESPIERTO.status()["activo"],
         "silencio_llamada": llamada.SILENCIO.status()["on"],
         "silencio_llamada_activo": llamada.SILENCIO.status()["activo"],
+        "reportar": reportar.resumen(),
         "approve_where": approve_where(),
         "version": VERSION,
         "diag": conn_diag(),
@@ -801,6 +803,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/patrocinios":
             self._guard(lambda _body: patrocinios.PATROCINIOS.status())
             return
+        if path == "/api/reportar":
+            self._guard(lambda _body: reportar.status())
+            return
         if path == "/api/despierto":
             self._guard(lambda _body: despierto.DESPIERTO.status())
             return
@@ -1109,6 +1114,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/anuncios":
             # 0.63: saltar anuncios de YouTube. Igual que /api/sigues.
             self._guard(lambda body: anuncios.ANUNCIOS.set_on(body.get("on"), bool(body.get("reset")) and not self.remote))
+            return
+        if path == "/api/reportar":
+            # 0.81: reportar o votar un tramo en SponsorBlock (hace falta confirmar).
+            def _reportar(body: dict) -> dict:
+                try:
+                    return reportar.hacer(body)
+                except ValueError as exc:
+                    raise control.ControlError(str(exc)) from exc
+            self._guard(_reportar)
             return
         if path == "/api/patrocinios":
             # 0.64: saltar los patrocinios dentro del vídeo (SponsorBlock). Igual que /api/anuncios.

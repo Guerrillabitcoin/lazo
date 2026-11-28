@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>LaZoo 0.80</title>
-    <link rel="stylesheet" href="/app.css?v=0.80" />
+    <title>LaZoo 0.81</title>
+    <link rel="stylesheet" href="/app.css?v=0.81" />
     <link rel="icon" type="image/svg+xml" href="/img/infinito-naranja.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/img/icono-192.png" />
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
@@ -27,7 +27,7 @@
       <header id="status" class="top" data-link="off">
         <div class="brand-col">
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.80</p>
+          <p class="ver">0.81</p>
         </div>
         <div class="status-copy">
           <p id="link-label">Sin conexión</p>
@@ -206,12 +206,36 @@
             <p id="yt-pos-preview" class="yt-preview" aria-live="polite" hidden></p>
             <div class="yt-barra">
               <span id="yt-pos-now">–:––</span>
-              <input id="yt-pos" type="range" min="0" max="0" step="1" value="0" aria-label="Ir a un minuto del vídeo" disabled />
+              <div class="yt-pos-caja">
+                <input id="yt-pos" type="range" min="0" max="0" step="1" value="0" aria-label="Ir a un minuto del vídeo" disabled />
+                <div id="yt-sb-ticks" class="yt-sb-ticks" hidden></div>
+              </div>
               <span id="yt-pos-len">–:––</span>
             </div>
             <button id="yt-full" type="button" class="yt-full" aria-pressed="false" aria-label="Pantalla completa en el PC"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path class="fs-in" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path class="fs-out" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="yt-full-label">Pantalla completa</span></button>
             <button id="yt-movil" type="button" class="yt-full" aria-label="Seguir viendo este vídeo en el móvil"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.5 18.2h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Seguir viendo en el móvil</span></button>
             <a id="yt-movil-link" class="yt-movil-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir el vídeo en este móvil</a>
+            <div class="yt-sb" id="yt-sb">
+              <div class="yt-sb-resumen">
+                <button type="button" class="primary yt-sb-abrir" id="yt-sb-abrir">Reportar</button>
+                <span id="yt-sb-minutos">Has reportado: 0 min</span>
+              </div>
+              <p class="yt-sb-pregunta" id="yt-sb-pregunta" hidden></p>
+              <div class="yt-sb-flujo" id="yt-sb-flujo" hidden>
+                <p class="yt-sb-vacio" id="yt-sb-vacio">Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.</p>
+                <div class="split">
+                  <button type="button" id="yt-sb-atras">Atrás 5 s</button>
+                  <button type="button" id="yt-sb-inicio">Marcar inicio</button>
+                  <button type="button" id="yt-sb-fin">Marcar fin</button>
+                </div>
+                <p class="yt-sb-rango" id="yt-sb-rango">Inicio — · Fin —</p>
+                <p class="mini-label">Tipo de tramo</p>
+                <div class="yt-sb-tipos" id="yt-sb-tipos"></div>
+                <p class="yt-sb-aviso" id="yt-sb-aviso" hidden></p>
+                <div class="yt-sb-cerca" id="yt-sb-cerca" hidden></div>
+                <button type="button" class="primary" id="yt-sb-enviar">Enviar a SponsorBlock</button>
+              </div>
+            </div>
             <p class="mini-label">Saltar en el vídeo</p>
             <div class="split">
               <button type="button" data-yt="back">−10 s</button>
@@ -440,6 +464,7 @@
               <p>Entre el móvil y el PC nada sale de tu Wi-Fi. El PC solo sale a internet para:</p>
               <ul class="about-facts">
                 <li><b>Saltar patrocinios y autobombo</b> (se enciende en la pestaña YouTube): pregunta a SponsorBlock con 4 letras del hash del vídeo, no cuál es, y pide siempre todas las categorías, así tampoco sabe cuáles saltas. Sí ve la IP de tu casa y cuándo cambias de vídeo.</li>
+                <li><b>Reportar un tramo a SponsorBlock</b> (botón «Reportar» en YouTube y pastilla del Panel): al enviarlo o votarlo, SponsorBlock ve el vídeo, el tramo y la IP de tu casa. El identificador se queda en este PC.</li>
                 <li><b>Buscar en YouTube</b> desde el móvil: va a youtube.com.</li>
                 <li><b>Buscar actualización</b>: consulta GitHub, solo al pulsarlo.</li>
                 <li>«Saltar anuncios» y «¿Sigues ahí?» no salen: leen YouTube en el propio PC.</li>
@@ -509,8 +534,8 @@
         </div>
       </section>
     </main>
-    <script src="/logo.js?v=0.80"></script>
-    <script src="/seal.js?v=0.80"></script>
-    <script src="/app.js?v=0.80"></script>
+    <script src="/logo.js?v=0.81"></script>
+    <script src="/seal.js?v=0.81"></script>
+    <script src="/app.js?v=0.81"></script>
   </body>
 </html>

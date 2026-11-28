@@ -153,6 +153,14 @@ def _num(value: Any, default: float = 0.0) -> float:
     return out if out == out and abs(out) != float("inf") else default
 
 
+def _votos(seg: dict) -> int:
+    """0.81: votos del tramo (0 si SponsorBlock no los manda)."""
+    try:
+        return int(seg.get("votes") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def tramos(data: Any, vid: str) -> list[dict[str, Any]]:
     """De la respuesta de SponsorBlock (vídeos con el mismo prefijo), los tramos de `vid` que se
     pueden saltar, con su «categoria» (0.73: de todas; validos() se queda con las elegidas).
@@ -169,7 +177,8 @@ def tramos(data: Any, vid: str) -> list[dict[str, Any]]:
             cat, accion = seg.get("category"), seg.get("actionType", "skip")
             if accion == "full" and cat in TIPOS_ENTERO:
                 out.append({"inicio": 0.0, "fin": 0.0, "duracion": max(0.0, _num(seg.get("videoDuration"))),
-                            "categoria": cat, "entero": True})
+                            "categoria": cat, "entero": True,
+                            "uuid": str(seg.get("UUID") or "")[:80], "votos": _votos(seg)})
                 continue
             if cat not in CATEGORIAS or accion != "skip":  # poi_highlight, mute, chapter: nunca
                 continue
@@ -179,7 +188,8 @@ def tramos(data: Any, vid: str) -> list[dict[str, Any]]:
             ini, fin = _num(pair[0], -1), _num(pair[1], -1)
             if ini < 0 or fin - ini < MIN_TRAMO:
                 continue
-            out.append({"inicio": ini, "fin": fin, "duracion": max(0.0, _num(seg.get("videoDuration"))), "categoria": cat})
+            out.append({"inicio": ini, "fin": fin, "duracion": max(0.0, _num(seg.get("videoDuration"))),
+                         "categoria": cat, "uuid": str(seg.get("UUID") or "")[:80], "votos": _votos(seg)})
     out.sort(key=lambda t: t["inicio"])
     return out
 
@@ -727,8 +737,24 @@ class Patrocinios(sigues.Sigues):
         cats = tuple(self.v.get("cats", {}).get(k) or ("sponsor",))
         que = nombre_de(cats)
         self.contar(segundos=max(0.0, segundos), categorias=cats)
+        uuid = ""
+        try:
+            hit = self.cache.get(str(self.v.get("vid") or ""))
+            try:
+                ini_k = float(k)
+            except (TypeError, ValueError):
+                ini_k = None
+            for t0 in (hit[1] if hit else []):
+                if t0.get("entero"):
+                    continue
+                ini = float(t0.get("inicio") or 0)
+                if (ini_k is not None and abs(ini - ini_k) < 0.2) or clave(ini) == k:
+                    uuid = str(t0.get("uuid") or "")
+                    break
+        except Exception:
+            uuid = ""
         self.ultimo_salto = {"categorias": list(cats), "nombre": que, "t": round(time.time(), 1),
-                             "seg": round(max(0.0, segundos), 1)}
+                             "seg": round(max(0.0, segundos), 1), "uuid": uuid, "votado": False}
         try:  # 0.66: al historial del Panel (0.73: con la categoría)
             import historial
 

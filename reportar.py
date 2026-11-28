@@ -1,0 +1,524 @@
+"""LaZoo 0.81: reportar tramos a SponsorBlock desde el móvil y el Panel.
+
+El caso habitual son vídeos (a menudo en español) con pocos reportes o ninguno:
+lo primero es «Reportar» (inicio, atrás 5 s, fin, tipo y confirmar). Las marcas
+de reportes populares solo se enseñan si las hay, como ayuda para no duplicar.
+
+El identificador local de SponsorBlock se guarda solo en este PC y no sale en
+la interfaz, los registros ni las respuestas de la API de LaZoo.
+"""
+from __future__ import annotations
+
+import json
+import os
+import platform
+import secrets
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable
+
+import patrocinios as P
+
+API_ENVIAR = "https://sponsor.ajay.app/api/skipSegments"
+API_VOTAR = "https://sponsor.ajay.app/api/voteOnSponsorTime"
+AGENTE = "LaZoo/0.81"
+USER_ID_LEN = 36
+CERCA = 3.0          # s: un reporte existente cuya entrada está cerca
+REBOBINAR = 5.0
+MIN_TRAMO = 1.0
+MAX_HIST = 200
+MIN_ENTRE_ENVIOS = 2.0
+PREGUNTA_S = 25.0    # «¿Estaba bien?» tras un salto automático
+ARCHIVO = "reportes.json"
+
+
+def nuevo_user_id() -> str:
+    """Cadena aleatoria de 36 caracteres, como pide SponsorBlock (≥ 32)."""
+    return secrets.token_hex(USER_ID_LEN // 2)
+
+
+def fmt_minutos(segundos: float) -> str:
+    m = max(0.0, float(segundos or 0)) / 60.0
+    if m < 0.05:
+        return "0 min"
+    if m < 10:
+        txt = f"{m:.1f}".replace(".", ",")
+        return txt + " min"
+    return f"{int(round(m))} min"
+
+
+def fmt_reloj(segundos: float) -> str:
+    s = max(0, int(round(float(segundos or 0))))
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def marcas_populares(tramos: list[dict[str, Any]], duracion: float = 0.0,
+                     tope: int = 12) -> list[dict[str, Any]]:
+    """Inicios de tramos saltables, los más votados primero. Lista vacía si no hay."""
+    out: list[dict[str, Any]] = []
+    for t in tramos or []:
+        if t.get("entero"):
+            continue
+        cat = t.get("categoria")
+        if cat not in P.CATEGORIAS:
+            continue
+        ini, fin = float(t.get("inicio") or 0), float(t.get("fin") or 0)
+        if fin - ini < MIN_TRAMO:
+            continue
+        if duracion and ini >= duracion - 0.5:
+            continue
+        out.append({
+            "inicio": round(ini, 2),
+            "fin": round(fin, 2),
+            "categoria": cat,
+            "nombre": P.NOMBRES.get(cat, cat),
+            "votos": int(t.get("votos") or 0),
+            "uuid": str(t.get("uuid") or "")[:80],
+        })
+    out.sort(key=lambda x: (-x["votos"], x["inicio"]))
+    for i, m in enumerate(out):
+        m["popular"] = i < 3 and m["votos"] > 0
+    return out[:tope]
+
+
+def cerca_de(tramos: list[dict[str, Any]], pos: float, categoria: str | None = None,
+             margen: float = CERCA) -> dict[str, Any] | None:
+    """Un tramo existente cuya entrada está cerca de `pos` (misma categoría si se dice)."""
+    try:
+        p = float(pos)
+    except (TypeError, ValueError):
+        return None
+    mejor = None
+    dist = margen + 1
+    for t in marcas_populares(tramos, tope=50):
+        if categoria and t["categoria"] != categoria:
+            continue
+        d = abs(t["inicio"] - p)
+        if d <= margen and d < dist:
+            mejor, dist = t, d
+    return dict(mejor) if mejor else None
+
+
+def categoria_sugerida(tramos: list[dict[str, Any]], pos: float | None = None) -> str:
+    """La más probable: la del tramo cercano, o la más votada del vídeo, o patrocinio."""
+    if pos is not None:
+        c = cerca_de(tramos, pos)
+        if c:
+            return c["categoria"]
+    marcas = marcas_populares(tramos, tope=20)
+    if marcas:
+        return marcas[0]["categoria"]
+    return "sponsor"
+
+
+def _ruta() -> Path:
+    import recordar
+    return recordar.data_dir() / ARCHIVO
+
+
+def _leer(ruta: Path | None = None) -> dict[str, Any]:
+    p = ruta or _ruta()
+    try:
+        data = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+        if not isinstance(data, dict):
+            return {}
+        return data
+    except (OSError, ValueError):
+        return {}
+
+
+def _escribir(data: dict[str, Any], ruta: Path | None = None) -> None:
+    p = ruta or _ruta()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(p)
+
+
+def asegurar_user_id(data: dict[str, Any] | None = None, ruta: Path | None = None) -> tuple[str, dict[str, Any]]:
+    """Carga o crea el id local. El id no se devuelve en status()."""
+    d = dict(data) if data is not None else _leer(ruta)
+    uid = str(d.get("user_id") or "")
+    if len(uid) < 32 or not uid.isalnum():
+        uid = nuevo_user_id()
+        d["user_id"] = uid
+        try:
+            _escribir(d, ruta)
+        except OSError:
+            pass
+    return uid, d
+
+
+def registro_publico(data: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Minutos e informes, sin el identificador local."""
+    d = data if data is not None else _leer()
+    seg = max(0.0, float(d.get("segundos") or 0))
+    n = max(0, int(d.get("n") or 0))
+    return {
+        "segundos": round(seg, 1),
+        "minutos": round(seg / 60.0, 2),
+        "minutos_texto": fmt_minutos(seg),
+        "n": n,
+    }
+
+
+def apuntar_envio(inicio: float, fin: float, categoria: str, video: str, titulo: str,
+                  uuid: str = "", data: dict[str, Any] | None = None,
+                  ruta: Path | None = None, ahora: float | None = None) -> dict[str, Any]:
+    d = dict(data) if data is not None else _leer(ruta)
+    uid, d = asegurar_user_id(d, ruta)
+    seg = max(0.0, float(fin) - float(inicio))
+    d["segundos"] = max(0.0, float(d.get("segundos") or 0)) + seg
+    d["n"] = max(0, int(d.get("n") or 0)) + 1
+    entradas = list(d.get("entradas") or [])
+    entradas.insert(0, {
+        "t": round(ahora if ahora is not None else time.time(), 1),
+        "video": str(video or "")[:11],
+        "titulo": str(titulo or "")[:180],
+        "categoria": categoria,
+        "inicio": round(float(inicio), 2),
+        "fin": round(float(fin), 2),
+        "seg": round(seg, 2),
+        "uuid": str(uuid or "")[:80],
+    })
+    d["entradas"] = entradas[:MAX_HIST]
+    d["user_id"] = uid
+    _escribir(d, ruta)
+    return registro_publico(d)
+
+
+def validar_envio(inicio: Any, fin: Any, categoria: Any, confirmar: Any,
+                  duracion: float = 0.0) -> tuple[float, float, str]:
+    if confirmar is not True:
+        raise ValueError("Hay que confirmar antes de enviar")
+    if categoria not in P.CATEGORIAS:
+        raise ValueError("Elige un tipo de tramo")
+    try:
+        a, b = float(inicio), float(fin)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Faltan el inicio o el fin") from exc
+    if a < 0 or b < 0 or b - a < MIN_TRAMO:
+        raise ValueError("El tramo es demasiado corto")
+    if duracion and a >= duracion - 0.5:
+        raise ValueError("El inicio queda fuera del vídeo")
+    if duracion:
+        b = min(b, duracion)
+    if b - a < MIN_TRAMO:
+        raise ValueError("El tramo es demasiado corto")
+    return a, b, str(categoria)
+
+
+class Reportes:
+    def __init__(self, file: Path | None = None,
+                 fetch: Callable[[str], list] | None = None,
+                 post: Callable[..., Any] | None = None,
+                 foto: Callable[[], dict[str, Any]] | None = None,
+                 atras_fn: Callable[[float], dict[str, Any]] | None = None,
+                 clock: Callable[[], float] = time.time) -> None:
+        self.file = file
+        self.fetch = fetch
+        self.post = post
+        self.foto_fn = foto
+        self.atras_fn = atras_fn
+        self.clock = clock
+        self._ultimo_envio = 0.0
+
+    def _data(self) -> dict[str, Any]:
+        return _leer(self.file)
+
+    def status(self) -> dict[str, Any]:
+        foto = self._foto()
+        vid = str(foto.get("video") or "")
+        dur = float(foto.get("duracion") or 0)
+        pos = foto.get("pos")
+        tramos = self._tramos(vid) if vid else []
+        marcas = marcas_populares(tramos, dur)
+        cerca = cerca_de(tramos, float(pos), margen=CERCA) if pos is not None else None
+        pub = registro_publico(self._data())
+        out = {
+            "video": vid,
+            "titulo": str(foto.get("titulo") or "")[:180],
+            "pos": None if pos is None else round(float(pos), 1),
+            "duracion": round(dur, 1) if dur else 0,
+            "marcas": marcas,
+            "hay_marcas": bool(marcas),
+            "categoria": categoria_sugerida(tramos, pos if pos is not None else None),
+            "categorias": [{"id": c, "nombre": P.NOMBRES[c]} for c in P.CATEGORIAS],
+            "cerca": cerca,
+            "pregunta": self._pregunta(),
+            **pub,
+        }
+        return out
+
+    def resumen(self) -> dict[str, Any]:
+        """Para el panel: minutos y vídeo actual, sin consultar SponsorBlock otra vez."""
+        v = getattr(P.PATROCINIOS, "v", {}) or {}
+        titulo = str(v.get("titulo") or "")
+        vid = str(v.get("vid") or v.get("vid_url") or "")
+        pub = registro_publico(self._data())
+        return {
+            "video": vid,
+            "titulo": titulo[:180],
+            **pub,
+        }
+
+    def _pregunta(self) -> dict[str, Any] | None:
+        u = getattr(P.PATROCINIOS, "ultimo_salto", {}) or {}
+        t = float(u.get("t") or 0)
+        if not t or self.clock() - t > PREGUNTA_S:
+            return None
+        if u.get("votado"):
+            return None
+        return {
+            "nombre": u.get("nombre") or P.NOMBRES.get((u.get("categorias") or ["sponsor"])[0], "Patrocinios"),
+            "categoria": (u.get("categorias") or ["sponsor"])[0],
+            "uuid": str(u.get("uuid") or ""),
+            "seg": u.get("seg"),
+        }
+
+    def _tramos(self, vid: str) -> list[dict[str, Any]]:
+        if not vid:
+            return []
+        if self.fetch:
+            try:
+                return list(self.fetch(vid) or [])
+            except Exception:
+                return []
+        try:
+            return list(P.PATROCINIOS._tramos(vid, self.clock()))
+        except Exception:
+            return []
+
+    def _foto(self) -> dict[str, Any]:
+        if self.foto_fn:
+            return self.foto_fn() or {}
+        return _foto_video()
+
+    def atras(self, segundos: float = REBOBINAR) -> dict[str, Any]:
+        s = REBOBINAR if segundos is None else max(1.0, min(30.0, float(segundos)))
+        fn = self.atras_fn or _atras_sin_foco
+        res = fn(s)
+        st = self.status()
+        st.update(res or {})
+        return st
+
+    def enviar(self, body: dict[str, Any]) -> dict[str, Any]:
+        foto = self._foto()
+        vid = str(body.get("video") or foto.get("video") or "")
+        if not P._ID.fullmatch(vid or ""):
+            raise ValueError("No veo el vídeo de YouTube")
+        dur = float(foto.get("duracion") or body.get("duracion") or 0)
+        ini, fin, cat = validar_envio(body.get("inicio"), body.get("fin"), body.get("categoria"),
+                                      body.get("confirmar"), dur)
+        tramos = self._tramos(vid)
+        cerca = cerca_de(tramos, ini, cat)
+        if cerca and not body.get("forzar"):
+            st = self.status()
+            st["cerca"] = cerca
+            st["enviado"] = False
+            st["aviso"] = ("Ya hay un reporte de «" + cerca["nombre"] + "» en " +
+                           fmt_reloj(cerca["inicio"]) + ". Puedes votarlo o enviarlo igual.")
+            return st
+        ahora = self.clock()
+        if ahora - self._ultimo_envio < MIN_ENTRE_ENVIOS:
+            raise ValueError("Espera un momento antes de enviar otro")
+        uid, _ = asegurar_user_id(self._data(), self.file)
+        payload = {
+            "videoID": vid,
+            "userID": uid,
+            "userAgent": AGENTE,
+            "service": "YouTube",
+            "segments": [{"segment": [round(ini, 3), round(fin, 3)], "category": cat, "actionType": "skip"}],
+        }
+        if dur:
+            payload["videoDuration"] = round(dur, 2)
+        res = self._post(API_ENVIAR, payload, query=None)
+        self._ultimo_envio = ahora
+        uuid = ""
+        if isinstance(res, list) and res and isinstance(res[0], dict):
+            uuid = str(res[0].get("UUID") or "")
+        elif isinstance(res, dict):
+            uuid = str(res.get("UUID") or "")
+        pub = apuntar_envio(ini, fin, cat, vid, str(foto.get("titulo") or ""),
+                            uuid=uuid, ruta=self.file, ahora=ahora)
+        st = self.status()
+        st.update(pub, enviado=True, aviso="Enviado a SponsorBlock. Gracias.")
+        return st
+
+    def votar(self, body: dict[str, Any]) -> dict[str, Any]:
+        if body.get("confirmar") is not True:
+            raise ValueError("Hay que confirmar antes de votar")
+        uuid = str(body.get("uuid") or "")[:80]
+        if not uuid:
+            raise ValueError("Falta el reporte")
+        try:
+            tipo = int(body.get("tipo"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Voto no válido") from exc
+        if tipo not in (0, 1, 20):
+            raise ValueError("Voto no válido")
+        uid, _ = asegurar_user_id(self._data(), self.file)
+        query = {"UUID": uuid, "userID": uid, "type": str(tipo)}
+        vid = str(body.get("video") or self._foto().get("video") or "")
+        if vid:
+            query["videoID"] = vid
+        self._post(API_VOTAR, None, query=query)
+        u = getattr(P.PATROCINIOS, "ultimo_salto", None)
+        if isinstance(u, dict) and (not u.get("uuid") or u.get("uuid") == uuid):
+            u["votado"] = True
+        st = self.status()
+        st["votado"] = True
+        st["aviso"] = "Voto enviado." if tipo != 0 else "Voto en contra enviado."
+        return st
+
+    def _post(self, url: str, payload: dict | None, query: dict | None) -> Any:
+        if self.post:
+            return self.post(url, payload, query)
+        return _post_red(url, payload, query)
+
+
+def _post_red(url: str, payload: dict | None, query: dict | None) -> Any:
+    """POST a SponsorBlock. El userID va en el cuerpo o en la query; no se registra."""
+    if query:
+        url = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(query)
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    headers = {"User-Agent": AGENTE, "Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=8) as res:
+            raw = res.read(200_000).decode("utf-8")
+            if not raw:
+                return {}
+            try:
+                return json.loads(raw)
+            except ValueError:
+                return {"ok": True}
+    except urllib.error.HTTPError as exc:
+        cuerpo = ""
+        try:
+            cuerpo = exc.read(2000).decode("utf-8", "replace")
+        except Exception:
+            pass
+        if exc.code == 409:
+            raise ValueError("Ese tramo ya estaba reportado") from None
+        if exc.code == 429:
+            raise ValueError("SponsorBlock pide esperar un momento") from None
+        if exc.code == 403:
+            raise ValueError((cuerpo or "SponsorBlock no aceptó el reporte").strip()[:200]) from None
+        if exc.code == 400:
+            raise ValueError("SponsorBlock no aceptó los datos") from None
+        raise ValueError("No se pudo hablar con SponsorBlock") from None
+    except OSError:
+        raise ValueError("Sin red para hablar con SponsorBlock") from None
+
+
+def _foto_video() -> dict[str, Any]:
+    titulo, vid, pos, dur = "", "", None, 0.0
+    try:
+        import control
+        st = control.youtube("status") or {}
+        titulo = str(st.get("title") or "")
+        if st.get("pos") is not None:
+            pos = float(st["pos"])
+        dur = float(st.get("len") or 0)
+    except Exception:
+        st = {}
+    v = getattr(P.PATROCINIOS, "v", {}) or {}
+    vid = str(v.get("vid") or v.get("vid_url") or "")
+    if not titulo:
+        titulo = str(v.get("titulo") or "")
+    if not vid and titulo:
+        vid = str(P.PATROCINIOS.titulos.get(P._limpio(titulo)) or "")
+    if not vid:
+        vid = _leer_id(titulo, v.get("hwnd"))
+    return {"video": vid, "titulo": titulo, "pos": pos, "duracion": dur}
+
+
+def _leer_id(titulo: str, hwnd: Any) -> str:
+    """Lee el id en la barra del navegador, sin traer la ventana delante."""
+    try:
+        import mando
+        h = str(hwnd or "")
+        if not h.isdigit():
+            import control
+            with control._lock:
+                row = control._find_youtube_unlocked()
+            if not row:
+                return ""
+            h = str(row.get("id") or "")
+            titulo = titulo or str(row.get("title") or "")
+        if not h.isdigit():
+            return ""
+        url = mando.Mando().direccion(h)
+        vid = P.video_id(url or "") or ""
+        if vid and titulo:
+            P.PATROCINIOS._recuerda(P._limpio(titulo), vid)
+        return vid
+    except Exception:
+        return ""
+
+
+def _atras_sin_foco(segundos: float) -> dict[str, Any]:
+    """Retrocede con los controles multimedia, sin foco ni ratón."""
+    import control
+    st = {}
+    try:
+        st = control.youtube("status") or {}
+    except Exception:
+        st = {}
+    titulo = str(st.get("title") or "")
+    pos = float(st.get("pos") or 0)
+    to = max(0.0, pos - segundos)
+    if platform.system() == "Windows" and titulo:
+        import mando
+        if mando.MANDO.smtc(titulo, "rel", -abs(segundos)):
+            return {"ok": True, "pos": to, "via": "smtc"}
+        try:
+            if mando.MANDO.ir(titulo, to).get("ok"):
+                return {"ok": True, "pos": to, "via": "smtc"}
+        except Exception:
+            pass
+    if platform.system() == "Linux":
+        try:
+            import shutil, subprocess
+            if shutil.which("playerctl"):
+                # posición absoluta en microsegundos
+                r = subprocess.run(
+                    ["playerctl", "-p", "chromium,chrome,firefox,brave,vivaldi,google-chrome",
+                     "position", str(to)],
+                    capture_output=True, timeout=3,
+                )
+                if r.returncode == 0:
+                    return {"ok": True, "pos": to, "via": "mpris"}
+        except Exception:
+            pass
+    raise ValueError("No pude retroceder sin traer YouTube delante")
+
+
+REPORTES = Reportes()
+
+
+def status() -> dict[str, Any]:
+    return REPORTES.status()
+
+
+def resumen() -> dict[str, Any]:
+    return REPORTES.resumen()
+
+
+def hacer(body: dict[str, Any]) -> dict[str, Any]:
+    acc = str(body.get("accion") or "estado")
+    if acc in ("estado", "status", ""):
+        return REPORTES.status()
+    if acc == "atras":
+        return REPORTES.atras(body.get("s") if body.get("s") is not None else REBOBINAR)
+    if acc == "enviar":
+        return REPORTES.enviar(body)
+    if acc == "votar":
+        return REPORTES.votar(body)
+    raise ValueError("Acción no válida")

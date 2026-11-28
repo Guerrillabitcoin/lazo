@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.80";
+const PAGE_VERSION = "0.81";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -4100,3 +4100,158 @@ if (ytPatrocinios) {
     });
   }
 }
+
+/* 0.81: Reportar a SponsorBlock desde el móvil. El botón Reportar es lo primero; las marcas solo si hay. */
+(function reportarSponsorBlock() {
+  const abrir = document.querySelector("#yt-sb-abrir");
+  const flujo = document.querySelector("#yt-sb-flujo");
+  if (!abrir || !flujo) return;
+  const sb = { inicio: null, fin: null, cat: "sponsor", st: null, tipos: false, abierto: false };
+  const $ = (id) => document.querySelector(id);
+  const reloj = (s) => {
+    if (s == null || s === "") return "—";
+    s = Math.max(0, Math.round(Number(s) || 0));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  };
+  function pintar(st) {
+    sb.st = st || {};
+    const min = $("#yt-sb-minutos");
+    if (min) min.textContent = "Has reportado: " + (st.minutos_texto || "0 min");
+    const vacio = $("#yt-sb-vacio");
+    if (vacio) {
+      if (!st.video) vacio.textContent = "Cuando suene un vídeo de YouTube, márcalo aquí: inicio, fin y tipo, y envía.";
+      else if (!st.hay_marcas) vacio.textContent = "Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.";
+      else vacio.textContent = "Si ya hay un reporte cerca, te lo digo para no duplicarlo. Si no, marca el tuyo.";
+    }
+    const tipos = $("#yt-sb-tipos");
+    if (tipos && !sb.tipos && Array.isArray(st.categorias)) {
+      tipos.innerHTML = "";
+      st.categorias.forEach((c) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.cat = c.id;
+        b.textContent = c.nombre;
+        b.addEventListener("click", () => { sb.cat = c.id; pintarTipos(); });
+        tipos.appendChild(b);
+      });
+      sb.tipos = true;
+    }
+    if (st.categoria && sb.inicio == null) sb.cat = st.categoria;
+    pintarTipos();
+    const rango = $("#yt-sb-rango");
+    if (rango) rango.textContent = "Inicio " + reloj(sb.inicio) + " · Fin " + reloj(sb.fin);
+    const aviso = $("#yt-sb-aviso");
+    if (aviso) { aviso.textContent = st.aviso || ""; aviso.hidden = !st.aviso; }
+    const cercaBox = $("#yt-sb-cerca");
+    const cerca = st.cerca;
+    if (cercaBox) {
+      if (cerca && cerca.uuid) {
+        cercaBox.hidden = false;
+        cercaBox.textContent = "";
+        const p = document.createElement("p");
+        p.style.margin = "0";
+        p.textContent = "Ya hay un reporte de «" + (cerca.nombre || "") + "» en " + reloj(cerca.inicio) + ". Puedes votarlo en vez de mandar otro.";
+        cercaBox.appendChild(p);
+        const up = document.createElement("button");
+        up.type = "button"; up.textContent = "Votar a favor";
+        up.addEventListener("click", () => votar(cerca.uuid, 1));
+        const down = document.createElement("button");
+        down.type = "button"; down.textContent = "Votar en contra";
+        down.addEventListener("click", () => votar(cerca.uuid, 0));
+        cercaBox.appendChild(up); cercaBox.appendChild(down);
+      } else {
+        cercaBox.hidden = true;
+        cercaBox.textContent = "";
+      }
+    }
+    const ticks = $("#yt-sb-ticks");
+    const marcas = st.hay_marcas ? (st.marcas || []) : [];
+    const dur = Number(st.duracion) || 0;
+    if (ticks) {
+      ticks.hidden = !marcas.length || !dur;
+      ticks.innerHTML = "";
+      if (!ticks.hidden) {
+        marcas.forEach((m) => {
+          const i = document.createElement("i");
+          i.style.left = Math.max(0, Math.min(100, (m.inicio / dur) * 100)) + "%";
+          i.title = (m.nombre || "") + " en " + reloj(m.inicio);
+          ticks.appendChild(i);
+        });
+      }
+    }
+    const preg = $("#yt-sb-pregunta");
+    if (preg) {
+      const q = st.pregunta;
+      if (q && q.uuid) {
+        preg.hidden = false;
+        preg.textContent = "";
+        preg.appendChild(document.createTextNode("¿Estaba bien el salto de «" + (q.nombre || "este tramo") + "»?"));
+        const si = document.createElement("button"); si.type = "button"; si.textContent = "Sí";
+        si.addEventListener("click", () => votar(q.uuid, 1));
+        const no = document.createElement("button"); no.type = "button"; no.textContent = "No";
+        no.addEventListener("click", () => votar(q.uuid, 0));
+        const nada = document.createElement("button"); nada.type = "button"; nada.textContent = "Ahora no";
+        nada.addEventListener("click", () => { preg.hidden = true; });
+        preg.appendChild(si); preg.appendChild(no); preg.appendChild(nada);
+      } else {
+        preg.hidden = true;
+        preg.textContent = "";
+      }
+    }
+  }
+  function pintarTipos() {
+    document.querySelectorAll("#yt-sb-tipos [data-cat]").forEach((b) => {
+      b.classList.toggle("elegida", b.dataset.cat === sb.cat);
+    });
+  }
+  function cargar() {
+    return api("/api/reportar", undefined, "GET").then(pintar).catch(() => {});
+  }
+  function accion(body) {
+    return api("/api/reportar", body).then((st) => { pintar(st); return st; }).catch((err) => {
+      const aviso = $("#yt-sb-aviso");
+      if (aviso) { aviso.textContent = err.message || "No se pudo"; aviso.hidden = false; }
+    });
+  }
+  function votar(uuid, tipo) {
+    const ok = tipo === 1 ? "¿Votar a favor de este reporte?" : "¿Votar en contra de este reporte?";
+    if (!confirm(ok)) return;
+    accion({ accion: "votar", uuid, tipo, confirmar: true });
+  }
+  abrir.addEventListener("click", () => {
+    sb.abierto = !sb.abierto;
+    flujo.hidden = !sb.abierto;
+    abrir.setAttribute("aria-expanded", sb.abierto ? "true" : "false");
+    if (sb.abierto) cargar();
+  });
+  $("#yt-sb-atras").addEventListener("click", () => accion({ accion: "atras", s: 5 }));
+  $("#yt-sb-inicio").addEventListener("click", () => {
+    const pos = sb.st && sb.st.pos;
+    if (pos == null) { const a = $("#yt-sb-aviso"); a.textContent = "No veo la posición del vídeo."; a.hidden = false; return; }
+    sb.inicio = pos; if (sb.fin != null && sb.fin <= sb.inicio) sb.fin = null;
+    $("#yt-sb-rango").textContent = "Inicio " + reloj(sb.inicio) + " · Fin " + reloj(sb.fin);
+  });
+  $("#yt-sb-fin").addEventListener("click", () => {
+    const pos = sb.st && sb.st.pos;
+    if (pos == null) { const a = $("#yt-sb-aviso"); a.textContent = "No veo la posición del vídeo."; a.hidden = false; return; }
+    sb.fin = pos;
+    if (sb.inicio == null) sb.inicio = Math.max(0, pos - 1);
+    $("#yt-sb-rango").textContent = "Inicio " + reloj(sb.inicio) + " · Fin " + reloj(sb.fin);
+  });
+  $("#yt-sb-enviar").addEventListener("click", () => {
+    if (sb.inicio == null || sb.fin == null) {
+      const a = $("#yt-sb-aviso"); a.textContent = "Marca el inicio y el fin."; a.hidden = false; return;
+    }
+    const nombre = ((sb.st && sb.st.categorias) || []).find((c) => c.id === sb.cat);
+    const txt = "¿Enviar de " + reloj(sb.inicio) + " a " + reloj(sb.fin) + " como «" + ((nombre && nombre.nombre) || sb.cat) + "» a SponsorBlock?";
+    if (!confirm(txt)) return;
+    const body = { accion: "enviar", inicio: sb.inicio, fin: sb.fin, categoria: sb.cat, confirmar: true };
+    if (sb.st && sb.st.cerca) body.forzar = true;
+    accion(body).then((st) => { if (st && st.enviado) { sb.inicio = null; sb.fin = null; pintar(st); } });
+  });
+  setInterval(() => {
+    const view = document.querySelector("#view-youtube");
+    if (view && !view.hidden) cargar();
+  }, 4000);
+  cargar();
+})();

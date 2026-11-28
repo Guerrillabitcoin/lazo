@@ -17,7 +17,7 @@ Un solo protocolo. Tres programas, no tres apps distintas.
 
 El PC controlado puede ser Windows, Linux o Mac. El móvil puede ser Android, GrapheneOS o iOS. Cualquier mando habla con cualquier anfitrión.
 
-Sigue siendo local. La misma Wi-Fi, no se abre el 8787 en el router y nada sale a internet salvo lo que lista «Sobre → Cuándo sale algo a internet» (`#about-internet`): hoy SponsorBlock (casilla de patrocinios), la búsqueda de YouTube y «Buscar actualización». Cualquier conexión nueva se añade ahí y en la casilla que la activa. Nombre público **LaZoo**. En el logo, **LaZo**: la segunda o se abre en verde al conectar y se cierra en rojo al cortarse, en el móvil y en el PC.
+Sigue siendo local. La misma Wi-Fi, no se abre el 8787 en el router y nada sale a internet salvo lo que lista «Sobre → Cuándo sale algo a internet» (`#about-internet`): hoy SponsorBlock (saltar y reportar), la búsqueda de YouTube y «Buscar actualización». Cualquier conexión nueva se añade ahí y en la casilla que la activa. Nombre público **LaZoo**. En el logo, **LaZo**: la segunda o se abre en verde al conectar y se cierra en rojo al cortarse, en el móvil y en el PC.
 
 ## Decisiones cerradas
 
@@ -58,6 +58,11 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.81 (rama `lazoo/sponsorblock-reportar`, encima de `lazoo/silencio-llamada` `eadaa33`; el dueño: reportar tramos de SponsorBlock desde el móvil y una pastilla en el Panel, y «el uso más típico sería para vídeos españoles que no tienen tantos reportes»). APK sin cambios (App 4, `versionCode` 67).
+  - Lo primero es «Reportar» (atrás 5 s, marcar inicio y fin, tipo en español, confirmar). Si no hay reportes, se explica y no se enseña una línea vacía. Las marcas populares y «ya hay un reporte cerca» solo salen si existen.
+  - Retroceso sin foco ni ratón (`mando.smtc` / `ir` en Windows; `playerctl` en Linux). No usa `control.youtube("seek")`.
+  - Minutos reportados en `reportes.json` (en el PC). El `userID` local no sale en la interfaz ni en `/api/reportar`. User-Agent `LaZoo/0.81`. Hay que confirmar antes de enviar o votar.
+  - Pruebas: `test_v081.py` (la red de SponsorBlock va simulada; no se mandan tramos de verdad).
 - 0.80 (rama `lazoo/silencio-llamada`, encima de `lazoo/borde-pantalla` `dd1ad51`; el dueño: «silencia youtube y música al recibir llamadas de telegram, whatsapp o apps de mensajeria», en el móvil y en el PC). APK App 4 (`versionCode` 67).
   - Al entrar una llamada (audio o vídeo) se pausa YouTube (pausa explícita, no toggle) y el resto de la música que estuviera sonando; al colgar la última, solo se reanuda lo que se pausó. Varias llamadas a la vez: un solo recorte, se suelta al terminar la última.
   - Casilla en el Panel, encendida de serie, en `ajustes.json` (`silencio_llamada`). `--sin-llamada` / `LAZO_SIN_LLAMADA=1`.
