@@ -1142,6 +1142,10 @@ class CapturaX11:
             x.XQueryPointer(d, root, ctypes.byref(r), ctypes.byref(c), ctypes.byref(rx), ctypes.byref(ry),
                             ctypes.byref(wx), ctypes.byref(wy), ctypes.byref(m))
             guardado[:] = [rx.value, ry.value]
+            # 0.83: en el borde (dock o esquina caliente de GNOME) el shell a menudo
+            # tiene el puntero agarrado; XGrabPointer falla ahí. Se aparta primero.
+            x.XWarpPointer(d, 0, root, 0, 0, 0, 0, centro[0], centro[1])
+            x.XSync(d, 0)
             fin = time.monotonic() + 1.0
             while time.monotonic() < fin:
                 k = x.XGrabKeyboard(d, root, 0, 1, 1, 0)
@@ -1155,6 +1159,9 @@ class CapturaX11:
                     x.XUngrabKeyboard(d, 0)
                 x.XSync(d, 0)
                 time.sleep(0.05)
+            # Si no se pudo coger, el puntero vuelve a donde estaba (no se queda en el centro).
+            x.XWarpPointer(d, 0, root, 0, 0, 0, 0, guardado[0], guardado[1])
+            x.XSync(d, 0)
 
         self._listo.set()
         u32 = struct.Struct("<I")

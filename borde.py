@@ -24,6 +24,7 @@ LADO_DE = {v: k for k, v in CODIGO_LADO.items()}
 ESPERA_S = 0.28
 EMPUJES = 4
 ESQUINA = 12  # px: en las esquinas no se cambia (así no choca con la barra de tareas)
+FRANJA = 8    # px: el borde no es un solo píxel (en Ubuntu el dock de la izquierda tapa x=0)
 MARGEN = 40   # px hacia adentro antes de poder volver (si no, rebotaría al entrar)
 
 
@@ -101,8 +102,14 @@ def proyectar(along: int, origen: int, destino: int) -> int:
     return int(round(a * d / o))
 
 
-def punto_en_borde(x: int, y: int, c: dict[str, int], lado: str, esquina: int = ESQUINA) -> bool:
-    """True si (x,y) está en el borde exterior de ese lado, no en una esquina."""
+def punto_en_borde(x: int, y: int, c: dict[str, int], lado: str, esquina: int = ESQUINA,
+                   franja: int = FRANJA) -> bool:
+    """True si (x,y) está en el borde exterior de ese lado, no en una esquina.
+
+    franja: no hace falta el último píxel (el dock de Ubuntu suele ocupar la
+    franja izquierda y el puntero se queda a unos px de x=0). No es el ancho
+    entero del dock: si lo fuera, pulsar un icono cambiaría de PC.
+    """
     if c is None:
         return False
     lado = lado_ok(lado)
@@ -111,13 +118,14 @@ def punto_en_borde(x: int, y: int, c: dict[str, int], lado: str, esquina: int = 
     if x < x1 or x > x2 or y < y1 or y > y2:
         return False
     m = max(0, int(esquina))
+    f = max(0, int(franja))
     if lado in ("izquierda", "derecha"):
         if y < y1 + m or y > y2 - m:
             return False
-        return x <= x1 if lado == "izquierda" else x >= x2
+        return x <= x1 + f if lado == "izquierda" else x >= x2 - f
     if x < x1 + m or x > x2 - m:
         return False
-    return y <= y1 if lado == "arriba" else y >= y2
+    return y <= y1 + f if lado == "arriba" else y >= y2 - f
 
 
 def punto_de(c: dict[str, int], lado: str, along: int, dentro: int = 2) -> tuple[int, int]:
