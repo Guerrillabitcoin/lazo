@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 os.environ.setdefault("LAZO_DATOS", tempfile.mkdtemp())
@@ -87,9 +88,17 @@ class FakeX11:
             "XDisplayHeight", "XConnectionNumber", "XPending", "XNextEvent", "XFlush",
             "XSync", "XGrabKey", "XUngrabKey", "XGrabKeyboard", "XUngrabKeyboard",
             "XGrabPointer", "XUngrabPointer", "XWarpPointer", "XQueryPointer",
-            "XSetErrorHandler",
+            "XSetErrorHandler", "XInitThreads", "XCloseDisplay",
         ):
             setattr(self, nombre, _Fn(getattr(self, "_" + nombre)))
+
+    def _XInitThreads(self):
+        self.orden.append("init_threads")
+        return 1
+
+    def _XCloseDisplay(self, _d):
+        self.orden.append("close")
+        return 0
 
     def cerrar(self):
         for fd in (self._r, self._wfd):
@@ -233,6 +242,48 @@ class CapturaApartaDelBorde(unittest.TestCase):
         self.assertGreaterEqual(len(warps), 2)
         self.assertEqual(warps[0], ("warp", 960, 540))
         self.assertEqual(warps[-1], ("warp", 0, 500))
+
+
+class ConexionX11Reutilizada(unittest.TestCase):
+    def setUp(self):
+        borde._reset_x11_para_pruebas()
+        self.x11 = FakeX11(ptr=(100, 200))
+
+    def tearDown(self):
+        borde._x_cerrar()
+        borde._reset_x11_para_pruebas()
+        self.x11.cerrar()
+
+    def _cdll(self, name, *a, **k):
+        if "X11" not in str(name):
+            raise AssertionError(f"no se esperaba CDLL({name})")
+        return self.x11
+
+    def test_varias_lecturas_abren_una_vez_y_no_cierran_en_cada_tick(self):
+        with mock.patch("ctypes.CDLL", self._cdll):
+            for _ in range(30):
+                self.assertEqual(borde._linux_cursor(), (100, 200))
+        self.assertEqual(self.x11.orden.count("open"), 1)
+        self.assertEqual(self.x11.orden.count("init_threads"), 1)
+        self.assertEqual(sum(1 for ev in self.x11.orden if ev[0] == "query" or ev == "query"), 30)
+        self.assertEqual(self.x11.orden.count("close"), 0)
+        borde._x_cerrar()
+        self.assertEqual(self.x11.orden.count("close"), 1)
+        borde._x_cerrar()  # un segundo cierre no llama otra vez a XCloseDisplay
+        self.assertEqual(self.x11.orden.count("close"), 1)
+
+    def test_xclose_tiene_argtypes_de_puntero(self):
+        with mock.patch("ctypes.CDLL", self._cdll):
+            self.assertEqual(borde._linux_cursor(), (100, 200))
+        self.assertIsNotNone(self.x11.XCloseDisplay.argtypes)
+        self.assertEqual(len(self.x11.XCloseDisplay.argtypes), 1)
+
+    def test_init_threads_solo_una_vez(self):
+        with mock.patch("ctypes.CDLL", self._cdll):
+            borde.asegurar_hilos_x11(self.x11)
+            borde.asegurar_hilos_x11(self.x11)
+            borde.asegurar_hilos_x11()
+        self.assertEqual(self.x11.orden.count("init_threads"), 1)
 
 
 class Version(unittest.TestCase):

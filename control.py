@@ -961,7 +961,14 @@ def _linux_xtest(dx: int, dy: int) -> bool:
         if _x_bundle is None:
             x11 = ctypes.CDLL("libX11.so.6")
             xtst = ctypes.CDLL("libXtst.so.6")
+            try:
+                import borde
+                borde.asegurar_hilos_x11(x11)
+            except Exception:  # noqa: BLE001
+                pass
             x11.XOpenDisplay.restype = ctypes.c_void_p
+            x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
             disp = x11.XOpenDisplay(None)
             if not disp:
                 _x_failed = True

@@ -1062,8 +1062,14 @@ class CapturaX11:
         import ctypes
 
         x = self._x or ctypes.CDLL("libX11.so.6")
+        try:
+            import borde
+            borde.asegurar_hilos_x11(x)
+        except Exception:  # noqa: BLE001
+            pass
         V, UL, I, UI = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_uint
         x.XOpenDisplay.restype, x.XOpenDisplay.argtypes = V, [ctypes.c_char_p]
+        x.XCloseDisplay.restype, x.XCloseDisplay.argtypes = I, [V]
         x.XDefaultRootWindow.restype, x.XDefaultRootWindow.argtypes = UL, [V]
         x.XDefaultScreen.argtypes = [V]
         x.XDisplayWidth.argtypes = x.XDisplayHeight.argtypes = [V, I]
@@ -1218,6 +1224,12 @@ class CapturaX11:
             soltar()
             soltar_tecla()
             x.XSync(d, 0)
+            # 0.83: se cierra aquí, en el mismo hilo que abrió, y solo una vez.
+            try:
+                x.XCloseDisplay(d)
+            except Exception:  # noqa: BLE001
+                pass
+            d = None
             self._hecho.set()
 
 

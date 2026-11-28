@@ -419,20 +419,119 @@ def poner_cursor(x: int, y: int) -> bool:
     return False
 
 
-def _linux_cursor() -> tuple[int, int] | None:
-    try:
-        import ctypes
+# Una sola conexión X para leer y colocar el puntero. Abrir y cerrar en cada
+# tick (~60/s) cargaba el servidor X (el escritorio parpadeaba) y, al arrancar
+# el control en otro hilo, XCloseDisplay podía morir con SIGSEGV (Python 3.14
+# lo deja en el aviso: «sigsev in xclosedisplay»).
+_x_lock = threading.RLock()
+_x_lib: Any = None
+_x_disp: Any = None
+_x_hilos = False
+_x_cerrado = False
+_x_atexit = False
 
+
+def asegurar_hilos_x11(x11: Any = None) -> None:
+    """XInitThreads una sola vez, antes de cualquier XOpenDisplay en otro hilo."""
+    global _x_hilos
+    if _x_hilos:
+        return
+    import ctypes
+
+    with _x_lock:
+        if _x_hilos:
+            return
+        lib = x11
+        if lib is None:
+            lib = ctypes.CDLL("libX11.so.6")
+        lib.XInitThreads.restype = ctypes.c_int
+        try:
+            lib.XInitThreads()
+        except Exception:  # noqa: BLE001
+            pass
+        _x_hilos = True
+
+
+def _x_preparar(x11: Any) -> None:
+    import ctypes
+
+    v = ctypes.c_void_p
+    ul, i, ui = ctypes.c_ulong, ctypes.c_int, ctypes.c_uint
+    x11.XOpenDisplay.restype = v
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XCloseDisplay.restype = i
+    x11.XCloseDisplay.argtypes = [v]
+    x11.XDefaultRootWindow.restype = ul
+    x11.XDefaultRootWindow.argtypes = [v]
+    x11.XQueryPointer.restype = i
+    x11.XQueryPointer.argtypes = [v, ul, ctypes.POINTER(ul), ctypes.POINTER(ul),
+                                  ctypes.POINTER(i), ctypes.POINTER(i), ctypes.POINTER(i),
+                                  ctypes.POINTER(i), ctypes.POINTER(ui)]
+    x11.XWarpPointer.argtypes = [v, ul, ul, i, i, ui, ui, i, i]
+    x11.XFlush.restype = i
+    x11.XFlush.argtypes = [v]
+
+
+def _x_display() -> tuple[Any, Any]:
+    """Reutiliza la conexión. No se cierra al leer el puntero."""
+    global _x_lib, _x_disp, _x_atexit, _x_cerrado
+    import atexit
+    import ctypes
+
+    with _x_lock:
+        if _x_disp and not _x_cerrado:
+            return _x_lib, _x_disp
         x11 = ctypes.CDLL("libX11.so.6")
-        x11.XOpenDisplay.restype = ctypes.c_void_p
-        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        asegurar_hilos_x11(x11)
+        _x_preparar(x11)
         d = x11.XOpenDisplay(None)
         if not d:
-            return None
+            return x11, None
+        _x_lib, _x_disp, _x_cerrado = x11, d, False
+        if not _x_atexit:
+            atexit.register(_x_cerrar)
+            _x_atexit = True
+        return x11, d
+
+
+def _x_cerrar() -> None:
+    """Cierra la conexión una sola vez, en un solo hilo. Un segundo cierre es no-op."""
+    global _x_disp, _x_cerrado
+    import ctypes
+
+    with _x_lock:
+        if _x_cerrado or not _x_disp or _x_lib is None:
+            _x_disp = None
+            _x_cerrado = True
+            return
+        d = _x_disp
+        _x_disp = None
+        _x_cerrado = True
         try:
+            _x_lib.XCloseDisplay(ctypes.c_void_p(d))
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _reset_x11_para_pruebas() -> None:
+    """Solo para tests: suelta la conexión de mentira sin tocar un Display real."""
+    global _x_lib, _x_disp, _x_hilos, _x_cerrado
+    with _x_lock:
+        _x_lib = None
+        _x_disp = None
+        _x_hilos = False
+        _x_cerrado = False
+
+
+def _linux_cursor() -> tuple[int, int] | None:
+    try:
+        x11, d = _x_display()
+        if not d:
+            return None
+        with _x_lock:
+            if _x_cerrado or _x_disp is not d:
+                return None
             return _xquery(x11, d)
-        finally:
-            x11.XCloseDisplay(d)
     except (OSError, AttributeError):
         return None
 
@@ -440,19 +539,9 @@ def _linux_cursor() -> tuple[int, int] | None:
 def _xquery(x11: Any, d: Any) -> tuple[int, int] | None:
     import ctypes
 
-    UL, I = ctypes.c_ulong, ctypes.c_int
-    x11.XDefaultRootWindow.restype = UL
-    x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
-    x11.XQueryPointer.argtypes = [ctypes.c_void_p, UL, ctypes.POINTER(UL), ctypes.POINTER(UL),
-                                  ctypes.POINTER(I), ctypes.POINTER(I), ctypes.POINTER(I), ctypes.POINTER(I),
-                                  ctypes.POINTER(ctypes.c_uint)]
-    rx = I()
-    ry = I()
-    cx = I()
-    cy = I()
-    r = UL()
-    c = UL()
-    mask = ctypes.c_uint()
+    ul, i, ui = ctypes.c_ulong, ctypes.c_int, ctypes.c_uint
+    rx, ry, cx, cy = i(), i(), i(), i()
+    r, c, mask = ul(), ul(), ui()
     if not x11.XQueryPointer(d, x11.XDefaultRootWindow(d), ctypes.byref(r), ctypes.byref(c),
                              ctypes.byref(rx), ctypes.byref(ry), ctypes.byref(cx), ctypes.byref(cy),
                              ctypes.byref(mask)):
@@ -462,25 +551,15 @@ def _xquery(x11: Any, d: Any) -> tuple[int, int] | None:
 
 def _linux_ir_a(x: int, y: int) -> bool:
     try:
-        import ctypes
-
-        x11 = ctypes.CDLL("libX11.so.6")
-        x11.XOpenDisplay.restype = ctypes.c_void_p
-        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
-        d = x11.XOpenDisplay(None)
+        x11, d = _x_display()
         if not d:
             return _ydotool_ir_a(x, y)
-        try:
-            UL, I, UI = ctypes.c_ulong, ctypes.c_int, ctypes.c_uint
-            x11.XDefaultRootWindow.restype = UL
-            x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
-            x11.XWarpPointer.argtypes = [ctypes.c_void_p, UL, UL, I, I, UI, UI, I, I]
-            x11.XFlush.argtypes = [ctypes.c_void_p]
+        with _x_lock:
+            if _x_cerrado or _x_disp is not d:
+                return _ydotool_ir_a(x, y)
             x11.XWarpPointer(d, 0, x11.XDefaultRootWindow(d), 0, 0, 0, 0, int(x), int(y))
             x11.XFlush(d)
             return True
-        finally:
-            x11.XCloseDisplay(d)
     except (OSError, AttributeError):
         return _ydotool_ir_a(x, y)
 
