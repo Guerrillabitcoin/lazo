@@ -45,7 +45,7 @@ import redes
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IMG_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
-VERSION = "0.84"
+VERSION = "0.85"
 pcapc.VERSION = VERSION  # 0.70: el User-Agent de «Controlar otro PC» lleva la versión
 PROTO = 2  # 0.57: versión del emparejamiento (saludo X25519 de 0.54). El móvil la compara.
 PAIRING = protocol.Pairing()
@@ -1070,6 +1070,8 @@ class Handler(BaseHTTPRequestHandler):
                 pcapc.AJUSTES.set_suavizar(body.get("on") is True)
             elif step == "borde":  # 0.79: cambiar de PC con el ratón en el borde
                 pcapc.AJUSTES.set_borde(body.get("on") is True)
+            elif step == "avisos":  # 0.85: notificación al cambiar de PC (apagada de serie)
+                pcapc.AJUSTES.set_avisos_salto(body.get("on") is True)
             elif step == "mapa":  # 0.79: colocar un PC a un lado en el esquema
                 pcapc.AJUSTES.colocar(str(body.get("id", ""))[:40], str(body.get("lado", ""))[:12])
             elif step == "fluidez":  # 0.74: «Probar fluidez» (el resultado sale en /api/pcapc)

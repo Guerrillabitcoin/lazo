@@ -88,7 +88,7 @@ class MenuGlib(unittest.TestCase):
         t._aplicar_menu([("item", "open", "Panel")])
         self.assertIs(ind.menu, modelo)
         self.assertIs(t.menu, modelo)
-        self.assertEqual(ind.prefijo, "tray")
+        self.assertEqual(ind.prefijo, "indicator")
         self.assertIs(ind.grupo, grupo)
 
     def test_gtk3_sigue_recibiendo_gtk_menu(self):
@@ -131,7 +131,7 @@ class EntradasDelMenuGio(unittest.TestCase):
             'it[0] == "sub"',
             'it[0] == "check"',
             "seccion.append(it[2], add_action(it[1]",
-            'return "tray." + n',
+            'return "indicator." + n',
             "Gio.Menu()",
             "Gio.SimpleActionGroup()",
         ):
@@ -148,16 +148,16 @@ class EntradasDelMenuGio(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.84")
-        self.assertEqual(pcapc.VERSION, "0.84")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.84")
+        self.assertEqual(lazo.VERSION, "0.85")
+        self.assertEqual(pcapc.VERSION, "0.85")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.85")
         self.assertIn("Novedad 0.84", (ROOT / "README.md").read_text(encoding="utf-8"))
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         mesa = (ROOT / "static" / "mesa.html").read_text(encoding="utf-8")
-        self.assertIn("0.84", html)
-        self.assertIn('const PAGE_VERSION = "0.84"', js)
-        self.assertIn('<p class="ver">0.84', mesa)
+        self.assertIn("0.85", html)
+        self.assertIn('const PAGE_VERSION = "0.85"', js)
+        self.assertIn('<p class="ver">0.85', mesa)
         self.assertIn("AyatanaAppIndicatorGlib", (ROOT / "bandeja_linux.py").read_text(encoding="utf-8"))
         # No se pide Python 3.12: Ubuntu 26.04 trae 3.14.
         sh = (ROOT / "iniciar.sh").read_text(encoding="utf-8")

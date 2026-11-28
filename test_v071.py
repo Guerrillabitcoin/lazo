@@ -839,10 +839,10 @@ class BandejaLinux(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.84")
-        self.assertEqual(pcapc.VERSION, "0.84")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.84")
-        self.assertIn('<p class="ver">0.84', MESA)
+        self.assertEqual(lazo.VERSION, "0.85")
+        self.assertEqual(pcapc.VERSION, "0.85")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.85")
+        self.assertIn('<p class="ver">0.85', MESA)
         for ident in ('id="pc-porta"', 'id="pc-arreglar"', 'id="pc-diag"', '"/api/nombre"'):  # 0.76: el nombre común
             self.assertIn(ident, MESA)
 

@@ -351,12 +351,12 @@ class RatonDeSerieEnChrome(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.84")
-        self.assertEqual(pcapc.VERSION, "0.84")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.84")
-        self.assertIn('<p class="ver">0.84', MESA)
-        self.assertIn("<title>LaZoo 0.84</title>", HTML)
-        self.assertIn('const PAGE_VERSION = "0.84"', JS)
+        self.assertEqual(lazo.VERSION, "0.85")
+        self.assertEqual(pcapc.VERSION, "0.85")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.85")
+        self.assertIn('<p class="ver">0.85', MESA)
+        self.assertIn("<title>LaZoo 0.85</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.85"', JS)
 
     def test_apk_sin_cambios(self):
         apk = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")

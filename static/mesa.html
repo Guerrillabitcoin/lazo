@@ -231,7 +231,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.84</p>
+          <p class="ver">0.85</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -369,6 +369,9 @@
             <div id="pc-borde-caja" class="borde-caja">
               <label class="chip" title="Llevas el ratón al borde naranja de todo tu conjunto de pantallas (no entre las de este PC) y, tras un momento o un pequeño empujón, pasas al otro PC. El portapapeles va y vuelve, igual que con la tecla rápida. Apágalo si quieres: el esquema se queda.">
                 <input id="pc-borde" type="checkbox" /> Cambiar de PC con el ratón en el borde
+              </label>
+              <label class="chip" title="Si lo activas, al pasar el ratón a otro PC (o al volver) sale un aviso en este equipo. Va apagado de serie porque molesta en cada salto. Los avisos de error o de un móvil nuevo no se tocan.">
+                <input id="pc-avisos" type="checkbox" /> Avisar al cambiar de PC
               </label>
               <div id="pc-mapa" class="pc-mapa" hidden>
                 <svg id="pc-mapa-svg" viewBox="0 0 400 180" role="img" aria-label="Esquema de pantallas de tus PCs"></svg>
@@ -1274,6 +1277,7 @@
       $("#pc-porta").addEventListener("change", (event) => pcCall("portapapeles", { on: event.target.checked }));
       $("#pc-suave").addEventListener("change", (event) => pcCall("suavizar", { on: event.target.checked }));
       $("#pc-borde").addEventListener("change", (event) => pcCall("borde", { on: event.target.checked }));
+      $("#pc-avisos").addEventListener("change", (event) => pcCall("avisos", { on: event.target.checked }));
 
       const LADOS_TXT = {izquierda: "a la izquierda", derecha: "a la derecha", arriba: "arriba", abajo: "abajo"};
       function pintaMapa(d) {
@@ -1286,6 +1290,8 @@
           chk.checked = !!b.on;
           chk.disabled = !b.puede;
         }
+        const av = $("#pc-avisos");
+        if (av && document.activeElement !== av) av.checked = !!d.avisos_salto;
         $("#pc-borde-aviso").textContent = b.aviso || "";
         if (!hayPcs) return;
         const svg = $("#pc-mapa-svg");
@@ -1490,6 +1496,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.84"></script>
+    <script src="/logo.js?v=0.85"></script>
   </body>
 </html>

@@ -82,7 +82,8 @@ def state(count: int, away: int = 0, controlando: str = "", tecla: str = "Ctrl+A
 
 
 def menu_items(listing: list[dict], remember: bool, autostart: bool, pcs: list[dict] | None = None,
-               control: dict | None = None, permitir: bool = False, tecla: str = "Ctrl+Alt+L") -> list[tuple]:
+               control: dict | None = None, permitir: bool = False, tecla: str = "Ctrl+Alt+L",
+               avisos_salto: bool = False) -> list[tuple]:
     """El menú como datos: ("item", id, texto) · ("check", id, texto, marcado) · ("sep",) ·
     ("sub", texto, [elementos]) · ("gray", texto). Mismos ids que bandeja.py."""
     b = bandeja
@@ -110,7 +111,8 @@ def menu_items(listing: list[dict], remember: bool, autostart: bool, pcs: list[d
     soltar = f"Dejar de controlar ({tecla})"
     other += [("sep",), ("item", b.ID_PC_SOLTAR, soltar) if ctl["estado"] != "libre" else ("gray", soltar),
               ("item", b.ID_PC_ANADIR, "Añadir otro PC…"), ("sep",),
-              ("check", b.ID_PC_PERMITIR, "Permitir que otro PC controle este", permitir)]
+              ("check", b.ID_PC_PERMITIR, "Permitir que otro PC controle este", permitir),
+              ("check", b.ID_PC_AVISOS, "Avisar al cambiar de PC", avisos_salto)]
     out.append(("sub", "Controlar otro PC", other))
     out += [("sep",), ("item", b.ID_PROPS, "Propiedades…"), ("check", b.ID_AUTORUN, "Iniciar con el sistema", autostart),
             ("sep",), ("item", b.ID_QUIT, "Salir")]
@@ -127,10 +129,11 @@ def _x_hilos_antes_de_gtk() -> None:
 
 
 def _cargar_indicador(gi: Any) -> tuple[str, Any]:
-    """Ubuntu 26.04 (Python 3.14) recomienda AyatanaAppIndicatorGlib; el GTK3 avisa y puede cerrar."""
-    for nombre, ver in (("AyatanaAppIndicatorGlib", "2.0"),
-                        ("AyatanaAppIndicator3", "0.1"),
-                        ("AppIndicator3", "0.1")):
+    """GNOME de Ubuntu 26.04 entiende el indicador GTK3 (dbusmenu). El Glib 2.0 usa org.gtk.Menus
+    y, si se activa sin menú, emite señales D-Bus con object_path nulo: el icono no sale."""
+    for nombre, ver in (("AyatanaAppIndicator3", "0.1"),
+                        ("AppIndicator3", "0.1"),
+                        ("AyatanaAppIndicatorGlib", "2.0")):
         try:
             gi.require_version(nombre, ver)
             return nombre, __import__("gi.repository." + nombre, fromlist=[nombre])
@@ -281,13 +284,22 @@ class LinuxTray:
     pcs = bandeja.Tray.pcs
 
     def _on_pcapc(self, event: str, text: str) -> None:
-        """0.70: avisos de «Controlar otro PC» (desde otro hilo)."""
-        titles = {"recibiendo": "LaZoo: otro PC controla este", "fin": "LaZoo", "error": "LaZoo: otro PC"}
+        """0.70: avisos de «Controlar otro PC» (desde otro hilo). 0.85: el salto no avisa de serie."""
+        titles = {"recibiendo": "LaZoo: otro PC controla este", "fin": "LaZoo", "error": "LaZoo: otro PC",
+                  "controlando": "LaZoo: controlando otro PC", "libre": "LaZoo: de vuelta en este PC"}
 
         def show() -> bool:
-            if text:
+            avisos = False
+            try:
+                avisos = bool(self.lazo.pcapc.AJUSTES.avisos_salto)
+            except Exception:
+                pass
+            if text and bandeja.debe_notificar_pcapc(event, avisos):
                 self.balloon(titles.get(event, "LaZoo"), text)
-            self.refresh(force=True)
+            try:
+                self.refresh(force=True)
+            except Exception:  # noqa: BLE001
+                pass
             return False
 
         self.GLib.idle_add(show)
@@ -407,7 +419,7 @@ class LinuxTray:
                 a = Gio.SimpleAction.new_stateful(n, None, GLib.Variant("b", bool(check)))
                 a.connect("activate", lambda _a, _p, i=ident: self.command(i))
             grupo.add_action(a)
-            return "tray." + n
+            return "indicator." + n
 
         def meter(destino: Any, fila: list[tuple]) -> None:
             nonlocal seccion
@@ -455,19 +467,25 @@ class LinuxTray:
         self.menu = menu
 
     def _poner_menu_gio(self, items: list[tuple]) -> None:
-        """Pasa un Gio.Menu al indicador Glib 2.0. set_menu (no set_menu_model) es lo habitual."""
+        """Pasa un Gio.Menu al indicador Glib 2.0. Las acciones van con el prefijo «indicator.»."""
         modelo, grupo = self._build_gio(items)
+        # La API oficial es set_actions + set_menu. El object path de D-Bus solo existe
+        # cuando hay menú: si se avisa el estado antes, GLib-GIO-CRITICAL (t179u).
+        if hasattr(self.indicator, "set_actions"):
+            self.indicator.set_actions(grupo)
+        else:
+            insertar = getattr(self.indicator, "insert_action_group", None) or getattr(self.indicator, "set_action_group", None)
+            if insertar is not None:
+                try:
+                    insertar("indicator", grupo)
+                except TypeError:
+                    insertar(grupo)
         if hasattr(self.indicator, "set_menu_model"):
             self.indicator.set_menu_model(modelo)
         else:
             self.indicator.set_menu(modelo)
-        insertar = getattr(self.indicator, "insert_action_group", None) or getattr(self.indicator, "set_action_group", None)
-        if insertar is not None:
-            try:
-                insertar("tray", grupo)
-            except TypeError:
-                insertar(grupo)
         self.menu = modelo
+        self._acciones = grupo
 
     def _caer_a_indicador_gtk3(self) -> bool:
         """Si Glib está pero no podemos montar el menú Gio, se usa el indicador antiguo."""
@@ -496,27 +514,52 @@ class LinuxTray:
         listing = self.listing()
         P = self.lazo.pcapc
         pcs, ctl = P.PCS.listar(), P.CONTROL.ver()
+        avisos = bool(getattr(P.AJUSTES, "avisos_salto", False))
         sig = (tuple((d["id"], d["state"]) for d in listing), self.lazo.STORE.enabled(), autostart_enabled(),
-               tuple(d["id"] for d in pcs), ctl["estado"], ctl["id"], P.AJUSTES.permitir, P.AJUSTES.tecla)
+               tuple(d["id"] for d in pcs), ctl["estado"], ctl["id"], P.AJUSTES.permitir, P.AJUSTES.tecla, avisos)
         if force or sig != self.last_sig:
             self.last_sig = sig
             items = menu_items(listing, self.lazo.STORE.enabled(), autostart_enabled(), pcs, ctl,
-                               P.AJUSTES.permitir, P.AJUSTES.tecla)
-            self._aplicar_menu(items)
+                               P.AJUSTES.permitir, P.AJUSTES.tecla, avisos)
+            try:
+                self._aplicar_menu(items)
+            except Exception:  # noqa: BLE001  un fallo del icono no puede cortar el salto
+                pass
         ico, text = state(self.lazo.PAIRING.phone_count(), self.lazo.PAIRING.away_count(), P.CONTROL.nombre_controlado(), P.AJUSTES.tecla)
         if str(ico) + text != self.last_icon:
             self.last_icon = str(ico) + text
-            if self.indicator is not None:
-                if hasattr(self.indicator, "set_icon_full"):
-                    self.indicator.set_icon_full(str(ico), text)
-                elif hasattr(self.indicator, "set_icon"):
-                    self.indicator.set_icon(str(ico))
-                if hasattr(self.indicator, "set_title"):
-                    self.indicator.set_title(text)
-            elif self.status_icon is not None:
-                self.status_icon.set_from_file(str(ico))
-                self.status_icon.set_tooltip_text(text)
+            try:
+                if self.indicator is not None:
+                    if hasattr(self.indicator, "set_icon_full"):
+                        self.indicator.set_icon_full(str(ico), text)
+                    elif hasattr(self.indicator, "set_icon"):
+                        try:
+                            self.indicator.set_icon(str(ico), text)
+                        except TypeError:
+                            self.indicator.set_icon(str(ico))
+                    if hasattr(self.indicator, "set_title"):
+                        self.indicator.set_title(text)
+                elif self.status_icon is not None:
+                    self.status_icon.set_from_file(str(ico))
+                    self.status_icon.set_tooltip_text(text)
+            except Exception:  # noqa: BLE001
+                pass
         return True
+
+    def _engancha_menu_inicial(self, text: str) -> None:
+        """El indicador no se registra en D-Bus (ni se ve) hasta que tiene un menú."""
+        if self.indicator is None:
+            return
+        items = [("item", bandeja.ID_OPEN, f"Abrir el {bandeja.PANEL}")]
+        if self._gio is not None and elegir_tipo_menu(self.ind_nombre, self.indicator) == "gio":
+            self._poner_menu_gio(items)
+        else:
+            menu = self._build(items)
+            self.indicator.set_menu(menu)
+            self.menu = menu
+        self.indicator.set_status(self.ind_mod.IndicatorStatus.ACTIVE)
+        if hasattr(self.indicator, "set_title"):
+            self.indicator.set_title(text)
 
     def _nuevo_indicador(self) -> None:
         """Crea el icono antes de arrancar el servidor (así no choca con el hilo X del borde)."""
@@ -524,11 +567,16 @@ class LinuxTray:
         ico, text = state(0)
         if self.ind_mod is not None:
             I = self.ind_mod.Indicator
-            # Preferir ruta de icono: set_icon_full abajo; new() pide un nombre o una ruta.
-            self.indicator = I.new("lazoo", str(ico), self.ind_mod.IndicatorCategory.APPLICATION_STATUS)
-            self.indicator.set_status(self.ind_mod.IndicatorStatus.ACTIVE)
-            if hasattr(self.indicator, "set_title"):
-                self.indicator.set_title(text)
+            # new() acepta un nombre de tema; la ruta del archivo (a veces con espacios) va después.
+            self.indicator = I.new("lazoo", "lazoo", self.ind_mod.IndicatorCategory.APPLICATION_STATUS)
+            if hasattr(self.indicator, "set_icon_full"):
+                self.indicator.set_icon_full(str(ico), text)
+            elif hasattr(self.indicator, "set_icon"):
+                try:
+                    self.indicator.set_icon(str(ico), text)
+                except TypeError:
+                    self.indicator.set_icon(str(ico))
+            self._engancha_menu_inicial(text)
         else:  # icono antiguo de GTK (X11)
             self.status_icon = Gtk.StatusIcon.new_from_file(str(ico))
             self.status_icon.set_tooltip_text(text)
@@ -562,11 +610,18 @@ class LinuxTray:
         # 0.83: el icono se crea ANTES del servidor. En 0.82, al crear el indicador
         # el vigilante del borde ya abría X11 en otro hilo y, en Python 3.14 (Ubuntu
         # 26.04), libayatana-appindicator moría con SIGSEGV.
-        self._nuevo_indicador()
+        try:
+            self._nuevo_indicador()
+        except Exception as exc:  # noqa: BLE001
+            print(f"No pude crear el icono de la bandeja: {exc}", flush=True)
+            self.indicator = None
         if not self.start_server():
             print("No pude arrancar LaZoo: el puerto está ocupado o falta un permiso.", flush=True)
             return 1
-        self.create()  # start_server (el de Windows) ya engancha _on_new
+        try:
+            self.create()  # start_server (el de Windows) ya engancha _on_new
+        except Exception as exc:  # noqa: BLE001
+            print(f"El icono de la bandeja no está listo: {exc}. El Panel y el salto entre PCs siguen.", flush=True)
         if not os.environ.get("WAYLAND_DISPLAY"):  # 0.69: en Xorg, el portapapeles lo lleva GTK
             self.lazo.control.GTK_CLIP = GtkClip(self.Gtk, self.GLib)
         self.balloon("LaZoo está en marcha", f"Puerto {self.lazo.PORT}. El menú está en el icono de la bandeja.")

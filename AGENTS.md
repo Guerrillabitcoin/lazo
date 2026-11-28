@@ -58,6 +58,11 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.85 (rama `lazoo/borde-linux-windows`, encima de `510eaea`; el dueño: la 0.84 «funciona en general» pero no sale el icono de la bandeja, el salto del ratón no va ni de Windows a Linux, en cada salto sale un aviso, y al usar la rueda «se escuadra todo»). APK sin cambios (App 4, `versionCode` 67).
+  - El GNOME de Ubuntu 26.04 no enseña bien AyatanaAppIndicatorGlib 2.0 (org.gtk.Menus). Se prefiere el indicador GTK3 (dbusmenu). El Glib, si se usa, pone el menú y `set_actions` (prefijo `indicator.`) antes de activar el icono, para no emitir señales D-Bus con `object_path` nulo (GLib-GIO-CRITICAL). Un fallo del icono no corta el servidor ni el salto.
+  - Los avisos de cada salto (`controlando` / `libre` / `recibiendo` / `fin`) van apagados de serie; se pueden encender en el Panel o en el menú. Los de error y de un móvil nuevo no se tocan.
+  - El vigilante del borde, lejos del contorno (o con el borde apagado), espera 0,12 s en vez de 0,016 s, para no consultar el servidor X a 60 Hz mientras se usa la rueda.
+  - Pruebas: `test_v085.py`.
 - 0.84 (rama `lazoo/borde-linux-windows`, encima de `de73648`; el dueño: TypeError `Expected Gio.Menu, but got gi.overrides.Gtk.Menu` al arrancar la 0.83 en Ubuntu 26.04). APK sin cambios (App 4, `versionCode` 67).
   - AyatanaAppIndicatorGlib 2.0 expone `set_menu(Gio.Menu)`, no `set_menu_model`. La 0.83 solo usaba el menú Gio si existía `set_menu_model` y, si no, pasaba un `Gtk.Menu` a `set_menu`. Ahora, si el indicador es Glib, se construye un `Gio.Menu` (mismas entradas y acciones) y se pasa a `set_menu` o `set_menu_model`. Si falla, se cae al indicador GTK3.
   - Pruebas: `test_v084.py`.

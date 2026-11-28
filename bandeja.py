@@ -38,7 +38,7 @@ TIMER_ID = 7  # 0.55: revisa si hay móviles conectados para el icono rojo/verde
 # Órdenes del menú (también se pueden mandar por WM_COMMAND, p. ej. en pruebas).
 ID_OPEN, ID_QR, ID_FOLDER, ID_BRIDGE, ID_PROPS, ID_KICKALL, ID_AUTORUN, ID_DEVICES, ID_QUIT = 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1099
 ID_REMEMBER, ID_FORGET = 1009, 1010
-ID_PC_SOLTAR, ID_PC_ANADIR, ID_PC_PERMITIR = 1011, 1012, 1013  # 0.70: «Controlar otro PC»
+ID_PC_SOLTAR, ID_PC_ANADIR, ID_PC_PERMITIR, ID_PC_AVISOS = 1011, 1012, 1013, 1014  # 0.70 / 0.85
 ID_PC = 5000
 PANEL = "Panel de LaZoo"
 ID_CUBE, ID_KICK, ID_ACCEPT, ID_REJECT = 1100, 2000, 3000, 4000
@@ -97,6 +97,17 @@ def pc_label(d: dict) -> str:
     return f"{d.get('nombre') or 'PC'} · {d.get('host', '')}:{d.get('puerto', 8787)}"
 
 
+EVENTOS_SALTO = frozenset({"controlando", "libre", "recibiendo", "fin"})
+
+
+def debe_notificar_pcapc(evento: str, avisos_salto: bool = False) -> bool:
+    """Los avisos de cada salto (controlando/libre/recibiendo/fin) van apagados de serie.
+    Los errores y el emparejamiento sí se muestran."""
+    if evento in EVENTOS_SALTO:
+        return bool(avisos_salto)
+    return True
+
+
 def resolve(command: int, listing: list[dict], pcs: list[dict] | None = None) -> tuple[str, object]:
     """Traduce un id de menú a (acción, dato)."""
     model = menu_model(listing, pcs)
@@ -117,7 +128,7 @@ def resolve(command: int, listing: list[dict], pcs: list[dict] | None = None) ->
     names = {ID_OPEN: "open", ID_QR: "qr", ID_FOLDER: "folder", ID_BRIDGE: "bridge", ID_PROPS: "props",
              ID_KICKALL: "kickall", ID_AUTORUN: "autorun", ID_DEVICES: "devices", ID_QUIT: "quit",
              ID_REMEMBER: "remember", ID_FORGET: "forget", ID_PC_SOLTAR: "pc-soltar", ID_PC_ANADIR: "pc-anadir",
-             ID_PC_PERMITIR: "pc-permitir"}
+             ID_PC_PERMITIR: "pc-permitir", ID_PC_AVISOS: "pc-avisos"}
     return names.get(command, ""), None
 
 
@@ -411,6 +422,7 @@ class Tray:
         u.AppendMenuW(other, MF_STRING, ID_PC_ANADIR, "Añadir otro PC…")
         u.AppendMenuW(other, MF_SEP, 0, None)
         u.AppendMenuW(other, MF_STRING | (MF_CHECKED if P.AJUSTES.permitir else 0), ID_PC_PERMITIR, "Permitir que otro PC controle este")
+        u.AppendMenuW(other, MF_STRING | (MF_CHECKED if getattr(P.AJUSTES, "avisos_salto", False) else 0), ID_PC_AVISOS, "Avisar al cambiar de PC")
         u.AppendMenuW(menu, MF_POPUP, other, "Controlar otro PC")
         u.AppendMenuW(menu, MF_SEP, 0, None)
         u.AppendMenuW(menu, MF_STRING, ID_PROPS, "Propiedades…")
@@ -511,6 +523,9 @@ class Tray:
             if not on:
                 L.pcapc.RECEPCION.cortar()
             self.balloon("LaZoo", "Otro PC " + ("ya puede controlar este (tras aceptarlo aquí)" if on else "ya no puede controlar este"))
+        elif action == "pc-avisos":
+            on = L.pcapc.AJUSTES.set_avisos_salto(not L.pcapc.AJUSTES.avisos_salto)
+            self.balloon("LaZoo", "Al cambiar de PC " + ("saldrá un aviso" if on else "ya no saldrá el aviso"))
         elif action == "props":
             self.info(self.props_text(), "Propiedades de LaZoo")
         elif action == "autorun":
@@ -557,7 +572,12 @@ class Tray:
                 titles = {"controlando": "LaZoo: controlando otro PC", "libre": "LaZoo: de vuelta en este PC",
                           "recibiendo": "LaZoo: otro PC controla este", "fin": "LaZoo", "error": "LaZoo: otro PC"}
                 self.refresh_icon()
-                if text:
+                avisos = False
+                try:
+                    avisos = bool(self.lazo.pcapc.AJUSTES.avisos_salto)
+                except Exception:
+                    pass
+                if text and debe_notificar_pcapc(event, avisos):
                     self.balloon(titles.get(event, "LaZoo"), text)
                 return 0
             if msg == WM_TIMER and wparam == TIMER_ID:

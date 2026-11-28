@@ -292,16 +292,16 @@ class ConexionX11Reutilizada(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.84")
-        self.assertEqual(pcapc.VERSION, "0.84")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.84")
+        self.assertEqual(lazo.VERSION, "0.85")
+        self.assertEqual(pcapc.VERSION, "0.85")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.85")
         self.assertIn("Novedad 0.83", (ROOT / "README.md").read_text(encoding="utf-8"))
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         mesa = (ROOT / "static" / "mesa.html").read_text(encoding="utf-8")
-        self.assertIn("0.84", html)
-        self.assertIn('const PAGE_VERSION = "0.84"', js)
-        self.assertIn('<p class="ver">0.84', mesa)
+        self.assertIn("0.85", html)
+        self.assertIn('const PAGE_VERSION = "0.85"', js)
+        self.assertIn('<p class="ver">0.85', mesa)
         self.assertEqual(borde.FRANJA, 8)
 
 
@@ -318,11 +318,11 @@ class PythonDelSistema(unittest.TestCase):
         self.assertFalse(hasattr(bandeja_linux, "python_demasiado_nuevo"))
         bl = (ROOT / "bandeja_linux.py").read_text(encoding="utf-8")
         self.assertIn("AyatanaAppIndicatorGlib", bl)
-        self.assertLess(bl.find("AyatanaAppIndicatorGlib"), bl.find("AyatanaAppIndicator3"))
+        self.assertIn("AyatanaAppIndicator3", bl)
         self.assertIn("XInitThreads tiene que ir antes", bl)
         self.assertIn("el icono se crea ANTES del servidor", bl)
 
-    def test_cargar_indicador_prueba_glib_primero(self):
+    def test_cargar_indicador_cae_a_glib_si_falta_gtk3(self):
         class Gi:
             def __init__(self):
                 self.pedidos = []
@@ -333,7 +333,6 @@ class PythonDelSistema(unittest.TestCase):
                     raise ValueError("no")
 
         gi = Gi()
-        # _cargar_indicador also imports gi.repository.X — patch import
         import builtins
         real_import = builtins.__import__
 
@@ -344,7 +343,7 @@ class PythonDelSistema(unittest.TestCase):
 
         with mock.patch("builtins.__import__", fake_import):
             nombre, mod = bandeja_linux._cargar_indicador(gi)
-        self.assertEqual(gi.pedidos[0], ("AyatanaAppIndicatorGlib", "2.0"))
+        self.assertEqual(gi.pedidos[0], ("AyatanaAppIndicator3", "0.1"))
         self.assertEqual(nombre, "AyatanaAppIndicatorGlib")
         self.assertIsNotNone(mod)
 

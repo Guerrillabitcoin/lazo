@@ -117,7 +117,7 @@ EMERGENCIA = "Ctrl+Alt+Esc"
 UA_PREFIJO = "LaZoo-PC/"
 ARCHIVO_PCS = "otros-pcs.json"
 MAX_PCS = 20
-VERSION = "0.84"
+VERSION = "0.85"
 
 MOVER, BOTON, RUEDA, TECLA, SOLTAR, LATIDO_EV, RESPUESTA, PIDE_PORTA = 1, 2, 3, 4, 5, 6, 7, 8
 PORTA = 9  # solo en tramas P1
@@ -370,6 +370,7 @@ class Ajustes:
         self.compartir_notas = True  # 0.76: «Compartir historial y notas entre mis dispositivos»
         self.pc_id = ""  # 0.76: id fijo de este PC para el registro común de nombres (nombres.py)
         self.borde = False  # 0.79: cambiar de PC con el ratón en el borde (apagado de serie)
+        self.avisos_salto = False  # 0.85: notificación al cambiar de PC (apagado de serie)
         self.mapa: dict = {"pcs": {}}  # 0.79: {pcs: {id: {lado, pantallas}}}
         self._lock = threading.Lock()
 
@@ -388,6 +389,7 @@ class Ajustes:
         self.suavizar = data.get("otro_pc_suavizar") is not False
         self.compartir_notas = data.get("compartir_notas") is not False
         self.borde = data.get("otro_pc_borde") is True
+        self.avisos_salto = data.get("otro_pc_avisos_salto") is True
         try:
             import borde
 
@@ -458,6 +460,13 @@ class Ajustes:
         except Exception:  # noqa: BLE001
             pass
         return self.borde
+
+    def set_avisos_salto(self, on: Any) -> bool:
+        """0.85: aviso al pasar el ratón a otro PC. Apagado de serie (molesta en cada salto)."""
+        self.avisos_salto = on is True
+        self._guardar(otro_pc_avisos_salto=self.avisos_salto)
+        return self.avisos_salto
+
 
     def set_mapa(self, mapa: Any) -> dict:
         import borde
@@ -2689,7 +2698,7 @@ def estado() -> dict:
     data = {"permitir": AJUSTES.permitir, "tecla": AJUSTES.tecla, "emergencia": EMERGENCIA,
             "portapapeles": AJUSTES.portapapeles, "nombre_este": AJUSTES.nombre_propio(), "nombre_sistema": _nombre_sistema(),
             "compartir_notas": AJUSTES.compartir_notas, "clave_este": AJUSTES.clave(), "sincro": _sincro_ver(),
-            "suavizar": AJUSTES.suavizar, "fluidez": PRUEBA.ver(),
+            "suavizar": AJUSTES.suavizar, "avisos_salto": AJUSTES.avisos_salto, "fluidez": PRUEBA.ver(),
             "puede_mandar": ok, "motivo": motivo, "pcs": PCS.listar(), "control": CONTROL.ver(),
             "emparejar": EMPAREJAR.ver(), "recibiendo": RECEPCION.nombre_actual(),
             "tecla_ok": bool(getattr(cap, "tecla_ok", False)), "diagnostico": "", "falta": "", "arreglable": False}

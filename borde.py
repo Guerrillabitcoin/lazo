@@ -25,6 +25,9 @@ ESPERA_S = 0.28
 EMPUJES = 4
 ESQUINA = 12  # px: en las esquinas no se cambia (así no choca con la barra de tareas)
 FRANJA = 8    # px: el borde no es un solo píxel (en Ubuntu el dock de la izquierda tapa x=0)
+CERCANIA = 64  # px: cerca del borde exterior, el vigilante mira más a menudo
+TICK_CERCA = 0.016
+TICK_LEJOS = 0.12  # 0.85: lejos del borde (o con el borde apagado) se consulta menos el servidor X
 MARGEN = 40   # px hacia adentro antes de poder volver (si no, rebotaría al entrar)
 
 
@@ -126,6 +129,19 @@ def punto_en_borde(x: int, y: int, c: dict[str, int], lado: str, esquina: int = 
     if x < x1 + m or x > x2 - m:
         return False
     return y <= y1 + f if lado == "arriba" else y >= y2 - f
+
+
+
+def cerca_del_contorno(x: int, y: int, c: dict[str, int] | None, margen: int = CERCANIA) -> bool:
+    """True si el puntero está cerca de algún borde exterior del conjunto de pantallas."""
+    if not c:
+        return False
+    x, y = int(x), int(y)
+    x1, y1 = int(c["x"]), int(c["y"])
+    x2, y2 = x1 + int(c["w"]) - 1, y1 + int(c["h"]) - 1
+    m = max(0, int(margen))
+    return x <= x1 + m or x >= x2 - m or y <= y1 + m or y >= y2 - m
+
 
 
 def punto_de(c: dict[str, int], lado: str, along: int, dentro: int = 2) -> tuple[int, int]:
@@ -710,25 +726,27 @@ class Vigilante:
     def _bucle(self) -> None:
         _dpi_windows()
         while self._viva:
+            cerca = False
             try:
-                self._tick()
+                cerca = bool(self._tick())
             except Exception:  # noqa: BLE001 (un fallo no puede dejar el ratón sin vigilancia)
                 self.empuje.reset()
-            self.dormir(0.016)
+            self.dormir(TICK_CERCA if cerca else TICK_LEJOS)
 
-    def _tick(self) -> None:
+    def _tick(self) -> bool:
+        """True si el puntero está cerca del borde (hay que mirar más a menudo)."""
         import pcapc
 
         ctl = self.control if self.control is not None else pcapc.CONTROL
         if not getattr(pcapc.AJUSTES, "borde", False) or not getattr(pcapc.AJUSTES, "mapa", None):
             self.empuje.reset()
-            return
+            return False
         if getattr(ctl, "estado", "libre") != "libre":
             self.empuje.reset()
-            return
+            return False
         pos = self.leer()
         if pos is None:
-            return
+            return False
         movio = self._pos is not None and pos != self._pos
         self._pos = pos
         ahora = self.reloj()
@@ -737,7 +755,8 @@ class Vigilante:
             self._panta_at = ahora
         c = caja(self._panta)
         if c is None:
-            return
+            return False
+        cerca = cerca_del_contorno(pos[0], pos[1], c)
         mapa = limpiar_mapa(pcapc.AJUSTES.mapa)
         toca = None
         for pid, fila in mapa["pcs"].items():
@@ -748,11 +767,12 @@ class Vigilante:
         else:
             self.empuje.reset()
         if toca is None:
-            return
+            return cerca
         self.empuje.reset()
         self.ultimo = toca[0]
         if hasattr(ctl, "pedir_borde"):
             ctl.pedir_borde(toca[0], toca[1], toca[2][0], toca[2][1])
+        return cerca
 
 
 VIGILANTE = Vigilante()
