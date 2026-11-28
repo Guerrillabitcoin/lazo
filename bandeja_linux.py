@@ -117,11 +117,35 @@ def menu_items(listing: list[dict], remember: bool, autostart: bool, pcs: list[d
     return out
 
 
+def _x_hilos_antes_de_gtk() -> None:
+    """XInitThreads tiene que ir antes de que GTK abra la pantalla."""
+    try:
+        import borde
+        borde.asegurar_hilos_x11()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _cargar_indicador(gi: Any) -> tuple[str, Any]:
+    """Ubuntu 26.04 (Python 3.14) recomienda AyatanaAppIndicatorGlib; el GTK3 avisa y puede cerrar."""
+    for nombre, ver in (("AyatanaAppIndicatorGlib", "2.0"),
+                        ("AyatanaAppIndicator3", "0.1"),
+                        ("AppIndicator3", "0.1")):
+        try:
+            gi.require_version(nombre, ver)
+            return nombre, __import__("gi.repository." + nombre, fromlist=[nombre])
+        except (ValueError, ImportError):
+            continue
+    return "", None
+
+
 def diagnose() -> dict[str, Any]:
+
     """Qué hay en este Linux para la bandeja (para el mensaje de iniciar.sh y el Panel)."""
     info: dict[str, Any] = {"gtk": False, "indicador": "", "sesion": os.environ.get("XDG_SESSION_TYPE", ""),
                             "escritorio": os.environ.get("XDG_CURRENT_DESKTOP", ""),
                             "pantalla": bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))}
+    _x_hilos_antes_de_gtk()
     try:
         import gi
 
@@ -129,14 +153,7 @@ def diagnose() -> dict[str, Any]:
         from gi.repository import Gtk  # noqa: F401
 
         info["gtk"] = True
-        for name in ("AyatanaAppIndicator3", "AppIndicator3"):
-            try:
-                gi.require_version(name, "0.1")
-                __import__("gi.repository." + name)
-                info["indicador"] = name
-                break
-            except (ValueError, ImportError):
-                continue
+        info["indicador"] = _cargar_indicador(gi)[0]
     except Exception:  # noqa: BLE001 (sin PyGObject: consola)
         pass
     return info
@@ -148,7 +165,8 @@ def consejo(info: dict[str, Any]) -> str:
     if not info.get("gtk"):
         return "Para el icono en la bandeja: sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1"
     if not info.get("indicador"):
-        return "Falta el indicador: sudo apt install gir1.2-ayatanaappindicator3-0.1 (se usará el icono antiguo de GTK)."
+        return ("Falta el indicador: sudo apt install gir1.2-ayatanaappindicatorglib-2.0 "
+                "o gir1.2-ayatanaappindicator3-0.1 (si no, se usará el icono antiguo de GTK).")
     if "gnome" in str(info.get("escritorio", "")).lower():
         return "En GNOME, si no ves el icono, activa la extensión «AppIndicator and KStatusNotifierItem Support»."
     return ""
@@ -226,20 +244,19 @@ class LinuxTray:
     """Mismo papel que bandeja.Tray, con GTK. `run_command` es el de Windows."""
 
     def __init__(self, port: int = 8787, extra: list[str] | None = None) -> None:
+        _x_hilos_antes_de_gtk()
         import gi
 
         gi.require_version("Gtk", "3.0")
         from gi.repository import GLib, Gtk
 
         self.Gtk, self.GLib = Gtk, GLib
-        self.ind_mod = None
-        for name in ("AyatanaAppIndicator3", "AppIndicator3"):
-            try:
-                gi.require_version(name, "0.1")
-                self.ind_mod = __import__("gi.repository." + name, fromlist=[name])
-                break
-            except (ValueError, ImportError):
-                continue
+        self.ind_nombre, self.ind_mod = _cargar_indicador(gi)
+        self._gio = None
+        self._acciones = None
+        if self.ind_nombre == "AyatanaAppIndicatorGlib":
+            from gi.repository import Gio
+            self._gio = Gio
         self.port_wanted = port
         self.extra = extra or []
         self.ask_seconds = 0
@@ -361,6 +378,56 @@ class LinuxTray:
         menu.show_all()
         return menu
 
+    def _build_gio(self, items: list[tuple]) -> Any:
+        """Menú para AyatanaAppIndicatorGlib (Gio.Menu + acciones, sin Gtk.Menu)."""
+        Gio, GLib = self._gio, self.GLib
+        grupo = Gio.SimpleActionGroup()
+        menu = Gio.Menu()
+        seccion = Gio.Menu()
+
+        def nombre(ident: Any) -> str:
+            return "c" + "".join(ch if ch.isalnum() else "_" for ch in str(ident))
+
+        def add_action(ident: Any, check: bool | None = None) -> str:
+            n = nombre(ident)
+            if check is None:
+                a = Gio.SimpleAction.new(n, None)
+                a.connect("activate", lambda _a, _p, i=ident: self.command(i))
+            else:
+                a = Gio.SimpleAction.new_stateful(n, None, GLib.Variant("b", bool(check)))
+                a.connect("activate", lambda _a, _p, i=ident: self.command(i))
+            grupo.add_action(a)
+            return "tray." + n
+
+        def meter(destino: Any, fila: list[tuple]) -> None:
+            nonlocal seccion
+            for it in fila:
+                if it[0] == "sep":
+                    if seccion.get_n_items():
+                        destino.append_section(None, seccion)
+                    seccion = Gio.Menu()
+                elif it[0] == "gray":
+                    item = Gio.MenuItem.new(it[1], None)
+                    seccion.append_item(item)
+                elif it[0] == "sub":
+                    sub = Gio.Menu()
+                    vieja, seccion = seccion, Gio.Menu()
+                    meter(sub, it[2])
+                    if seccion.get_n_items():
+                        sub.append_section(None, seccion)
+                    seccion = vieja
+                    seccion.append_submenu(it[1], sub)
+                elif it[0] == "check":
+                    seccion.append(it[2], add_action(it[1], bool(it[3])))
+                else:
+                    seccion.append(it[2], add_action(it[1]))
+            if seccion.get_n_items() and destino is menu:
+                destino.append_section(None, seccion)
+
+        meter(menu, items)
+        self._acciones = grupo
+        return menu, grupo
+
     def refresh(self, force: bool = False) -> bool:
         listing = self.listing()
         P = self.lazo.pcapc
@@ -369,35 +436,58 @@ class LinuxTray:
                tuple(d["id"] for d in pcs), ctl["estado"], ctl["id"], P.AJUSTES.permitir, P.AJUSTES.tecla)
         if force or sig != self.last_sig:
             self.last_sig = sig
-            menu = self._build(menu_items(listing, self.lazo.STORE.enabled(), autostart_enabled(), pcs, ctl,
-                                          P.AJUSTES.permitir, P.AJUSTES.tecla))
-            if self.indicator is not None:
-                self.indicator.set_menu(menu)
-            self.menu = menu
+            items = menu_items(listing, self.lazo.STORE.enabled(), autostart_enabled(), pcs, ctl,
+                               P.AJUSTES.permitir, P.AJUSTES.tecla)
+            if self.indicator is not None and self._gio is not None and hasattr(self.indicator, "set_menu_model"):
+                modelo, grupo = self._build_gio(items)
+                self.indicator.set_menu_model(modelo)
+                insertar = getattr(self.indicator, "insert_action_group", None) or getattr(self.indicator, "set_action_group", None)
+                if insertar is not None:
+                    try:
+                        insertar("tray", grupo)
+                    except TypeError:
+                        insertar(grupo)
+                self.menu = modelo
+            else:
+                menu = self._build(items)
+                if self.indicator is not None:
+                    self.indicator.set_menu(menu)
+                self.menu = menu
         ico, text = state(self.lazo.PAIRING.phone_count(), self.lazo.PAIRING.away_count(), P.CONTROL.nombre_controlado(), P.AJUSTES.tecla)
         if str(ico) + text != self.last_icon:
             self.last_icon = str(ico) + text
             if self.indicator is not None:
-                self.indicator.set_icon_full(str(ico), text)
-                self.indicator.set_title(text)
+                if hasattr(self.indicator, "set_icon_full"):
+                    self.indicator.set_icon_full(str(ico), text)
+                elif hasattr(self.indicator, "set_icon"):
+                    self.indicator.set_icon(str(ico))
+                if hasattr(self.indicator, "set_title"):
+                    self.indicator.set_title(text)
             elif self.status_icon is not None:
                 self.status_icon.set_from_file(str(ico))
                 self.status_icon.set_tooltip_text(text)
         return True
 
-    def create(self) -> None:
+    def _nuevo_indicador(self) -> None:
+        """Crea el icono antes de arrancar el servidor (así no choca con el hilo X del borde)."""
         Gtk = self.Gtk
         ico, text = state(0)
         if self.ind_mod is not None:
             I = self.ind_mod.Indicator
+            # Preferir ruta de icono: set_icon_full abajo; new() pide un nombre o una ruta.
             self.indicator = I.new("lazoo", str(ico), self.ind_mod.IndicatorCategory.APPLICATION_STATUS)
             self.indicator.set_status(self.ind_mod.IndicatorStatus.ACTIVE)
-            self.indicator.set_title(text)
+            if hasattr(self.indicator, "set_title"):
+                self.indicator.set_title(text)
         else:  # icono antiguo de GTK (X11)
             self.status_icon = Gtk.StatusIcon.new_from_file(str(ico))
             self.status_icon.set_tooltip_text(text)
             self.status_icon.connect("activate", lambda *_a: self.command(bandeja.ID_OPEN))
             self.status_icon.connect("popup-menu", lambda _i, b, t: self.menu.popup(None, None, None, None, b, t))
+
+    def create(self) -> None:
+        if self.indicator is None and self.status_icon is None:
+            self._nuevo_indicador()
         self.refresh(force=True)
         self.GLib.timeout_add(REFRESCO_MS, self.refresh)
 
@@ -419,6 +509,10 @@ class LinuxTray:
         self.Gtk.main_quit()
 
     def run(self, open_panel: bool = True) -> int:
+        # 0.83: el icono se crea ANTES del servidor. En 0.82, al crear el indicador
+        # el vigilante del borde ya abría X11 en otro hilo y, en Python 3.14 (Ubuntu
+        # 26.04), libayatana-appindicator moría con SIGSEGV.
+        self._nuevo_indicador()
         if not self.start_server():
             print("No pude arrancar LaZoo: el puerto está ocupado o falta un permiso.", flush=True)
             return 1
@@ -448,6 +542,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sin-ventana", action="store_true", help="no abrir el Panel de LaZoo al arrancar")
     parser.add_argument("--diagnostico", action="store_true", help="decir qué hay para la bandeja y salir")
     args, extra = parser.parse_known_args(argv)
+    _x_hilos_antes_de_gtk()
     info = diagnose()
     if args.diagnostico:
         print(info, consejo(info) or "Todo listo para la bandeja.")

@@ -58,12 +58,12 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
-- 0.83 (rama `lazoo/borde-linux-windows`, encima de `lazoo/panel-solape` `8e31a8a`; el dueño: Linux→Windows el ratón no pasaba; luego «lazoo craseha al pasar de linx a windows, sale crash de python 3.14 with sigsev in xclosedisplay» y el Linux iba a tirones, parpadeo en el navegador). APK sin cambios (App 4, `versionCode` 67).
-  - Causa del cierre: el vigilante del borde hacía `XOpenDisplay`+`XCloseDisplay` en cada tick (~16 ms) y, al iniciar el control, `CapturaX11` abría otra conexión en otro hilo sin `XInitThreads`. `XCloseDisplay` no tenía `argtypes` (puntero 64 bits). En Python 3.14 reventaba con SIGSEGV en `XCloseDisplay`.
-  - Causa del tirón: esas conexiones X a ~60/s cargaban el servidor X (parpadeo, texto al pasar el ratón). Ahora hay una sola conexión reutilizada; se cierra una vez (atexit o al terminar el hilo de captura, en el mismo hilo que abrió).
-  - `XInitThreads` se llama una vez, antes de abrir, desde el borde, `CapturaX11`, `InyectorX11` y el XTest de `control.py`.
-  - En X11, `CapturaX11` aparta el puntero al centro *antes* de `XGrabPointer`. `punto_en_borde` admite 8 px de franja (no el dock entero; la junta interior de un PC con varias pantallas sigue sin contar).
-  - Pruebas: `test_v083.py` (reutilizar/no cerrar dos veces; warp antes del grab; franja).
+- 0.83 (rama `lazoo/borde-linux-windows`, encima de `lazoo/panel-solape` `8e31a8a`; el dueño: Linux→Windows el ratón no pasaba; «crash de python 3.14 with sigsev in xclosedisplay»; el escritorio a tirones; al arrancar, SIGSEGV al crear el icono de libayatana-appindicator). El Linux es Ubuntu 26.04 Resolute, Python del sistema 3.14.4 (no hay paquete python3.12). APK sin cambios (App 4, `versionCode` 67).
+  - Causa del cierre al pasar a Windows y de los tirones: el vigilante del borde hacía `XOpenDisplay`+`XCloseDisplay` en cada tick (~16 ms) y, al iniciar el control, `CapturaX11` abría otra conexión en otro hilo sin `XInitThreads`. `XCloseDisplay` no tenía `argtypes`. En 3.14 reventaba con SIGSEGV. Ahora hay una sola conexión reutilizada; `XInitThreads` una vez, antes de GTK y de abrir; no se cierra dos veces.
+  - Causa del cierre al arrancar: `start_server` dejaba el vigilante X corriendo y luego `Indicator.new` de libayatana-appindicator (GTK3, deprecado en 26.04) moría con SIGSEGV. El icono se crea *antes* del servidor. Si está `AyatanaAppIndicatorGlib` 2.0 (`gir1.2-ayatanaappindicatorglib-2.0`), se usa ese (menú Gio); si no, el indicador GTK3 o `Gtk.StatusIcon`.
+  - `punto_en_borde` admite 8 px de franja; `CapturaX11` aparta el puntero del dock antes de `XGrabPointer`.
+  - `iniciar.sh` sigue usando el `python3` del sistema (incluido 3.14). No se exige python3.12.
+  - Pruebas: `test_v083.py`.
 - 0.82 (rama `lazoo/panel-solape`, encima de `lazoo/sponsorblock-reportar` `ce8ceac`; el dueño: «esto está roto en lazoo windows, lo acabo de actualizar»). APK sin cambios (App 4, `versionCode` 67).
   - El tablero del Panel usa columnas fluidas (`minmax(18rem, …)`) en vez de 300px+280px fijas. A ≤1100 px, Conectar|Estado arriba y el puente debajo; a ≤760 px, una columna.
   - Causa del solape: esas columnas fijas a ≥1281 px (típico en 1366×768) más el `margin-left: 18px` de las categorías, que ensanchaba Configuración y Conectar 18 px y las metía debajo de Estado y Dispositivos. El texto largo no cabía.

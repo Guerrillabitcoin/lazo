@@ -69,7 +69,7 @@ fi
 #   bandeja (PyGObject + indicador), ratón/teclado en X11 (pynput va por pip), ventanas,
 #   multimedia (playerctl), volumen, brillo y avisos.
 if command -v apt-get >/dev/null 2>&1; then
-  PKGS="python3 python3-venv python3-pip python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 playerctl wmctrl xdotool pulseaudio-utils brightnessctl libnotify-bin wl-clipboard xclip ydotool libxtst6"
+  PKGS="python3 python3-venv python3-pip python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicatorglib-2.0 gir1.2-ayatanaappindicator3-0.1 playerctl wmctrl xdotool pulseaudio-utils brightnessctl libnotify-bin wl-clipboard xclip ydotool libxtst6"
   INSTALL="sudo apt-get install -y"
 elif command -v dnf >/dev/null 2>&1; then
   PKGS="python3 python3-pip python3-gobject gtk3 libayatana-appindicator-gtk3 playerctl wmctrl xdotool pulseaudio-utils brightnessctl libnotify wl-clipboard xclip ydotool libXtst"

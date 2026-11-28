@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import os
+import shutil
+import stat
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -10,6 +13,7 @@ from pathlib import Path
 
 os.environ.setdefault("LAZO_DATOS", tempfile.mkdtemp())
 
+import bandeja_linux  # noqa: E402
 import borde  # noqa: E402
 import lazo  # noqa: E402
 import linux_kvm as lk  # noqa: E402
@@ -299,6 +303,51 @@ class Version(unittest.TestCase):
         self.assertIn('const PAGE_VERSION = "0.83"', js)
         self.assertIn('<p class="ver">0.83', mesa)
         self.assertEqual(borde.FRANJA, 8)
+
+
+
+class PythonDelSistema(unittest.TestCase):
+    def test_no_rechaza_python_314(self):
+        sh = (ROOT / "iniciar.sh").read_text(encoding="utf-8")
+        self.assertNotIn("python3.12", sh)
+        self.assertIn("python3 -m venv --system-site-packages", sh)
+        self.assertIn("python bandeja_linux.py", sh)
+        inst = (ROOT / "instalar-linux.sh").read_text(encoding="utf-8")
+        self.assertIn("gir1.2-ayatanaappindicatorglib-2.0", inst)
+        self.assertIn("gir1.2-ayatanaappindicator3-0.1", inst)
+        self.assertFalse(hasattr(bandeja_linux, "python_demasiado_nuevo"))
+        bl = (ROOT / "bandeja_linux.py").read_text(encoding="utf-8")
+        self.assertIn("AyatanaAppIndicatorGlib", bl)
+        self.assertLess(bl.find("AyatanaAppIndicatorGlib"), bl.find("AyatanaAppIndicator3"))
+        self.assertIn("XInitThreads tiene que ir antes", bl)
+        self.assertIn("el icono se crea ANTES del servidor", bl)
+
+    def test_cargar_indicador_prueba_glib_primero(self):
+        class Gi:
+            def __init__(self):
+                self.pedidos = []
+
+            def require_version(self, nombre, ver):
+                self.pedidos.append((nombre, ver))
+                if nombre != "AyatanaAppIndicatorGlib":
+                    raise ValueError("no")
+
+        gi = Gi()
+        # _cargar_indicador also imports gi.repository.X — patch import
+        import builtins
+        real_import = builtins.__import__
+
+        def fake_import(name, *a, **k):
+            if name.startswith("gi.repository."):
+                return object()
+            return real_import(name, *a, **k)
+
+        with mock.patch("builtins.__import__", fake_import):
+            nombre, mod = bandeja_linux._cargar_indicador(gi)
+        self.assertEqual(gi.pedidos[0], ("AyatanaAppIndicatorGlib", "2.0"))
+        self.assertEqual(nombre, "AyatanaAppIndicatorGlib")
+        self.assertIsNotNone(mod)
+
 
 
 if __name__ == "__main__":
