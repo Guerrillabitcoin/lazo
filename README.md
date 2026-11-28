@@ -1,4 +1,4 @@
-# LaZoo 0.83
+# LaZoo 0.84
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.84:** en Ubuntu 26.04 el icono de la bandeja ya arranca: el indicador nuevo (AyatanaAppIndicatorGlib) pide un menú Gio, y la 0.83 le pasaba uno de GTK. Ahora se le da el menú correcto, con las mismas entradas. Si no se puede, se vuelve al indicador antiguo. La App no cambia (sigue siendo la App 4).
 
 **Novedad 0.83:** en Linux (Ubuntu 26.04, Python 3.14.4 del sistema), LaZoo ya no se cierra al pasar a Windows ni al crear el icono de la bandeja. El vigilante del borde reutiliza una sola conexión X (antes abría y cerraba ~60 veces por segundo: el escritorio iba a tirones y los navegadores parpadeaban) y llama `XInitThreads` antes de GTK. El icono se crea antes de arrancar el servidor; en Ubuntu 26.04 se usa `AyatanaAppIndicatorGlib` si está (el indicador GTK3 avisaba y podía morir con SIGSEGV). El borde acepta los últimos 8 px y, en X11, se aparta el puntero del dock antes de capturar el ratón. La App no cambia (sigue siendo la App 4).
 

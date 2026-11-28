@@ -139,7 +139,17 @@ def _cargar_indicador(gi: Any) -> tuple[str, Any]:
     return "", None
 
 
+def elegir_tipo_menu(ind_nombre: str, indicator: Any = None) -> str:
+    """«gio» si set_menu espera un Gio.Menu (AyatanaAppIndicatorGlib 2.0); si no, «gtk»."""
+    if ind_nombre == "AyatanaAppIndicatorGlib":
+        return "gio"
+    if indicator is not None and hasattr(indicator, "set_menu_model"):
+        return "gio"
+    return "gtk"
+
+
 def diagnose() -> dict[str, Any]:
+
 
     """Qué hay en este Linux para la bandeja (para el mensaje de iniciar.sh y el Panel)."""
     info: dict[str, Any] = {"gtk": False, "indicador": "", "sesion": os.environ.get("XDG_SESSION_TYPE", ""),
@@ -428,6 +438,60 @@ class LinuxTray:
         self._acciones = grupo
         return menu, grupo
 
+    def _aplicar_menu(self, items: list[tuple]) -> None:
+        """Glib 2.0 recibe un Gio.Menu; el indicador GTK3, un Gtk.Menu."""
+        tipo = elegir_tipo_menu(self.ind_nombre, self.indicator)
+        if self.indicator is not None and tipo == "gio" and self._gio is not None:
+            try:
+                self._poner_menu_gio(items)
+                return
+            except (TypeError, AttributeError):
+                # Si el menú Gio no encaja, se vuelve al indicador GTK3 (acepta Gtk.Menu).
+                if not self._caer_a_indicador_gtk3():
+                    raise
+        menu = self._build(items)
+        if self.indicator is not None:
+            self.indicator.set_menu(menu)
+        self.menu = menu
+
+    def _poner_menu_gio(self, items: list[tuple]) -> None:
+        """Pasa un Gio.Menu al indicador Glib 2.0. set_menu (no set_menu_model) es lo habitual."""
+        modelo, grupo = self._build_gio(items)
+        if hasattr(self.indicator, "set_menu_model"):
+            self.indicator.set_menu_model(modelo)
+        else:
+            self.indicator.set_menu(modelo)
+        insertar = getattr(self.indicator, "insert_action_group", None) or getattr(self.indicator, "set_action_group", None)
+        if insertar is not None:
+            try:
+                insertar("tray", grupo)
+            except TypeError:
+                insertar(grupo)
+        self.menu = modelo
+
+    def _caer_a_indicador_gtk3(self) -> bool:
+        """Si Glib está pero no podemos montar el menú Gio, se usa el indicador antiguo."""
+        import gi
+
+        nombre, mod = "", None
+        for n, ver in (("AyatanaAppIndicator3", "0.1"), ("AppIndicator3", "0.1")):
+            try:
+                gi.require_version(n, ver)
+                nombre, mod = n, __import__("gi.repository." + n, fromlist=[n])
+                break
+            except (ValueError, ImportError):
+                continue
+        if not mod:
+            return False
+        self.ind_nombre, self.ind_mod, self._gio = nombre, mod, None
+        ico, text = state(0)
+        self.indicator = self.ind_mod.Indicator.new(
+            "lazoo", str(ico), self.ind_mod.IndicatorCategory.APPLICATION_STATUS)
+        self.indicator.set_status(self.ind_mod.IndicatorStatus.ACTIVE)
+        if hasattr(self.indicator, "set_title"):
+            self.indicator.set_title(text)
+        return True
+
     def refresh(self, force: bool = False) -> bool:
         listing = self.listing()
         P = self.lazo.pcapc
@@ -438,21 +502,7 @@ class LinuxTray:
             self.last_sig = sig
             items = menu_items(listing, self.lazo.STORE.enabled(), autostart_enabled(), pcs, ctl,
                                P.AJUSTES.permitir, P.AJUSTES.tecla)
-            if self.indicator is not None and self._gio is not None and hasattr(self.indicator, "set_menu_model"):
-                modelo, grupo = self._build_gio(items)
-                self.indicator.set_menu_model(modelo)
-                insertar = getattr(self.indicator, "insert_action_group", None) or getattr(self.indicator, "set_action_group", None)
-                if insertar is not None:
-                    try:
-                        insertar("tray", grupo)
-                    except TypeError:
-                        insertar(grupo)
-                self.menu = modelo
-            else:
-                menu = self._build(items)
-                if self.indicator is not None:
-                    self.indicator.set_menu(menu)
-                self.menu = menu
+            self._aplicar_menu(items)
         ico, text = state(self.lazo.PAIRING.phone_count(), self.lazo.PAIRING.away_count(), P.CONTROL.nombre_controlado(), P.AJUSTES.tecla)
         if str(ico) + text != self.last_icon:
             self.last_icon = str(ico) + text

@@ -58,6 +58,9 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.84 (rama `lazoo/borde-linux-windows`, encima de `de73648`; el dueño: TypeError `Expected Gio.Menu, but got gi.overrides.Gtk.Menu` al arrancar la 0.83 en Ubuntu 26.04). APK sin cambios (App 4, `versionCode` 67).
+  - AyatanaAppIndicatorGlib 2.0 expone `set_menu(Gio.Menu)`, no `set_menu_model`. La 0.83 solo usaba el menú Gio si existía `set_menu_model` y, si no, pasaba un `Gtk.Menu` a `set_menu`. Ahora, si el indicador es Glib, se construye un `Gio.Menu` (mismas entradas y acciones) y se pasa a `set_menu` o `set_menu_model`. Si falla, se cae al indicador GTK3.
+  - Pruebas: `test_v084.py`.
 - 0.83 (rama `lazoo/borde-linux-windows`, encima de `lazoo/panel-solape` `8e31a8a`; el dueño: Linux→Windows el ratón no pasaba; «crash de python 3.14 with sigsev in xclosedisplay»; el escritorio a tirones; al arrancar, SIGSEGV al crear el icono de libayatana-appindicator). El Linux es Ubuntu 26.04 Resolute, Python del sistema 3.14.4 (no hay paquete python3.12). APK sin cambios (App 4, `versionCode` 67).
   - Causa del cierre al pasar a Windows y de los tirones: el vigilante del borde hacía `XOpenDisplay`+`XCloseDisplay` en cada tick (~16 ms) y, al iniciar el control, `CapturaX11` abría otra conexión en otro hilo sin `XInitThreads`. `XCloseDisplay` no tenía `argtypes`. En 3.14 reventaba con SIGSEGV. Ahora hay una sola conexión reutilizada; `XInitThreads` una vez, antes de GTK y de abrir; no se cierra dos veces.
   - Causa del cierre al arrancar: `start_server` dejaba el vigilante X corriendo y luego `Indicator.new` de libayatana-appindicator (GTK3, deprecado en 26.04) moría con SIGSEGV. El icono se crea *antes* del servidor. Si está `AyatanaAppIndicatorGlib` 2.0 (`gir1.2-ayatanaappindicatorglib-2.0`), se usa ese (menú Gio); si no, el indicador GTK3 o `Gtk.StatusIcon`.
