@@ -1,4 +1,4 @@
-# LaZoo 0.86
+# LaZoo 0.87
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -24,7 +24,7 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
 
-**Novedad 0.86:** el salto del ratón entre Windows y Linux ya no rebota. Desde la 0.83 el puntero aparecía a 2 px del borde, dentro de la franja de 8 px, y el otro PC intentaba el salto de vuelta a los pocos instantes (en el registro: «deja de controlar este PC (cerrado)»). Ahora aparece más adentro, y mientras te controlan no se lanza un salto nuevo. La App no cambia (sigue siendo la App 4).
+**Novedad 0.87:** el salto por el borde llegaba a conectar y se soltaba al momento (Ctrl+Alt+L sí iba; en el registro, «controla» y acto seguido «cerrado»). Al entrar, a veces se leía la posición anterior del puntero y el Linux avisaba de vuelta demasiado pronto. Ahora se confirma dónde quedó (más adentro que el dock) y, si te están controlando, no se abre otra sesión. En Windows se sueltan los botones del ratón antes de mover el puntero, para no arrastrar ventanas. La App no cambia (sigue siendo la App 4).
 
 **Novedad 0.85:** en Ubuntu 26.04 el icono de la bandeja vuelve a salir: se usa el indicador que entiende GNOME (el nuevo pedía un menú distinto y no se registraba en D-Bus). Al cambiar de PC ya no sale un aviso en cada salto (si lo quieres, actívalo en el Panel o en el menú del icono). Lejos del borde, LaZoo consulta menos el servidor X, para que la rueda y las ventanas no se descuadren. La App no cambia (sigue siendo la App 4).
 

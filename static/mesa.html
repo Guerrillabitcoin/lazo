@@ -43,7 +43,7 @@
          al conectar se oculta Conectar y Configuración sube a su sitio. */
       /* 0.82: columnas fluidas. A 1366 px las fijas de 300+280 se comían y Estado
          se solapaba con Conectar (el margen de las categorías sumaba 18 px de más). */
-      .board { display: grid; grid-template-columns: minmax(18rem, 0.9fr) minmax(17rem, 0.86fr) minmax(20rem, 1.4fr); grid-template-areas: "cola side pasar"; gap: 18px; align-items: start; }
+      .board { display: grid; grid-template-columns: minmax(18rem, 0.9fr) minmax(17rem, 0.87fr) minmax(20rem, 1.4fr); grid-template-areas: "cola side pasar"; gap: 18px; align-items: start; }
       .board > * { min-width: 0; max-width: 100%; }
       .col-a { grid-area: cola; display: grid; gap: 18px; align-content: start; min-width: 0; max-width: 100%; }
       .col-a > *, .side > * { min-width: 0; max-width: 100%; }
@@ -63,7 +63,7 @@
       .conn .qr svg { width: 100%; height: 100%; display: block; }
       .conn h2 { font-size: 1.05rem; margin: 0; }
       .conn .pin { font-size: 1.85rem; letter-spacing: 0.18em; color: #fff; margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
-      .conn .url { font-size: 0.86rem; color: var(--texto); word-break: break-all; margin: 0; }
+      .conn .url { font-size: 0.87rem; color: var(--texto); word-break: break-all; margin: 0; }
       .conn .links { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; }
       .conn .links a, .conn .links button { min-height: 34px; padding: 0 12px; border-radius: 10px; font-size: 12px; background: #3a332b; color: var(--texto); text-decoration: none; border: 0; cursor: pointer; }
       section.box { background: var(--caja); border-radius: 18px; padding: 16px 18px; border: 1px solid #2f2822; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
@@ -222,7 +222,7 @@
       .sb-cerca button { margin: 6px 6px 0 0; }
       button.chip.sb-enviar { background: var(--naranja); color: #1a1410; font-weight: 650; margin-top: 6px; }
       .sb-linea { position: relative; height: 10px; margin: 12px 0 4px; border-radius: 99px; background: #2a2420; }
-      .sb-linea i { position: absolute; top: -3px; width: 8px; height: 16px; margin-left: -4px; border-radius: 99px; background: var(--naranja); opacity: 0.86; }
+      .sb-linea i { position: absolute; top: -3px; width: 8px; height: 16px; margin-left: -4px; border-radius: 99px; background: var(--naranja); opacity: 0.87; }
       .sb-linea i.popular { width: 10px; height: 18px; top: -4px; margin-left: -5px; }
     </style>
   </head>
@@ -231,7 +231,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.86</p>
+          <p class="ver">0.87</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -1496,6 +1496,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.86"></script>
+    <script src="/logo.js?v=0.87"></script>
   </body>
 </html>

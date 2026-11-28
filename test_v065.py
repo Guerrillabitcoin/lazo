@@ -348,13 +348,13 @@ class App2(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_065(self):
-        self.assertEqual(lazo.VERSION, "0.86")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.86")
-        self.assertIn('const PAGE_VERSION = "0.86"', JS)
-        self.assertIn("<title>LaZoo 0.86</title>", HTML)
-        self.assertIn('<p class="ver">0.86', MESA)
+        self.assertEqual(lazo.VERSION, "0.87")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.87")
+        self.assertIn('const PAGE_VERSION = "0.87"', JS)
+        self.assertIn("<title>LaZoo 0.87</title>", HTML)
+        self.assertIn('<p class="ver">0.87', MESA)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("# LaZoo 0.86", readme)
+        self.assertIn("# LaZoo 0.87", readme)
         self.assertIn("**Novedad 0.65:**", readme)
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("mando.py", agents)

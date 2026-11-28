@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.86";
+const PAGE_VERSION = "0.87";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -1818,7 +1818,7 @@ function paintTrail() {
     trailCtx.fillStyle = `rgba(224,122,61,${crumb.a})`;
     trailCtx.arc(crumb.x, crumb.y, crumb.r, 0, Math.PI * 2);
     trailCtx.fill();
-    crumb.a *= 0.86;
+    crumb.a *= 0.87;
     crumb.r *= 0.96;
   }
   while (crumbs.length && crumbs[0].a < 0.04) crumbs.shift();

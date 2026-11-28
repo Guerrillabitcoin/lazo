@@ -227,14 +227,14 @@ class Tramos(unittest.TestCase):
 
 class Interfaz(unittest.TestCase):
     def test_version_y_apk_igual(self):
-        self.assertEqual(lazo.VERSION, "0.86")
-        self.assertEqual(pcapc.VERSION, "0.86")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.86")
+        self.assertEqual(lazo.VERSION, "0.87")
+        self.assertEqual(pcapc.VERSION, "0.87")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.87")
         self.assertIn("Novedad 0.81", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("vídeos en español", (ROOT / "README.md").read_text(encoding="utf-8"))
-        self.assertIn("0.86", HTML)
-        self.assertIn('const PAGE_VERSION = "0.86"', JS)
-        self.assertIn('<p class="ver">0.86', MESA)
+        self.assertIn("0.87", HTML)
+        self.assertIn('const PAGE_VERSION = "0.87"', JS)
+        self.assertIn('<p class="ver">0.87', MESA)
         mani = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionName="4"', mani)
         self.assertIn('android:versionCode="67"', mani)

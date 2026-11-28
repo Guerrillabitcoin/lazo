@@ -58,6 +58,11 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.87 (rama `lazoo/borde-linux-windows`, encima de `a2c5969`; el dueño: «sigue sin funcionar, windows hace un amago de intentar conectarse pero no pasa nada»; Ctrl+Alt+L sí pasa el ratón; log Linux: «31a0 controla» / «deja de controlar (cerrado)» repetido; «en windows hace un amago de conexion y se mueven las ventanas, pero en linux no»). APK sin cambios (App 4, `versionCode` 67).
+  - El «cerrado» es un cierre limpio del emisor (Windows manda el frame 0x8 en `parar`). Ctrl+Alt+L no envía ENTRAR; el salto por el borde sí. Si al entrar QueryPointer leía aún la posición vieja (XFlush no espera), la histéresis de vuelta se armaba y, al ver el borde, se mandaba EN_BORDE: Windows soltaba la sesión. `confirmar_entrada` hace XSync, comprueba la posición y, si sigue en la franja, entra más adentro (`ENTRADA_DENTRO = 64`, para rebasar un dock típico). `iniciar` no abre una sesión de salida mientras `RECEPCION.actual` está ocupado.
+  - En Windows, si un botón del ratón seguía pulsado, `SetCursorPos` al centro (y de vuelta al borde al soltar) arrastraba ventanas. Se sueltan los botones antes de teletransportar.
+  - El registro de `/kvm` lleva la versión (para ver si el Linux que corre es el nuevo).
+  - Pruebas: `test_v087.py`.
 - 0.86 (rama `lazoo/borde-linux-windows`, encima de `7dd51c5`; el dueño: «no funciona cambiar de windows a linux ni al reves», «el raton no cambia de uno a otro ni viceversa»; el parpadeo lo atribuye a Brave). APK sin cambios (App 4, `versionCode` 67).
   - Causa: en 0.83 `FRANJA` pasó a 8 px (para el dock) pero `punto_de` seguía colocando el puntero a 2 px del borde. El vigilante del PC que *recibe* (su CONTROL está «libre») veía el puntero en la franja y, a los 0,28–0,7 s, llamaba a `pedir_borde`: el salto de vuelta cerraba la sesión (`cerrado` en t179u). En 0.82 la franja era 0 px y el puntero a 2 px no contaba como borde: Windows→Linux sí iba.
   - El punto de entrada queda más adentro que la franja (`ENTRADA_DENTRO = FRANJA + 4`). Mientras `RECEPCION.actual` está ocupado, el vigilante no lanza un salto (el retorno sigue siendo EN_BORDE, con histéresis).

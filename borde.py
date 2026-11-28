@@ -25,10 +25,14 @@ ESPERA_S = 0.28
 EMPUJES = 4
 ESQUINA = 12  # px: en las esquinas no se cambia (así no choca con la barra de tareas)
 FRANJA = 8    # px: el borde no es un solo píxel (en Ubuntu el dock de la izquierda tapa x=0)
-# Al entrar, el puntero tiene que quedar MÁS adentro que FRANJA. Si no, el vigilante del
-# PC que recibe (sigue en marcha: su CONTROL está «libre») ve el borde y, a los 0,28–0,7 s,
-# intenta el salto de vuelta: Windows→Linux (que en 0.82 sí iba) se cierra solo («cerrado»).
-ENTRADA_DENTRO = FRANJA + 4
+# Al entrar, el puntero tiene que quedar más adentro que FRANJA y, a ser posible, más
+# adentro que un dock típico de Ubuntu (48–64 px), para que se vea y no quede en la
+# franja. Si XFlush no espera y QueryPointer lee aún la posición vieja (en medio de la
+# pantalla), la histéresis de vuelta se armaba y, al ver luego el borde, se mandaba
+# EN_BORDE: Windows cerraba la sesión («cerrado») a los 0,28–0,7 s. Ctrl+Alt+L sí iba
+# (no manda ENTRAR). confirmar_entrada sincroniza y, si sigue en la franja, entra más.
+ENTRADA_DENTRO = 64
+TOPE_DENTRO = 80
 CERCANIA = 64  # px: cerca del borde exterior, el vigilante mira más a menudo
 TICK_CERCA = 0.016
 TICK_LEJOS = 0.12  # 0.85: lejos del borde (o con el borde apagado) se consulta menos el servidor X
@@ -153,7 +157,7 @@ def punto_de(c: dict[str, int], lado: str, along: int, dentro: int | None = None
     lado = lado_ok(lado)
     if dentro is None:
         dentro = ENTRADA_DENTRO
-    d = max(0, min(int(dentro), 40))
+    d = max(0, min(int(dentro), TOPE_DENTRO))
     if lado in ("izquierda", "derecha"):
         y = int(c["y"]) + max(0, min(int(along), max(0, int(c["h"]) - 1)))
         x = int(c["x"]) + d if lado == "izquierda" else int(c["x"]) + int(c["w"]) - 1 - d
@@ -161,6 +165,40 @@ def punto_de(c: dict[str, int], lado: str, along: int, dentro: int | None = None
     x = int(c["x"]) + max(0, min(int(along), max(0, int(c["w"]) - 1)))
     y = int(c["y"]) + d if lado == "arriba" else int(c["y"]) + int(c["h"]) - 1 - d
     return x, y
+
+
+def confirmar_entrada(x: int, y: int, c: dict[str, int], lado: str,
+                      colocar: Callable[..., Any] | None = None,
+                      leer: Callable[[], tuple[int, int] | None] | None = None) -> tuple[int, int]:
+    """Tras colocar el puntero al entrar, comprueba dónde está de verdad.
+
+    Si sigue en la franja (el warp no llegó, o el dock lo dejó en el borde), lo
+    mete más adentro. Devuelve la posición confirmada (o la última que se pidió).
+    """
+    colocar = colocar or poner_cursor
+    leer = leer or leer_cursor
+
+    def _cerca(p: tuple[int, int] | None, tx: int, ty: int, holgura: int = 16) -> bool:
+        return p is not None and abs(p[0] - tx) <= holgura and abs(p[1] - ty) <= holgura
+
+    pos = leer()
+    if _cerca(pos, x, y) and not punto_en_borde(pos[0], pos[1], c, lado):
+        return pos
+    try:
+        colocar(x, y)
+    except Exception:  # noqa: BLE001
+        pass
+    pos = leer()
+    if pos is not None and not punto_en_borde(pos[0], pos[1], c, lado):
+        return pos
+    along = along_de(c, lado, x, y)
+    x2, y2 = punto_de(c, lado, along, dentro=TOPE_DENTRO)
+    try:
+        colocar(x2, y2)
+    except Exception:  # noqa: BLE001
+        pass
+    pos = leer()
+    return pos or (x2, y2)
 
 
 def costura(c: dict[str, int], lado: str) -> dict[str, Any]:
@@ -492,6 +530,8 @@ def _x_preparar(x11: Any) -> None:
     x11.XWarpPointer.argtypes = [v, ul, ul, i, i, ui, ui, i, i]
     x11.XFlush.restype = i
     x11.XFlush.argtypes = [v]
+    x11.XSync.restype = i
+    x11.XSync.argtypes = [v, i]
 
 
 def _x_display() -> tuple[Any, Any]:
@@ -580,7 +620,10 @@ def _linux_ir_a(x: int, y: int) -> bool:
             if _x_cerrado or _x_disp is not d:
                 return _ydotool_ir_a(x, y)
             x11.XWarpPointer(d, 0, x11.XDefaultRootWindow(d), 0, 0, 0, 0, int(x), int(y))
-            x11.XFlush(d)
+            try:
+                x11.XSync(d, 0)  # XFlush no espera: QueryPointer podía leer la posición anterior
+            except Exception:  # noqa: BLE001
+                x11.XFlush(d)
             return True
     except (OSError, AttributeError):
         return _ydotool_ir_a(x, y)

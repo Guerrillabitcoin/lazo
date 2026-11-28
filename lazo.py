@@ -45,7 +45,7 @@ import redes
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IMG_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
-VERSION = "0.86"
+VERSION = "0.87"
 pcapc.VERSION = VERSION  # 0.70: el User-Agent de «Controlar otro PC» lleva la versión
 PROTO = 2  # 0.57: versión del emparejamiento (saludo X25519 de 0.54). El móvil la compara.
 PAIRING = protocol.Pairing()
@@ -917,7 +917,7 @@ class Handler(BaseHTTPRequestHandler):
                 last_touch[0] = now
                 despierto.DESPIERTO.touch()
 
-        conn_log(f"{who[:4]} controla este PC desde otro PC")
+        conn_log(f"{who[:4]} controla este PC desde otro PC (LaZoo {VERSION})")
         try:
             why = pcapc.RECEPCION.atender(
                 sock, who, nombre,
@@ -925,7 +925,7 @@ class Handler(BaseHTTPRequestHandler):
                 sellar=lambda data: PAIRING.seal(data, who),
                 vivo=lambda: pcapc.AJUSTES.permitir and who not in KICKED and APPROVALS.is_ok(who),
                 tocar=touch, marcar=control._mark_injected)
-            conn_log(f"{who[:4]} deja de controlar este PC ({why})")
+            conn_log(f"{who[:4]} deja de controlar este PC ({why}) (LaZoo {VERSION})")
         finally:
             PAIRING.phone_gone(who)
             llamada.SILENCIO.aviso_desconexion(who)
@@ -1870,7 +1870,7 @@ def start(argv: list[str] | None = None, console: bool = True):
         import linux_yt  # 0.67: en Linux, lo de YouTube por accesibilidad (AT-SPI), si está
 
         if linux_yt.instalar():
-            print("  Linux: YouTube por accesibilidad activado (python3 linux_yt.py --diagnostico).", flush=True)
+            print(f"  Linux: YouTube por accesibilidad activado (LaZoo {VERSION}; python3 linux_yt.py --diagnostico).", flush=True)
     except Exception:
         pass
     try:

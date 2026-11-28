@@ -117,7 +117,7 @@ EMERGENCIA = "Ctrl+Alt+Esc"
 UA_PREFIJO = "LaZoo-PC/"
 ARCHIVO_PCS = "otros-pcs.json"
 MAX_PCS = 20
-VERSION = "0.86"
+VERSION = "0.87"
 
 MOVER, BOTON, RUEDA, TECLA, SOLTAR, LATIDO_EV, RESPUESTA, PIDE_PORTA = 1, 2, 3, 4, 5, 6, 7, 8
 PORTA = 9  # solo en tramas P1
@@ -971,18 +971,31 @@ class Receptor:
         if c is None:
             return
         x, y = borde.punto_de(c, lado, int(along))
-        ok = False
-        if hasattr(self.iny, "ir_a"):
-            try:
-                ok = bool(self.iny.ir_a(x, y))
-            except Exception:  # noqa: BLE001
-                ok = False
-        if not ok:
-            borde.poner_cursor(x, y)
+
+        def _colocar(xx: int, yy: int) -> bool:
+            if hasattr(self.iny, "ir_a"):
+                try:
+                    if self.iny.ir_a(xx, yy):
+                        return True
+                except Exception:  # noqa: BLE001
+                    pass
+            return bool(borde.poner_cursor(xx, yy))
+
+        _colocar(x, y)
+        x, y = borde.confirmar_entrada(x, y, c, lado, colocar=_colocar)
+        # Si el puntero ya quedó más adentro que MARGEN, la histéresis arranca lista
+        # (puede volver cuando regrese al borde). Un QueryPointer viejo, en medio de
+        # la pantalla, ya no la arma: confirmar_entrada espera una posición real.
         self.vuelta = lado
         self.caja_local = c
         self.histeresis = borde.Histeresis()
+        if not borde._cerca_del_borde(x, y, c, lado, borde.MARGEN):
+            self.histeresis.dentro = True
         self.empuje_vuelta = borde.Empuje()
+        try:
+            print(f"  [conexión] el puntero entra por el borde {lado} ({x},{y})", flush=True)
+        except Exception:  # noqa: BLE001
+            pass
         self._push = 0
         with self._borde_lock:
             self._avisos_borde = []
@@ -1020,6 +1033,10 @@ class Receptor:
             along = borde.along_de(self.caja_local, self.vuelta, pos[0], pos[1])
             with self._borde_lock:
                 self._avisos_borde.append((EN_BORDE, borde.CODIGO_LADO[self.vuelta], int(along)))
+            try:
+                print(f"  [conexión] el puntero vuelve por el borde {self.vuelta}: se avisa al otro PC", flush=True)
+            except Exception:  # noqa: BLE001
+                pass
             self.vuelta = ""  # una vez
 
     def _avisos_borde_ya(self) -> list[tuple]:
@@ -1914,6 +1931,10 @@ class Control:
         ok, motivo = self.puede_mandar()
         if not ok:
             raise ErrorPC(motivo)
+        # Si nos están controlando, un salto de vuelta del vigilante no debe abrir
+        # otra sesión (el retorno va por EN_BORDE). Ctrl+Alt+L en este PC también espera.
+        if getattr(RECEPCION, "actual", None) is not None:
+            return self.ver()
         with self.lock:
             if self.estado != "libre":
                 if self.destino and self.destino.get("id") == pid:
@@ -2512,6 +2533,11 @@ class CapturaWindows:  # pragma: no cover - solo Windows
                     if f is not None:
                         f.abajo = {vk for vk in (0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C)
                                    if user32.GetAsyncKeyState(vk) & 0x8000}
+                    # Si un botón sigue pulsado, teletransportar el puntero arrastra ventanas
+                    # (el «amago» en Windows al saltar por el borde).
+                    for flag, vk in ((0x0004, 0x01), (0x0010, 0x02), (0x0040, 0x04)):  # LEFT/RIGHT/MIDDLE UP
+                        if user32.GetAsyncKeyState(vk) & 0x8000:
+                            user32.mouse_event(flag, 0, 0, 0, 0)
                     user32.GetCursorPos(ctypes.byref(guardado))
                     user32.SetCursorPos(user32.GetSystemMetrics(0) // 2, user32.GetSystemMetrics(1) // 2)
                     # El gancho da `pt` en píxeles físicos; con el escalado de Windows (125 %, 150 %...)
