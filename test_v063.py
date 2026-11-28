@@ -419,7 +419,7 @@ class PasarPorWifi(unittest.TestCase):
         self.assertIn("<h2>Portapapeles Wifi</h2>", box)
         self.assertIn("No pasa por internet.", box)
         self.assertLess(box.index('id="clip-box"'), box.index('id="archivos"'))
-        self.assertIn('"cola side pasar pasar"', MESA)  # 0.69: Conectar va en la columna `cola`
+        self.assertIn('"cola side pasar"', MESA)  # 0.82: Conectar sigue en `cola`; las columnas son fluidas
 
     def test_bandeja(self):
         import bandeja

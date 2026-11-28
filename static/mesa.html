@@ -17,7 +17,7 @@
       .top { display: flex; align-items: center; gap: 18px; margin: 0 -28px 20px; padding: 12px 28px; background: var(--caja); border-bottom: 1px solid var(--borde); flex-wrap: wrap; }
       .ver { margin: 2px 0 0; font-size: 11px; letter-spacing: 0.12em; color: var(--suave); }
       .title { margin: 0; font-size: 1.25rem; font-weight: 600; color: var(--texto); }
-      #link-label { margin: 0; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; }
+      #link-label { margin: 0; font-size: 13px; letter-spacing: 0.02em; }
       .top[data-link="on"] #link-label { color: #3dbe6e; }
       .top[data-link="off"] #link-label { color: #e23b3b; }
       .top[data-link="otro"] #link-label { color: #e07a3d; }
@@ -41,10 +41,13 @@
       /* 0.61: Conectar a la izquierda (QR pequeño); se oculta con móvil conectado. */
       /* 0.69: primera columna = Conectar (sin móvil) y debajo Configuración e historial;
          al conectar se oculta Conectar y Configuración sube a su sitio. */
-      .board { display: grid; grid-template-columns: 300px 280px minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "cola side pasar pasar"; gap: 18px; align-items: start; }
-      .board > * { min-width: 0; }
-      .col-a { grid-area: cola; display: grid; gap: 18px; align-content: start; min-width: 0; }
-      .side { grid-area: side; display: grid; gap: 18px; }
+      /* 0.82: columnas fluidas. A 1366 px las fijas de 300+280 se comían y Estado
+         se solapaba con Conectar (el margen de las categorías sumaba 18 px de más). */
+      .board { display: grid; grid-template-columns: minmax(18rem, 0.9fr) minmax(17rem, 0.85fr) minmax(20rem, 1.4fr); grid-template-areas: "cola side pasar"; gap: 18px; align-items: start; }
+      .board > * { min-width: 0; max-width: 100%; }
+      .col-a { grid-area: cola; display: grid; gap: 18px; align-content: start; min-width: 0; max-width: 100%; }
+      .col-a > *, .side > * { min-width: 0; max-width: 100%; }
+      .side { grid-area: side; display: grid; gap: 18px; min-width: 0; }
       /* 0.63: «Portapapeles Wifi» junta portapapeles/notas y archivos en una sola caja. */
       #pasar { grid-area: pasar; }
       #pasar > h2 { margin: 0 0 4px; }
@@ -53,7 +56,7 @@
       .pasar-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
       .pasar-cols > section { min-width: 0; min-height: 380px; }
       .pasar-cols h3 { margin: 0 0 10px; font-size: 1rem; }
-      .conn { display: grid; gap: 12px; justify-items: center; text-align: center; padding: 16px; border-radius: 18px; background: #1d1915; border: 2px solid var(--naranja); }
+      .conn { display: grid; gap: 12px; justify-items: center; text-align: center; padding: 16px; border-radius: 18px; background: #1d1915; border: 2px solid var(--naranja); max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
       .conn[hidden] { display: none !important; }
       body.connected #conexion { display: none !important; }
       .conn .qr { width: 140px; height: 140px; background: #fff; padding: 8px; border-radius: 10px; }
@@ -63,7 +66,7 @@
       .conn .url { font-size: 0.85rem; color: var(--texto); word-break: break-all; margin: 0; }
       .conn .links { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; }
       .conn .links a, .conn .links button { min-height: 34px; padding: 0 12px; border-radius: 10px; font-size: 12px; background: #3a332b; color: var(--texto); text-decoration: none; border: 0; cursor: pointer; }
-      section.box { background: var(--caja); border-radius: 18px; padding: 16px 18px; border: 1px solid #2f2822; }
+      section.box { background: var(--caja); border-radius: 18px; padding: 16px 18px; border: 1px solid #2f2822; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
       textarea { width: 100%; min-height: 110px; border: 1px solid var(--borde); border-radius: 12px; background: var(--hondo); padding: 10px 12px; resize: vertical; }
       .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
       #save { width: 100%; min-height: 48px; font-size: 1.05rem; }
@@ -93,16 +96,16 @@
       @keyframes lz-latido { 50% { opacity: 0.45; } }
       @media (prefers-reduced-motion: reduce) { .lz-logo[data-estado="esperando"] .lz-anillo { animation: none; } }
       .top .lz-logo { height: 40px; }
-      @media (max-width: 1280px) {
-        .board { grid-template-columns: 280px minmax(0, 1fr); grid-template-areas: "cola pasar" "side pasar"; }
+      @media (max-width: 1100px) {
+        .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "cola side" "pasar pasar"; }
       }
       @media (max-width: 760px) {
         .board { grid-template-columns: 1fr; grid-template-areas: "cola" "side" "pasar"; }
         .pasar-cols { grid-template-columns: 1fr; }
       }
       /* 0.66: Configuración (los ajustes que estaban arriba) e historial de saltos */
-      .cfg .chip { display: flex; width: 100%; box-sizing: border-box; margin: 0 0 6px; border-radius: 12px; }
-      .cfg button.chip { width: auto; cursor: pointer; }
+      .cfg .chip { display: flex; flex-wrap: wrap; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; margin: 0 0 6px; border-radius: 12px; white-space: normal; overflow-wrap: anywhere; }
+      .cfg button.chip { width: auto; max-width: 100%; cursor: pointer; }
       .cfg-sub { margin: 12px 0 6px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--naranja); }
       .cfg-sub:first-of-type { margin-top: 0; }
       .hist { margin-top: 0; }
@@ -119,7 +122,7 @@
       .pc-fluidez-lista { margin: 4px 0 0 18px; padding: 0; font-size: 13px; color: var(--suave); }
       .pc-fluidez details summary { cursor: pointer; font-size: 13px; color: var(--suave); margin-top: 6px; }
       .cfg-nota { margin: 0 0 6px 18px; font-size: 12px; color: var(--suave); }
-      .cfg .cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 8px; margin: 0 0 6px 18px; }
+      .cfg .cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 0 8px; margin: 0 0 6px; padding-left: 8px; min-width: 0; }
       .cfg .cats .chip { margin: 0 0 6px; }
       .cfg .cats .n { margin-left: auto; font-size: 12px; opacity: 0.75; }
       .cfg .cats.apagado { opacity: 0.55; }
@@ -228,11 +231,11 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.81</p>
+          <p class="ver">0.82</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
-          <p id="link-label">Sin conexión</p>
+          <p id="link-label">Sin móvil</p>
         </div>
         <div class="grow"></div>
       </header>
@@ -776,7 +779,7 @@
           const bar = document.querySelector("#status");
           const otro = !data.paired && data.otro > 0;  // 0.69: el móvil está en otro PC (naranja)
           bar.dataset.link = data.paired ? "on" : otro ? "otro" : "off";
-          document.querySelector("#link-label").textContent = data.paired ? "Móvil conectado" : otro ? "Móvil en otro PC" : "Sin conexión";
+          document.querySelector("#link-label").textContent = data.paired ? "Móvil conectado" : otro ? "Móvil en otro PC" : "Sin móvil";
         } catch (_err) {}
       }
 
@@ -792,10 +795,10 @@
       function pintaRedes(data) {
         const redes = data.redes || [];
         const aviso = data.aviso_vpn || "";
-        for (const id of ["#vpn-aviso", "#conn-vpn"]) {
-          const el = $(id);
-          if (el) { el.hidden = !aviso; ponTexto(el, aviso); }
-        }
+        const avisoEl = $("#vpn-aviso");
+        if (avisoEl) { avisoEl.hidden = !aviso; ponTexto(avisoEl, aviso); }
+        const connVpn = $("#conn-vpn");
+        if (connVpn) { connVpn.hidden = true; connVpn.textContent = ""; }
         pintaLista($("#redes-lista"), [redes, data.elegida || ""], () => {
           if (!redes.length) {
             const li = document.createElement("li");
@@ -1487,6 +1490,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.81"></script>
+    <script src="/logo.js?v=0.82"></script>
   </body>
 </html>

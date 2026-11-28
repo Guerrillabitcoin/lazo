@@ -331,7 +331,7 @@ console.log(pairProof(hk, "movil") + " " + openText(b64urlToBytes("{box}"), deri
         self.assertIn("Panel de LaZoo", (ROOT / "bandeja.py").read_text(encoding="utf-8"))
         self.assertIn("Panel de LaZoo", lazo.connect_page().decode())
         self.assertIn("grid-template-areas", MESA)
-        self.assertIn('side pasar pasar"', MESA)  # 0.63: portapapeles y archivos en «Pasar por wifi» (0.69: tras la columna `cola`)
+        self.assertIn('"cola side pasar"', MESA)  # 0.82: 3 columnas fluidas (antes «cola side pasar pasar»)
 
     # 6. Título largo: 2 líneas, sin cortar palabras.
     def test_long_title_two_lines(self):
@@ -422,10 +422,10 @@ console.log(fitWords(el, {json.dumps(title)}));
         self.assertIn("/api/pair/hello", JS)
 
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.81")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.81")
-        self.assertIn("0.81", MESA)
-        self.assertIn("<title>LaZoo 0.81</title>", HTML)
+        self.assertEqual(lazo.VERSION, "0.82")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.82")
+        self.assertIn("0.82", MESA)
+        self.assertIn("<title>LaZoo 0.82</title>", HTML)
         self.assertIn('android:versionName="4"', APK)
         self.assertIn('android:versionCode="67"', APK)
 

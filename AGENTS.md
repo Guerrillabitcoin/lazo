@@ -58,6 +58,11 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.82 (rama `lazoo/panel-solape`, encima de `lazoo/sponsorblock-reportar` `ce8ceac`; el dueño: «esto está roto en lazoo windows, lo acabo de actualizar»). APK sin cambios (App 4, `versionCode` 67).
+  - El tablero del Panel usa columnas fluidas (`minmax(18rem, …)`) en vez de 300px+280px fijas. A ≤1100 px, Conectar|Estado arriba y el puente debajo; a ≤760 px, una columna.
+  - Causa del solape: esas columnas fijas a ≥1281 px (típico en 1366×768) más el `margin-left: 18px` de las categorías, que ensanchaba Configuración y Conectar 18 px y las metía debajo de Estado y Dispositivos. El texto largo no cabía.
+  - «Sin conexión» en el encabezado (en mayúsculas, en rojo) parecía que el Panel estaba caído; era «no hay móvil». Pasa a «Sin móvil». El aviso de VPN solo en Estado.
+  - Pruebas: `test_v082.py` (Chrome/Playwright mide que las tarjetas no se pisan a varios anchos).
 - 0.81 (rama `lazoo/sponsorblock-reportar`, encima de `lazoo/silencio-llamada` `eadaa33`; el dueño: reportar tramos de SponsorBlock desde el móvil y una pastilla en el Panel, y «el uso más típico sería para vídeos españoles que no tienen tantos reportes»). APK sin cambios (App 4, `versionCode` 67).
   - Lo primero es «Reportar» (atrás 5 s, marcar inicio y fin, tipo en español, confirmar). Si no hay reportes, se explica y no se enseña una línea vacía. Las marcas populares y «ya hay un reporte cerca» solo salen si existen.
   - Retroceso sin foco ni ratón (`mando.smtc` / `ir` en Windows; `playerctl` en Linux). No usa `control.youtube("seek")`.

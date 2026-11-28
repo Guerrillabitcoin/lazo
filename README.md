@@ -1,4 +1,4 @@
-# LaZoo 0.81
+# LaZoo 0.82
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.82:** el Panel ya no se solapa en Windows. Estado, Conectar, Configuración y Dispositivos quedan en columnas que se adaptan al ancho de la ventana (antes, a partir de 1281 px, las columnas fijas de 300+280 px se quedaban cortas y las tarjetas se pisaban). Las etiquetas largas de YouTube caben y no se cortan. Arriba, «Sin móvil» deja claro que falta el teléfono, no que el Panel esté caído. El aviso de la VPN sale una sola vez, junto a las direcciones. La App no cambia (sigue siendo la App 4).
 
 **Novedad 0.81:** desde el móvil y desde una pastilla SponsorBlock en el Panel del PC puedes reportar un tramo del vídeo que estás viendo: retrocedes 5 s (sin traer YouTube delante), marcas inicio y fin, eliges el tipo (los mismos nombres que ya salta LaZoo) y confirmas. Lo habitual, sobre todo en vídeos en español, es que no haya reportes: entonces lo primero que se ve es «Reportar», no una línea vacía. Si ya hay un reporte popular cerca, te lo sugiere para votarlo en vez de duplicarlo. Se guarda en el PC cuántos minutos has reportado. Tras un salto automático, el móvil puede preguntar «¿Estaba bien?». El identificador de SponsorBlock se queda en este PC. La App no cambia (sigue siendo la App 4).
 
