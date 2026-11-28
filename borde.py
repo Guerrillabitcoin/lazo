@@ -25,6 +25,10 @@ ESPERA_S = 0.28
 EMPUJES = 4
 ESQUINA = 12  # px: en las esquinas no se cambia (así no choca con la barra de tareas)
 FRANJA = 8    # px: el borde no es un solo píxel (en Ubuntu el dock de la izquierda tapa x=0)
+# Al entrar, el puntero tiene que quedar MÁS adentro que FRANJA. Si no, el vigilante del
+# PC que recibe (sigue en marcha: su CONTROL está «libre») ve el borde y, a los 0,28–0,7 s,
+# intenta el salto de vuelta: Windows→Linux (que en 0.82 sí iba) se cierra solo («cerrado»).
+ENTRADA_DENTRO = FRANJA + 4
 CERCANIA = 64  # px: cerca del borde exterior, el vigilante mira más a menudo
 TICK_CERCA = 0.016
 TICK_LEJOS = 0.12  # 0.85: lejos del borde (o con el borde apagado) se consulta menos el servidor X
@@ -144,10 +148,12 @@ def cerca_del_contorno(x: int, y: int, c: dict[str, int] | None, margen: int = C
 
 
 
-def punto_de(c: dict[str, int], lado: str, along: int, dentro: int = 2) -> tuple[int, int]:
-    """Un punto en ese borde, un poco hacia adentro para que se vea el puntero."""
+def punto_de(c: dict[str, int], lado: str, along: int, dentro: int | None = None) -> tuple[int, int]:
+    """Un punto en ese borde, más adentro que la franja, para que no rebote al entrar."""
     lado = lado_ok(lado)
-    d = max(0, min(int(dentro), 20))
+    if dentro is None:
+        dentro = ENTRADA_DENTRO
+    d = max(0, min(int(dentro), 40))
     if lado in ("izquierda", "derecha"):
         y = int(c["y"]) + max(0, min(int(along), max(0, int(c["h"]) - 1)))
         x = int(c["x"]) + d if lado == "izquierda" else int(c["x"]) + int(c["w"]) - 1 - d
@@ -742,6 +748,11 @@ class Vigilante:
             self.empuje.reset()
             return False
         if getattr(ctl, "estado", "libre") != "libre":
+            self.empuje.reset()
+            return False
+        rec = getattr(pcapc, "RECEPCION", None)
+        if rec is not None and getattr(rec, "actual", None) is not None:
+            # Nos están controlando: el retorno lo lleva EN_BORDE (con histéresis), no este vigilante.
             self.empuje.reset()
             return False
         pos = self.leer()

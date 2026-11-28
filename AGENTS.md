@@ -58,6 +58,11 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.86 (rama `lazoo/borde-linux-windows`, encima de `7dd51c5`; el dueño: «no funciona cambiar de windows a linux ni al reves», «el raton no cambia de uno a otro ni viceversa»; el parpadeo lo atribuye a Brave). APK sin cambios (App 4, `versionCode` 67).
+  - Causa: en 0.83 `FRANJA` pasó a 8 px (para el dock) pero `punto_de` seguía colocando el puntero a 2 px del borde. El vigilante del PC que *recibe* (su CONTROL está «libre») veía el puntero en la franja y, a los 0,28–0,7 s, llamaba a `pedir_borde`: el salto de vuelta cerraba la sesión (`cerrado` en t179u). En 0.82 la franja era 0 px y el puntero a 2 px no contaba como borde: Windows→Linux sí iba.
+  - El punto de entrada queda más adentro que la franja (`ENTRADA_DENTRO = FRANJA + 4`). Mientras `RECEPCION.actual` está ocupado, el vigilante no lanza un salto (el retorno sigue siendo EN_BORDE, con histéresis).
+  - Brave: no hay un arreglo en LaZoo. El parpadeo con aceleración gráfica es habitual en Chromium/Brave en Linux.
+  - Pruebas: `test_v086.py`.
 - 0.85 (rama `lazoo/borde-linux-windows`, encima de `510eaea`; el dueño: la 0.84 «funciona en general» pero no sale el icono de la bandeja, el salto del ratón no va ni de Windows a Linux, en cada salto sale un aviso, y al usar la rueda «se escuadra todo»). APK sin cambios (App 4, `versionCode` 67).
   - El GNOME de Ubuntu 26.04 no enseña bien AyatanaAppIndicatorGlib 2.0 (org.gtk.Menus). Se prefiere el indicador GTK3 (dbusmenu). El Glib, si se usa, pone el menú y `set_actions` (prefijo `indicator.`) antes de activar el icono, para no emitir señales D-Bus con `object_path` nulo (GLib-GIO-CRITICAL). Un fallo del icono no corta el servidor ni el salto.
   - Los avisos de cada salto (`controlando` / `libre` / `recibiendo` / `fin`) van apagados de serie; se pueden encender en el Panel o en el menú. Los de error y de un móvil nuevo no se tocan.

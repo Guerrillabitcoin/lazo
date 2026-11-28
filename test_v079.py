@@ -55,7 +55,7 @@ class Geometria(unittest.TestCase):
         r = borde.cruzar(este, otro, "derecha", 1919, 540)
         self.assertEqual(r["lado"], "izquierda")
         self.assertAlmostEqual(r["y"], 720, delta=2)  # 540/1079 × 1439 ≈ 719–720
-        self.assertEqual(r["x"], 2)    # 2 px hacia adentro del borde izquierdo
+        self.assertEqual(r["x"], borde.ENTRADA_DENTRO)  # más adentro que FRANJA, para no rebotar
 
     def test_ida_y_vuelta_alineada(self):
         este = borde.caja([WIN2, WIN1])
@@ -203,7 +203,7 @@ class Protocolo(unittest.TestCase):
         with mock.patch.object(borde, "leer_cursor", lambda: iny.pos):
             rec.tratar(pcapc.codificar(1, [(pcapc.ENTRAR, 0, 500)]))  # entra por la izquierda
         self.assertEqual(rec.vuelta, "izquierda")
-        self.assertEqual(iny.pos[0], 2)
+        self.assertEqual(iny.pos[0], borde.ENTRADA_DENTRO)
         rec._fin = True
         # Justo al entrar, un tick no avisa (histeresis).
         with mock.patch.object(borde, "leer_cursor", lambda: iny.pos):
@@ -233,8 +233,8 @@ class Interfaz(unittest.TestCase):
     def test_version(self):
         import lazo
 
-        self.assertEqual(lazo.VERSION, "0.85")
-        self.assertIn("0.85", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
+        self.assertEqual(lazo.VERSION, "0.86")
+        self.assertIn("0.86", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
         self.assertIn("Novedad 0.79", (ROOT / "README.md").read_text(encoding="utf-8"))
 
 
