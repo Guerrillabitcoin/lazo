@@ -1,4 +1,4 @@
-# LaZoo 0.88
+# LaZoo 0.89
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.89:** en el Panel, SponsorBlock pasa a la columna derecha, debajo de las notas. Ahí ves el tiempo que has marcado, el que has ahorrado a otras personas (si SponsorBlock lo dice), tus reportes en una lista compacta, y sigues pudiendo poner un nombre público y abrir tu ficha. Las notas del portapapeles ya no se estiran en una columna estrecha: cada una es un recuadro con el texto a lo ancho y, debajo, Copiar, la hora y borrar. La App no cambia (sigue siendo la App 4).
 
 **Novedad 0.88:** en la pastilla SponsorBlock del Panel (y en YouTube del móvil) puedes poner un nombre público, guardarlo y abrir tu ficha en sb.ltn.fi con «Ver mi usuario». El nombre no se crea al reportar: hay que escribirlo y pulsar «Guardar nombre», igual que hacen otros clientes. Hasta que envíes un tramo, la ficha puede no existir o salir vacía, y la web puede tardar en enterarse. El identificador privado se queda en este PC y no se enseña. Los reportes nuevos se etiquetan como LaZoo/0.88. La App no cambia (sigue siendo la App 4).
 

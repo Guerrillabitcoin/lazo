@@ -246,8 +246,48 @@ def _guardar_nombre(nombre: str, data: dict[str, Any], ruta: Path | None = None)
     return d
 
 
+def entrada_publica(entrada: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Una fila del historial de reportes, sin el identificador local."""
+    if not isinstance(entrada, dict):
+        return None
+    cat = str(entrada.get("categoria") or "")
+    try:
+        ini = float(entrada.get("inicio") or 0)
+        fin = float(entrada.get("fin") or 0)
+        seg = float(entrada.get("seg") if entrada.get("seg") is not None else (fin - ini))
+        t = float(entrada.get("t") or 0)
+    except (TypeError, ValueError):
+        return None
+    out = {
+        "t": round(t, 1),
+        "video": str(entrada.get("video") or "")[:11],
+        "titulo": str(entrada.get("titulo") or "")[:180],
+        "categoria": cat,
+        "tipo": P.NOMBRES.get(cat, cat or "Tramo"),
+        "inicio": round(ini, 2),
+        "fin": round(fin, 2),
+        "seg": round(max(0.0, seg), 2),
+        "rango": fmt_reloj(ini) + "–" + fmt_reloj(fin),
+        "duracion": fmt_minutos(seg),
+    }
+    uuid = str(entrada.get("uuid") or "")[:80]
+    if uuid:
+        out["uuid"] = uuid
+    return out
+
+
+def historial_publico(data: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    d = data if data is not None else _leer()
+    out: list[dict[str, Any]] = []
+    for e in list(d.get("entradas") or [])[:MAX_HIST]:
+        fila = entrada_publica(e)
+        if fila:
+            out.append(fila)
+    return out
+
+
 def registro_publico(data: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Minutos e informes, sin el identificador local."""
+    """Minutos, informes e historial, sin el identificador local."""
     d = data if data is not None else _leer()
     seg = max(0.0, float(d.get("segundos") or 0))
     n = max(0, int(d.get("n") or 0))
@@ -256,6 +296,7 @@ def registro_publico(data: dict[str, Any] | None = None) -> dict[str, Any]:
         "minutos": round(seg / 60.0, 2),
         "minutos_texto": fmt_minutos(seg),
         "n": n,
+        "historial": historial_publico(d),
     }
 
 

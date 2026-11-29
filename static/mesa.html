@@ -43,18 +43,18 @@
          al conectar se oculta Conectar y Configuración sube a su sitio. */
       /* 0.82: columnas fluidas. A 1366 px las fijas de 300+280 se comían y Estado
          se solapaba con Conectar (el margen de las categorías sumaba 18 px de más). */
-      .board { display: grid; grid-template-columns: minmax(18rem, 0.9fr) minmax(17rem, 0.87fr) minmax(20rem, 1.4fr); grid-template-areas: "cola side pasar"; gap: 18px; align-items: start; }
+      .board { display: grid; grid-template-columns: minmax(18rem, 0.9fr) minmax(17rem, 0.87fr) minmax(20rem, 1.4fr); grid-template-areas: "cola side pasar"; gap: 14px; align-items: start; }
       .board > * { min-width: 0; max-width: 100%; }
-      .col-a { grid-area: cola; display: grid; gap: 18px; align-content: start; min-width: 0; max-width: 100%; }
-      .col-a > *, .side > * { min-width: 0; max-width: 100%; }
-      .side { grid-area: side; display: grid; gap: 18px; min-width: 0; }
-      /* 0.63: «Portapapeles Wifi» junta portapapeles/notas y archivos en una sola caja. */
-      #pasar { grid-area: pasar; }
+      .col-a { grid-area: cola; display: grid; gap: 14px; align-content: start; min-width: 0; max-width: 100%; }
+      .col-a > *, .side > *, .col-c > * { min-width: 0; max-width: 100%; }
+      .side { grid-area: side; display: grid; gap: 14px; min-width: 0; }
+      /* 0.89: columna derecha = Portapapeles Wifi y, debajo, SponsorBlock. */
+      .col-c { grid-area: pasar; display: grid; gap: 14px; align-content: start; min-width: 0; max-width: 100%; }
       #pasar > h2 { margin: 0 0 4px; }
       .privado { margin: 0 0 14px; padding: 8px 12px; border-left: 3px solid var(--naranja); background: rgba(224,122,61,0.08); border-radius: 8px; font-size: 13px; line-height: 1.45; color: var(--suave); }
       .privado b { color: var(--texto); }
-      .pasar-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-      .pasar-cols > section { min-width: 0; min-height: 380px; }
+      .pasar-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+      .pasar-cols > section { min-width: 0; min-height: 0; }
       .pasar-cols h3 { margin: 0 0 10px; font-size: 1rem; }
       .conn { display: grid; gap: 12px; justify-items: center; text-align: center; padding: 16px; border-radius: 18px; background: #1d1915; border: 2px solid var(--naranja); max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
       .conn[hidden] { display: none !important; }
@@ -79,6 +79,28 @@
       li small { align-self: center; white-space: nowrap; }
       a.file { flex: 1; color: var(--texto); text-decoration: none; background: var(--hondo); border-radius: 12px; padding: 10px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #clips, #files { max-height: 52vh; overflow: auto; }
+      /* 0.89: cada nota es un recuadro tipo post (texto a ancho completo; copiar/hora/borrar en el pie). */
+      #clips { display: grid; gap: 8px; margin-top: 10px; overflow-wrap: normal; }
+      #clips li {
+        display: flex; flex-direction: column; align-items: stretch; gap: 0;
+        margin: 0; max-width: 100%; min-width: 0;
+        background: var(--hondo); border-radius: 12px; overflow: hidden;
+      }
+      #clips li .body {
+        flex: none; width: 100%; box-sizing: border-box; min-width: 0;
+        text-align: left; padding: 10px 12px 8px; margin: 0;
+        background: transparent; border: 0; border-radius: 0; color: inherit;
+        cursor: pointer; font: inherit;
+        white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
+        overflow: visible; text-overflow: unset; line-height: 1.4;
+      }
+      #clips li .pie {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+        padding: 0 8px 8px; min-width: 0;
+      }
+      #clips li .copy { flex: none; width: auto; min-height: 32px; padding: 0 12px; }
+      #clips li small { margin-left: auto; align-self: center; white-space: nowrap; color: var(--suave); font-variant-numeric: tabular-nums; }
+      #clips li .icon { flex: none; }
       .badge { flex: none; align-self: center; font-size: 11px; letter-spacing: 0.04em; padding: 4px 8px; border-radius: 99px; background: #2b241c; color: var(--naranja); border: 1px solid var(--borde); white-space: nowrap; }
       .badge.in { color: #3dbe6e; }
       .path { flex: 1; margin: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--suave); }
@@ -204,34 +226,37 @@
       .pc-mapa-lados { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
       .pc-mapa-lados select, .pc-mapa-lados .pc-campo { min-height: 28px; font-size: 12px; flex: 1; min-width: 80px; }
 
-      /* 0.81: pastilla SponsorBlock. Lo primero es Reportar; las marcas solo si hay. */
-      .sb-pastilla { margin: 8px 0 14px 0; padding: 12px 14px; border: 1px solid #5a4a3a; border-radius: 14px; background: #1a1613; }
-      .sb-pastilla header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin: 0 0 6px; }
-      .sb-pastilla header strong { color: var(--naranja); font-size: 14px; letter-spacing: 0.04em; }
-      .sb-pastilla header span { margin-left: auto; font-size: 13px; color: var(--texto); }
-      .sb-video { margin: 0 0 8px; font-size: 13px; color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .sb-vacio { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--texto); }
-      .sb-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+      /* 0.89: SponsorBlock es una caja de la columna derecha, compacta. */
+      #sb-pastilla.box { padding: 14px 16px; }
+      #sb-pastilla h2 { margin: 0 0 8px; }
+      .sb-cifras { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--hondo); }
+      .sb-cifra { margin: 0; font-size: 13px; color: var(--suave); }
+      .sb-cifra b { color: var(--naranja); font-variant-numeric: tabular-nums; font-weight: 650; }
+      .sb-video { margin: 0 0 4px; font-size: 13px; color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .sb-vacio { margin: 0 0 8px; font-size: 13px; line-height: 1.35; color: var(--texto); }
+      .sb-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
       .sb-acciones button.chip { margin: 0; }
-      .sb-marcas-txt { margin: 0 0 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+      .sb-marcas-txt { margin: 0 0 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
       .sb-tipos { margin-left: 0; }
       .sb-tipos .chip { cursor: pointer; }
       .sb-tipos .chip.elegida { border-color: var(--naranja); color: var(--naranja); }
-      .sb-aviso { margin: 8px 0; font-size: 13px; color: var(--texto); }
-      .sb-cerca { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #241f1a; font-size: 13px; }
+      .sb-aviso { margin: 6px 0; font-size: 13px; color: var(--texto); }
+      .sb-cerca { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: #241f1a; font-size: 13px; }
       .sb-cerca button { margin: 6px 6px 0 0; }
-      button.chip.sb-enviar { background: var(--naranja); color: #1a1410; font-weight: 650; margin-top: 6px; }
-      .sb-linea { position: relative; height: 10px; margin: 12px 0 4px; border-radius: 99px; background: #2a2420; }
+      button.chip.sb-enviar { background: var(--naranja); color: #1a1410; font-weight: 650; margin-top: 4px; }
+      .sb-linea { position: relative; height: 10px; margin: 8px 0 4px; border-radius: 99px; background: #2a2420; }
       .sb-linea i { position: absolute; top: -3px; width: 8px; height: 16px; margin-left: -4px; border-radius: 99px; background: var(--naranja); opacity: 0.87; }
       .sb-linea i.popular { width: 10px; height: 18px; top: -4px; margin-left: -5px; }
-      /* 0.88: usuario público de SponsorBlock (nombre + ficha). */
-      .sb-ficha { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid #5a4a3a; }
+      .sb-ficha { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--borde); }
       .sb-ficha-fila { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; align-items: center; }
       .sb-ficha-fila .pc-campo { flex: 1; min-width: 140px; }
       a.chip.sb-ver { display: inline-flex; align-items: center; text-decoration: none; background: var(--naranja); color: #1a1410; font-weight: 650; }
       a.chip.sb-ver:hover { filter: brightness(1.08); }
-      .sb-ficha-aviso { margin: 0 0 8px; font-size: 13px; line-height: 1.4; color: var(--texto); }
-      .sb-ficha-visto, .sb-ficha-stats { margin: 6px 0 0; font-size: 13px; color: var(--suave); }
+      .sb-ficha-aviso { margin: 0 0 6px; font-size: 13px; line-height: 1.35; color: var(--texto); }
+      .sb-ficha-visto, .sb-ficha-stats { margin: 4px 0 0; font-size: 13px; color: var(--suave); }
+      #sb-pastilla .cfg-sub { margin: 10px 0 4px; }
+      #sb-hist { max-height: 240px; margin-top: 6px; }
+      #sb-hist-vacio { margin-top: 6px; }
     </style>
   </head>
   <body>
@@ -239,7 +264,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.88</p>
+          <p class="ver">0.89</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -297,41 +322,6 @@
             <label class="chip" data-cat="music_offtopic"><input type="checkbox" data-cat="music_offtopic" /> Partes sin música en vídeos musicales <span class="n"></span></label>
           </div>
           <span class="chip" id="patrocinios-ultimo" hidden></span>
-          <article class="sb-pastilla" id="sb-pastilla">
-            <header>
-              <strong>SponsorBlock</strong>
-              <span id="sb-minutos">Has reportado: 0 min</span>
-            </header>
-            <p class="sb-video" id="sb-video">Ningún vídeo</p>
-            <p class="sb-vacio" id="sb-vacio">Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.</p>
-            <div class="sb-flujo">
-              <div class="sb-acciones">
-                <button type="button" class="chip" id="sb-atras" title="Retrocede 5 segundos sin traer YouTube delante">Atrás 5 s</button>
-                <button type="button" class="chip" id="sb-inicio">Marcar inicio</button>
-                <button type="button" class="chip" id="sb-fin">Marcar fin</button>
-              </div>
-              <p class="sb-marcas-txt" id="sb-rango">Inicio — · Fin —</p>
-              <p class="cfg-nota">Tipo de tramo</p>
-              <div class="cats sb-tipos" id="sb-tipos"></div>
-              <p class="sb-aviso" id="sb-aviso" hidden></p>
-              <div class="sb-cerca" id="sb-cerca" hidden></div>
-              <button type="button" class="chip sb-enviar" id="sb-enviar">Enviar a SponsorBlock</button>
-            </div>
-            <div class="sb-linea" id="sb-linea" hidden aria-hidden="true"></div>
-            <div class="sb-ficha" id="sb-ficha">
-              <p class="cfg-nota">Tu usuario en SponsorBlock</p>
-              <p class="sb-ficha-aviso" id="sb-ficha-aviso">Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.</p>
-              <p class="sb-ficha-visto" id="sb-ficha-visto" hidden></p>
-              <div class="sb-ficha-fila">
-                <input id="sb-nombre" class="pc-campo" type="text" maxlength="32" spellcheck="false" autocomplete="off" placeholder="Un nombre corto" aria-label="Nombre público" />
-                <button type="button" class="chip" id="sb-nombre-ok">Guardar nombre</button>
-              </div>
-              <div class="sb-ficha-fila">
-                <a class="chip sb-ver" id="sb-ver" href="#" target="_blank" rel="noopener noreferrer">Ver mi usuario</a>
-              </div>
-              <p class="sb-ficha-stats" id="sb-ficha-stats" hidden></p>
-            </div>
-          </article>
           <p class="cfg-sub">Este PC</p>
           <label class="chip" title="Mientras uses LaZoo desde el móvil, y hasta 1 h 21 min después, Windows no apaga la pantalla ni se bloquea ni se suspende.">
           <input id="despierto" type="checkbox" /> No bloquear el PC mientras se usa el móvil
@@ -437,6 +427,7 @@
             </div>
           </section>
         </div>
+        <div class="col-c">
         <section id="pasar" class="box">
           <h2>Portapapeles Wifi</h2>
           <p class="privado"><b>No pasa por internet.</b> Todo lo que va entre el móvil y este PC (notas, portapapeles y archivos) va encriptado, con una clave por móvil, y viaja solo por tu Wi-Fi, nunca por internet. Las notas se guardan cifradas en este PC.</p>
@@ -462,6 +453,45 @@
         </section>
           </div>
         </section>
+        <section class="box" id="sb-pastilla">
+          <h2>SponsorBlock</h2>
+          <div class="sb-cifras" id="sb-cifras">
+            <p class="sb-cifra" id="sb-minutos">Has reportado: 0 min</p>
+            <p class="sb-cifra">Tramos: <b id="sb-n">0</b></p>
+            <p class="sb-cifra" id="sb-ahorro-caja" hidden>Ahorrados a otras personas: <b id="sb-ahorro">0 min</b></p>
+            <p class="sb-cifra" id="sb-vistas-caja" hidden>Veces que se han saltado: <b id="sb-vistas">0</b></p>
+          </div>
+          <p class="sb-video" id="sb-video">Ningún vídeo</p>
+          <p class="sb-vacio" id="sb-vacio">Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.</p>
+          <div class="sb-flujo">
+            <div class="sb-acciones">
+              <button type="button" class="chip" id="sb-atras" title="Retrocede 5 segundos sin traer YouTube delante">Atrás 5 s</button>
+              <button type="button" class="chip" id="sb-inicio">Marcar inicio</button>
+              <button type="button" class="chip" id="sb-fin">Marcar fin</button>
+            </div>
+            <p class="sb-marcas-txt" id="sb-rango">Inicio — · Fin —</p>
+            <p class="cfg-nota">Tipo de tramo</p>
+            <div class="cats sb-tipos" id="sb-tipos"></div>
+            <p class="sb-aviso" id="sb-aviso" hidden></p>
+            <div class="sb-cerca" id="sb-cerca" hidden></div>
+            <button type="button" class="chip sb-enviar" id="sb-enviar">Enviar a SponsorBlock</button>
+          </div>
+          <div class="sb-linea" id="sb-linea" hidden aria-hidden="true"></div>
+          <div class="sb-ficha" id="sb-ficha">
+            <p class="cfg-nota">Tu usuario en SponsorBlock</p>
+            <p class="sb-ficha-aviso" id="sb-ficha-aviso">Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.</p>
+            <p class="sb-ficha-visto" id="sb-ficha-visto" hidden></p>
+            <div class="sb-ficha-fila">
+              <input id="sb-nombre" class="pc-campo" type="text" maxlength="32" spellcheck="false" autocomplete="off" placeholder="Un nombre corto" aria-label="Nombre público" />
+              <button type="button" class="chip" id="sb-nombre-ok">Guardar nombre</button>
+              <a class="chip sb-ver" id="sb-ver" href="#" target="_blank" rel="noopener noreferrer">Ver mi usuario</a>
+            </div>
+          </div>
+          <p class="cfg-sub">Tus reportes</p>
+          <ul id="sb-hist" class="hist-lista"></ul>
+          <p id="sb-hist-vacio" class="hist-vacio">Aún no has reportado ningún tramo.</p>
+        </section>
+        </div>
       </div>
     </main>
     <script>
@@ -602,14 +632,14 @@
 
       async function load() {
         const data = await fetch("/api/clipboard").then((res) => res.json());
-        pintaLista(clips, (data.items || []).map((i) => [i.id, i.text.slice(0, 180), i.at]), () => {
+        pintaLista(clips, (data.items || []).map((i) => [i.id, i.text, i.at]), () => {
         const filas = [];
         for (const item of data.items || []) {
           const row = document.createElement("li");
           const button = document.createElement("button");
           button.type = "button";
           button.className = "body";
-          button.textContent = item.text.slice(0, 180);
+          button.textContent = item.text;
           const copy = document.createElement("button");
           copy.type = "button";
           copy.className = "copy";
@@ -626,7 +656,10 @@
             await fetch("/api/clipboard/" + encodeURIComponent(item.id), { method: "DELETE" });
             load();
           });
-          row.append(button, copy, when, del);
+          const pie = document.createElement("div");
+          pie.className = "pie";
+          pie.append(copy, when, del);
+          row.append(button, pie);
           filas.push(row);
         }
         return filas;
@@ -1091,8 +1124,71 @@
         s = Math.max(0, Math.round(Number(s) || 0));
         return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
       }
+      function fechaCorta(t) {
+        const d = new Date((Number(t) || 0) * 1000);
+        if (!t || isNaN(d.getTime())) return "—";
+        const hoy = d.toDateString() === new Date().toDateString();
+        return (hoy ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " ")
+          + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+      }
+      function pintarCifras(st) {
+        st = st || {};
+        const min = $("#sb-minutos");
+        if (min) min.textContent = "Has reportado: " + (st.minutos_texto || "0 min");
+        const n = $("#sb-n");
+        if (n) n.textContent = String(st.n || 0);
+        const ac = $("#sb-ahorro-caja"), ab = $("#sb-ahorro");
+        if (ac) {
+          const txt = st.ahorrado_texto || "";
+          ac.hidden = !txt;
+          if (ab && txt) ab.textContent = txt;
+        }
+        const vc = $("#sb-vistas-caja"), vb = $("#sb-vistas");
+        if (vc) {
+          const hay = st.vistas != null && st.vistas !== "";
+          vc.hidden = !hay;
+          if (vb && hay) vb.textContent = String(st.vistas);
+        }
+      }
+      function pintarHistReportes(filas) {
+        const lista = $("#sb-hist");
+        const vacio = $("#sb-hist-vacio");
+        if (!lista) return;
+        const rows = Array.isArray(filas) ? filas : [];
+        lista.textContent = "";
+        rows.forEach((e) => {
+          const li = document.createElement("li");
+          const hora = document.createElement("span");
+          hora.textContent = fechaCorta(e.t);
+          const tipo = document.createElement("span");
+          tipo.className = "tipo patrocinio";
+          tipo.textContent = e.tipo || e.categoria || "Tramo";
+          const vid = document.createElement("span");
+          vid.className = "vid";
+          const nombre = e.titulo || (e.video ? ("Vídeo " + e.video) : "Vídeo de YouTube");
+          if (e.video) {
+            const a = document.createElement("a");
+            a.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(e.video)
+              + (e.inicio != null ? ("&t=" + Math.floor(e.inicio) + "s") : "");
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = nombre;
+            vid.append(a);
+          } else vid.textContent = nombre;
+          vid.append(" · " + (e.rango || (fmtReloj(e.inicio) + "–" + fmtReloj(e.fin))));
+          vid.title = nombre;
+          const seg = document.createElement("span");
+          seg.className = "seg";
+          seg.textContent = e.duracion || fmtReloj(e.seg);
+          li.append(hora, tipo, vid, seg);
+          lista.appendChild(li);
+        });
+        if (vacio) vacio.hidden = rows.length > 0;
+      }
       function pintarFicha(st) {
         st = st || {};
+        pintarCifras(st);
+        pintarHistReportes(st.historial);
         const aviso = $("#sb-ficha-aviso");
         if (aviso) {
           const txt = st.aviso_ficha || "";
@@ -1116,18 +1212,8 @@
             visto.textContent = "";
           }
         }
-        const stats = $("#sb-ficha-stats");
-        if (stats) {
-          const partes = [];
-          if (st.tramos != null) partes.push("Tramos en SponsorBlock: " + st.tramos);
-          if (st.ahorrado_texto) partes.push("Tiempo ahorrado a otras personas: " + st.ahorrado_texto);
-          stats.textContent = partes.join(". ");
-          stats.hidden = !partes.length;
-        }
       }
       function pintarSBResumen(info) {
-        const min = (info && info.minutos_texto) || "0 min";
-        $("#sb-minutos").textContent = "Has reportado: " + min;
         const titulo = (info && info.titulo) || "";
         if (!sb.st) $("#sb-video").textContent = titulo || "Ningún vídeo";
         if (info) pintarFicha(info);
@@ -1135,7 +1221,6 @@
       function pintarSB(st) {
         sb.st = st || {};
         pintarFicha(st);
-        $("#sb-minutos").textContent = "Has reportado: " + (st.minutos_texto || "0 min");
         $("#sb-video").textContent = st.titulo || (st.video ? st.video : "Ningún vídeo");
         const vacio = $("#sb-vacio");
         if (!st.video) vacio.textContent = "Cuando suene un vídeo de YouTube, márcalo aquí: inicio, fin y tipo, y envía.";
@@ -1572,6 +1657,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.88"></script>
+    <script src="/logo.js?v=0.89"></script>
   </body>
 </html>

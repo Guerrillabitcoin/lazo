@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.88";
+const PAGE_VERSION = "0.89";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -4134,6 +4134,41 @@ if (ytPatrocinios) {
         visto.hidden = true;
         visto.textContent = "";
       }
+    }
+    const extra = $("#yt-sb-extra");
+    if (extra) {
+      const partes = [];
+      if (st.n) partes.push(st.n + (st.n === 1 ? " tramo" : " tramos"));
+      if (st.ahorrado_texto) partes.push("Ahorrados a otras personas: " + st.ahorrado_texto);
+      if (st.vistas != null && st.vistas !== "") partes.push("Veces que se han saltado: " + st.vistas);
+      extra.textContent = partes.join(" · ");
+      extra.hidden = !partes.length;
+    }
+    const lista = $("#yt-sb-hist");
+    const vacioH = $("#yt-sb-hist-vacio");
+    if (lista) {
+      const rows = Array.isArray(st.historial) ? st.historial : [];
+      lista.textContent = "";
+      rows.forEach((e) => {
+        const li = document.createElement("li");
+        const d = new Date((Number(e.t) || 0) * 1000);
+        const hora = (!e.t || isNaN(d.getTime())) ? "—" : (
+          (d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " ")
+          + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
+        );
+        const cuando = document.createElement("span");
+        cuando.className = "cuando";
+        cuando.textContent = hora;
+        const tipo = document.createElement("span");
+        tipo.className = "tipo";
+        tipo.textContent = e.tipo || e.categoria || "Tramo";
+        const vid = document.createElement("span");
+        vid.className = "vid";
+        vid.textContent = (e.titulo || e.video || "Vídeo") + " · " + (e.rango || "") + " · " + (e.duracion || "");
+        li.append(cuando, tipo, vid);
+        lista.appendChild(li);
+      });
+      if (vacioH) vacioH.hidden = rows.length > 0;
     }
   }
   function pintar(st) {

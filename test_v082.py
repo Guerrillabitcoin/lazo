@@ -21,13 +21,13 @@ JS = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
 
 class Entrega(unittest.TestCase):
     def test_version_y_apk_igual(self):
-        self.assertEqual(lazo.VERSION, "0.88")
-        self.assertEqual(pcapc.VERSION, "0.88")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.88")
+        self.assertEqual(lazo.VERSION, "0.89")
+        self.assertEqual(pcapc.VERSION, "0.89")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.89")
         self.assertIn("Novedad 0.82", (ROOT / "README.md").read_text(encoding="utf-8"))
-        self.assertIn("0.88", HTML)
-        self.assertIn('const PAGE_VERSION = "0.88"', JS)
-        self.assertIn('<p class="ver">0.88', MESA)
+        self.assertIn("0.89", HTML)
+        self.assertIn('const PAGE_VERSION = "0.89"', JS)
+        self.assertIn('<p class="ver">0.89', MESA)
         mani = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionName="4"', mani)
         self.assertIn('android:versionCode="67"', mani)
@@ -91,6 +91,8 @@ class Solape(unittest.TestCase):
           const disp = rec(document.querySelector('#dispositivos'));
           const cola = rec(document.querySelector('.col-a'));
           const side = rec(document.querySelector('.side'));
+          const sb = rec(document.querySelector('#sb-pastilla'));
+          const pasar = rec(document.querySelector('#pasar'));
           const h2 = document.querySelector('#conexion h2');
           const hr = h2.getBoundingClientRect();
           return {
@@ -98,6 +100,8 @@ class Solape(unittest.TestCase):
               est_conn: inter(conn, est),
               disp_cfg: inter(disp, cfg),
               side_cola: inter(side, cola),
+              sb_cfg: inter(sb, cfg),
+              sb_pasar: inter(sb, pasar),
             },
             title: h2.textContent.trim(),
             titleRight: hr.right,

@@ -781,3 +781,12 @@ button.lapiz { flex: none; width: 44px; min-height: 44px; padding: 0; font-size:
 .yt-sb-ficha input { min-width: 0; width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid #5a4a3a; background: #241f1a; color: #f3eee6; font: inherit; }
 .yt-sb-ficha-fila button { min-height: 44px; width: 100%; box-sizing: border-box; }
 .yt-sb-ver { display: block; text-align: center; min-height: 44px; line-height: 44px; border-radius: 12px; background: #e07a3d; color: #1a1410; font-weight: 700; text-decoration: none; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+
+/* 0.89: cifras e historial de reportes en el móvil, compactos. */
+.yt-sb-extra { margin: 0; font-size: 13px; color: #c4b8aa; overflow-wrap: anywhere; }
+.yt-sb-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 220px; overflow: auto; }
+.yt-sb-hist li { padding: 8px 10px; border-radius: 10px; background: #241f1a; font-size: 13px; min-width: 0; }
+.yt-sb-hist .cuando { color: #c4b8aa; font-variant-numeric: tabular-nums; margin-right: 8px; }
+.yt-sb-hist .tipo { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(224,122,61,0.18); color: #e07a3d; }
+.yt-sb-hist .vid { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.yt-sb-hist-vacio { margin: 0; font-size: 13px; color: #c4b8aa; }

@@ -148,16 +148,16 @@ class EntradasDelMenuGio(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.88")
-        self.assertEqual(pcapc.VERSION, "0.88")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.88")
+        self.assertEqual(lazo.VERSION, "0.89")
+        self.assertEqual(pcapc.VERSION, "0.89")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.89")
         self.assertIn("Novedad 0.84", (ROOT / "README.md").read_text(encoding="utf-8"))
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         mesa = (ROOT / "static" / "mesa.html").read_text(encoding="utf-8")
-        self.assertIn("0.88", html)
-        self.assertIn('const PAGE_VERSION = "0.88"', js)
-        self.assertIn('<p class="ver">0.88', mesa)
+        self.assertIn("0.89", html)
+        self.assertIn('const PAGE_VERSION = "0.89"', js)
+        self.assertIn('<p class="ver">0.89', mesa)
         self.assertIn("AyatanaAppIndicatorGlib", (ROOT / "bandeja_linux.py").read_text(encoding="utf-8"))
         # No se pide Python 3.12: Ubuntu 26.04 trae 3.14.
         sh = (ROOT / "iniciar.sh").read_text(encoding="utf-8")

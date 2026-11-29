@@ -58,6 +58,11 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.89 (rama `lazoo/panel-reportes`, encima de `46ea7fb`; el dueño: estadísticas de tiempo ahorrado e historial de reportes, reorganizar el tablón de forma compacta, SponsorBlock debajo de las notas o a la derecha; las notas se deformaban en una columna estrecha). APK sin cambios (App 4, `versionCode` 67).
+  - La pastilla de reportar sale de Configuración y pasa a una caja propia en la columna derecha (`.col-c`), debajo de Portapapeles Wifi / Notas. En Configuración quedan solo los interruptores de saltar y las categorías.
+  - `registro_publico` expone `historial` (fecha, vídeo, tipo, rango, duración) sin el identificador privado. Las cifras locales (minutos, n) y las de `userInfo` (ahorrado, vistas) se pintan compactas. El historial de anuncios/patrocinios *saltados* no se toca.
+  - Notas: cada recado es un recuadro tipo post (texto a ancho completo con `overflow-wrap: break-word`, pie con Copiar, hora y borrar). Ya no van en una fila que deja el texto en 8-10 caracteres.
+  - Pruebas: `test_v089.py` (y solape de `test_v082.py` actualizado).
 - 0.88 (rama `lazoo/sponsorblock-usuario`, encima de `7ecb912`; el dueño no usa la extensión: quiere que LaZoo genere su usuario de SponsorBlock y poder verlo en sb.ltn.fi; tras reportar un tramo, la ficha existía con «No username found» y USER AGENT `LaZoo/0.81`). APK sin cambios (App 4, `versionCode` 67).
   - El identificador local se crea también al abrir el Panel o al pedir la ficha, no solo al reportar. La huella pública es SHA-256 del identificador, 5000 veces. «Ver mi usuario» abre `https://sb.ltn.fi/userid/{huella}/` y, si hay nombre, también `/username/{nombre}/`.
   - El nombre público es parte central: se guarda con POST `/api/setUsername` y se lee con GET `/api/getUsername` (el identificador local solo viaja en el servidor). GET `/api/userInfo` aporta cifras públicas. Nada de eso, ni el identificador privado, se enseña como secreto: el cliente solo recibe huella, URL, nombre y cifras.
