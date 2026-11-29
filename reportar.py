@@ -1,14 +1,16 @@
-"""LaZoo 0.81: reportar tramos a SponsorBlock desde el móvil y el Panel.
+"""LaZoo 0.88: reportar tramos a SponsorBlock y ver el usuario público.
 
 El caso habitual son vídeos (a menudo en español) con pocos reportes o ninguno:
 lo primero es «Reportar» (inicio, atrás 5 s, fin, tipo y confirmar). Las marcas
 de reportes populares solo se enseñan si las hay, como ayuda para no duplicar.
 
 El identificador local de SponsorBlock se guarda solo en este PC y no sale en
-la interfaz, los registros ni las respuestas de la API de LaZoo.
+la interfaz, los registros ni las respuestas de la API de LaZoo. La ficha
+pública (huella, enlace a sb.ltn.fi, nombre y cifras) sí puede enseñarse.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
@@ -24,7 +26,29 @@ import patrocinios as P
 
 API_ENVIAR = "https://sponsor.ajay.app/api/skipSegments"
 API_VOTAR = "https://sponsor.ajay.app/api/voteOnSponsorTime"
-AGENTE = "LaZoo/0.81"
+API_INFO = "https://sponsor.ajay.app/api/userInfo"
+API_GET_NOMBRE = "https://sponsor.ajay.app/api/getUsername"
+API_SET_NOMBRE = "https://sponsor.ajay.app/api/setUsername"
+FICHA_BASE = "https://sb.ltn.fi/userid/"
+FICHA_NOMBRE_BASE = "https://sb.ltn.fi/username/"
+HASH_VECES = 5000
+NOMBRE_MIN = 2
+NOMBRE_MAX = 32
+AVISO_FICHA = ("Para que tu ficha salga en la web, reporta al menos un tramo. "
+               "La web puede tardar un rato en enterarse.")
+
+
+def _agente() -> str:
+    try:
+        v = (Path(__file__).resolve().parent / "VERSION.txt").read_text(encoding="utf-8").strip().splitlines()[0].strip()
+        if v:
+            return "LaZoo/" + v
+    except OSError:
+        pass
+    return "LaZoo/0.88"
+
+
+AGENTE = _agente()
 USER_ID_LEN = 36
 CERCA = 3.0          # s: un reporte existente cuya entrada está cerca
 REBOBINAR = 5.0
@@ -152,6 +176,76 @@ def asegurar_user_id(data: dict[str, Any] | None = None, ruta: Path | None = Non
     return uid, d
 
 
+def huella_publica(uid: str, veces: int = HASH_VECES) -> str:
+    """Huella pública: SHA-256 del identificador local, repetido 5000 veces."""
+    h = str(uid or "")
+    n = int(veces)
+    if n < 1:
+        n = HASH_VECES
+    for _ in range(n):
+        h = hashlib.sha256(h.encode("utf-8")).hexdigest()
+    return h
+
+
+def nombre_publico(texto: str, huella: str = "") -> str:
+    """Nombre visible, o vacío si coincide con la huella o no sirve."""
+    n = " ".join(str(texto or "").split())
+    if not n:
+        return ""
+    if huella and n.lower() == huella.lower():
+        return ""
+    if len(n) == 64 and all(c in "0123456789abcdefABCDEF" for c in n):
+        return ""
+    return n
+
+
+def validar_nombre(texto: str) -> str:
+    n = " ".join(str(texto or "").split())
+    if len(n) < NOMBRE_MIN:
+        raise ValueError("El nombre es demasiado corto")
+    if len(n) > NOMBRE_MAX:
+        raise ValueError("El nombre es demasiado largo")
+    if any(ord(c) < 32 for c in n):
+        raise ValueError("El nombre no es válido")
+    low = n.lower()
+    if "http://" in low or "https://" in low or "www." in low:
+        raise ValueError("El nombre no puede ser una dirección")
+    return n
+
+
+def url_ficha(huella: str, nombre: str = "") -> dict[str, str]:
+    h = str(huella or "")
+    url = (FICHA_BASE + h + "/") if h else ""
+    nom = nombre_publico(nombre, h)
+    url_nom = (FICHA_NOMBRE_BASE + urllib.parse.quote(nom, safe="") + "/") if nom else ""
+    return {"url": url, "url_nombre": url_nom, "nombre": nom}
+
+
+def ficha_local(data: dict[str, Any] | None = None, ruta: Path | None = None) -> dict[str, Any]:
+    """Crea el identificador si falta y devuelve solo datos públicos (sin red)."""
+    uid, d = asegurar_user_id(data, ruta)
+    pub = registro_publico(d)
+    h = huella_publica(uid)
+    nom = nombre_publico(str(d.get("nombre") or ""), h)
+    out = {
+        **pub,
+        "huella": h,
+        **url_ficha(h, nom),
+        "aviso_ficha": AVISO_FICHA if pub["n"] <= 0 else "",
+    }
+    return out
+
+
+def _guardar_nombre(nombre: str, data: dict[str, Any], ruta: Path | None = None) -> dict[str, Any]:
+    d = dict(data)
+    d["nombre"] = nombre
+    try:
+        _escribir(d, ruta)
+    except OSError:
+        pass
+    return d
+
+
 def registro_publico(data: dict[str, Any] | None = None) -> dict[str, Any]:
     """Minutos e informes, sin el identificador local."""
     d = data if data is not None else _leer()
@@ -215,12 +309,14 @@ class Reportes:
     def __init__(self, file: Path | None = None,
                  fetch: Callable[[str], list] | None = None,
                  post: Callable[..., Any] | None = None,
+                 get: Callable[..., Any] | None = None,
                  foto: Callable[[], dict[str, Any]] | None = None,
                  atras_fn: Callable[[float], dict[str, Any]] | None = None,
                  clock: Callable[[], float] = time.time) -> None:
         self.file = file
         self.fetch = fetch
         self.post = post
+        self.get = get
         self.foto_fn = foto
         self.atras_fn = atras_fn
         self.clock = clock
@@ -237,7 +333,7 @@ class Reportes:
         tramos = self._tramos(vid) if vid else []
         marcas = marcas_populares(tramos, dur)
         cerca = cerca_de(tramos, float(pos), margen=CERCA) if pos is not None else None
-        pub = registro_publico(self._data())
+        pub = ficha_local(self._data(), self.file)
         out = {
             "video": vid,
             "titulo": str(foto.get("titulo") or "")[:180],
@@ -258,7 +354,7 @@ class Reportes:
         v = getattr(P.PATROCINIOS, "v", {}) or {}
         titulo = str(v.get("titulo") or "")
         vid = str(v.get("vid") or v.get("vid_url") or "")
-        pub = registro_publico(self._data())
+        pub = ficha_local(self._data(), self.file)
         return {
             "video": vid,
             "titulo": titulo[:180],
@@ -374,21 +470,91 @@ class Reportes:
         st["aviso"] = "Voto enviado." if tipo != 0 else "Voto en contra enviado."
         return st
 
+    def ficha(self, refrescar: bool = True) -> dict[str, Any]:
+        """Datos públicos de la ficha. Si refrescar, pregunta el nombre y las cifras al servidor."""
+        pub = ficha_local(self._data(), self.file)
+        if refrescar:
+            uid, d = asegurar_user_id(self._data(), self.file)
+            info: Any = {}
+            nom_res: Any = {}
+            try:
+                info = self._get(API_INFO, {"userID": uid})
+            except ValueError:
+                info = {}
+            try:
+                nom_res = self._get(API_GET_NOMBRE, {"userID": uid})
+            except ValueError:
+                nom_res = {}
+            h = pub["huella"]
+            nombre = ""
+            if isinstance(nom_res, dict):
+                nombre = nombre_publico(str(nom_res.get("userName") or ""), h)
+            if not nombre and isinstance(info, dict):
+                nombre = nombre_publico(str(info.get("userName") or ""), h)
+            if nombre and nombre != str(d.get("nombre") or ""):
+                d = _guardar_nombre(nombre, d, self.file)
+            if isinstance(info, dict):
+                try:
+                    if info.get("segmentCount") is not None:
+                        pub["tramos"] = int(info.get("segmentCount") or 0)
+                except (TypeError, ValueError):
+                    pass
+                try:
+                    if info.get("minutesSaved") is not None:
+                        mins = float(info.get("minutesSaved") or 0)
+                        pub["ahorrado"] = round(mins, 2)
+                        pub["ahorrado_texto"] = fmt_minutos(mins * 60.0)
+                except (TypeError, ValueError):
+                    pass
+                try:
+                    if info.get("viewCount") is not None:
+                        pub["vistas"] = int(info.get("viewCount") or 0)
+                except (TypeError, ValueError):
+                    pass
+            if nombre:
+                pub.update(url_ficha(h, nombre))
+            else:
+                pub.update(url_ficha(h, pub.get("nombre") or ""))
+        st = self.status()
+        st.update(pub)
+        return st
+
+    def set_nombre(self, texto: str) -> dict[str, Any]:
+        nom = validar_nombre(texto)
+        uid, d = asegurar_user_id(self._data(), self.file)
+        self._post(API_SET_NOMBRE, None, {"userID": uid, "username": nom})
+        _guardar_nombre(nom, d, self.file)
+        st = self.ficha(refrescar=False)
+        st["aviso"] = "Nombre guardado. Puede tardar un rato en verse en la web."
+        return st
+
+    def _get(self, url: str, query: dict | None) -> Any:
+        if self.get:
+            return self.get(url, query)
+        return _pedir_red(url, "GET", None, query)
+
     def _post(self, url: str, payload: dict | None, query: dict | None) -> Any:
         if self.post:
             return self.post(url, payload, query)
-        return _post_red(url, payload, query)
+        return _pedir_red(url, "POST", payload, query)
 
 
 def _post_red(url: str, payload: dict | None, query: dict | None) -> Any:
-    """POST a SponsorBlock. El userID va en el cuerpo o en la query; no se registra."""
+    """POST a SponsorBlock. El identificador va en el cuerpo o en la query; no se registra."""
+    return _pedir_red(url, "POST", payload, query)
+
+
+def _pedir_red(url: str, metodo: str = "POST", payload: dict | None = None,
+               query: dict | None = None) -> Any:
+    """Habla con SponsorBlock. La URL completa no se registra (lleva el identificador)."""
+    destino = url
     if query:
-        url = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(query)
+        destino = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(query)
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     headers = {"User-Agent": AGENTE, "Accept": "application/json"}
     if data is not None:
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    req = urllib.request.Request(destino, data=data, headers=headers, method=metodo)
     try:
         with urllib.request.urlopen(req, timeout=8) as res:
             raw = res.read(200_000).decode("utf-8")
@@ -399,6 +565,8 @@ def _post_red(url: str, payload: dict | None, query: dict | None) -> Any:
             except ValueError:
                 return {"ok": True}
     except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return {}
         cuerpo = ""
         try:
             cuerpo = exc.read(2000).decode("utf-8", "replace")
@@ -409,7 +577,7 @@ def _post_red(url: str, payload: dict | None, query: dict | None) -> Any:
         if exc.code == 429:
             raise ValueError("SponsorBlock pide esperar un momento") from None
         if exc.code == 403:
-            raise ValueError((cuerpo or "SponsorBlock no aceptó el reporte").strip()[:200]) from None
+            raise ValueError((cuerpo or "SponsorBlock no aceptó la petición").strip()[:200]) from None
         if exc.code == 400:
             raise ValueError("SponsorBlock no aceptó los datos") from None
         raise ValueError("No se pudo hablar con SponsorBlock") from None
@@ -511,6 +679,10 @@ def resumen() -> dict[str, Any]:
     return REPORTES.resumen()
 
 
+def ficha() -> dict[str, Any]:
+    return REPORTES.ficha()
+
+
 def hacer(body: dict[str, Any]) -> dict[str, Any]:
     acc = str(body.get("accion") or "estado")
     if acc in ("estado", "status", ""):
@@ -521,4 +693,8 @@ def hacer(body: dict[str, Any]) -> dict[str, Any]:
         return REPORTES.enviar(body)
     if acc == "votar":
         return REPORTES.votar(body)
+    if acc in ("ficha", "usuario"):
+        return REPORTES.ficha()
+    if acc == "nombre":
+        return REPORTES.set_nombre(str(body.get("nombre") or body.get("texto") or ""))
     raise ValueError("Acción no válida")

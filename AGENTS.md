@@ -58,6 +58,12 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.88 (rama `lazoo/sponsorblock-usuario`, encima de `7ecb912`; el dueño no usa la extensión: quiere que LaZoo genere su usuario de SponsorBlock y poder verlo en sb.ltn.fi; tras reportar un tramo, la ficha existía con «No username found» y USER AGENT `LaZoo/0.81`). APK sin cambios (App 4, `versionCode` 67).
+  - El identificador local se crea también al abrir el Panel o al pedir la ficha, no solo al reportar. La huella pública es SHA-256 del identificador, 5000 veces. «Ver mi usuario» abre `https://sb.ltn.fi/userid/{huella}/` y, si hay nombre, también `/username/{nombre}/`.
+  - El nombre público es parte central: se guarda con POST `/api/setUsername` y se lee con GET `/api/getUsername` (el identificador local solo viaja en el servidor). GET `/api/userInfo` aporta cifras públicas. Nada de eso, ni el identificador privado, se enseña como secreto: el cliente solo recibe huella, URL, nombre y cifras.
+  - Aviso si aún no hay tramos enviados: la ficha puede no existir o tardar en verse. No se automatizan envíos.
+  - El user agent de los reportes pasa a `LaZoo/0.88` (sigue la versión de `VERSION.txt`).
+  - Pruebas: `test_v088.py` (y las de privacidad de `test_v081.py`).
 - 0.87 (rama `lazoo/borde-linux-windows`, encima de `a2c5969`; el dueño: «sigue sin funcionar, windows hace un amago de intentar conectarse pero no pasa nada»; Ctrl+Alt+L sí pasa el ratón; log Linux: «31a0 controla» / «deja de controlar (cerrado)» repetido; «en windows hace un amago de conexion y se mueven las ventanas, pero en linux no»). APK sin cambios (App 4, `versionCode` 67).
   - El «cerrado» es un cierre limpio del emisor (Windows manda el frame 0x8 en `parar`). Ctrl+Alt+L no envía ENTRAR; el salto por el borde sí. Si al entrar QueryPointer leía aún la posición vieja (XFlush no espera), la histéresis de vuelta se armaba y, al ver el borde, se mandaba EN_BORDE: Windows soltaba la sesión. `confirmar_entrada` hace XSync, comprueba la posición y, si sigue en la franja, entra más adentro (`ENTRADA_DENTRO = 64`, para rebasar un dock típico). `iniciar` no abre una sesión de salida mientras `RECEPCION.actual` está ocupado.
   - En Windows, si un botón del ratón seguía pulsado, `SetCursorPos` al centro (y de vuelta al borde al soltar) arrastraba ventanas. Se sueltan los botones antes de teletransportar.

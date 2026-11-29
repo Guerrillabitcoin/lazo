@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.87";
+const PAGE_VERSION = "0.88";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -4113,8 +4113,32 @@ if (ytPatrocinios) {
     s = Math.max(0, Math.round(Number(s) || 0));
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   };
+  function pintarFicha(st) {
+    st = st || {};
+    const aviso = $("#yt-sb-ficha-aviso");
+    if (aviso) {
+      const txt = st.aviso_ficha || "";
+      aviso.textContent = txt || "Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.";
+      aviso.hidden = !txt;
+    }
+    const ver = $("#yt-sb-ver");
+    if (ver) ver.setAttribute("href", st.url_nombre || st.url || "#");
+    const inp = $("#yt-sb-nombre");
+    if (inp && document.activeElement !== inp && st.nombre) inp.value = st.nombre;
+    const visto = $("#yt-sb-ficha-visto");
+    if (visto) {
+      if (st.nombre) {
+        visto.hidden = false;
+        visto.textContent = "Nombre público: " + st.nombre;
+      } else {
+        visto.hidden = true;
+        visto.textContent = "";
+      }
+    }
+  }
   function pintar(st) {
     sb.st = st || {};
+    pintarFicha(st);
     const min = $("#yt-sb-minutos");
     if (min) min.textContent = "Has reportado: " + (st.minutos_texto || "0 min");
     const vacio = $("#yt-sb-vacio");
@@ -4249,9 +4273,33 @@ if (ytPatrocinios) {
     if (sb.st && sb.st.cerca) body.forzar = true;
     accion(body).then((st) => { if (st && st.enviado) { sb.inicio = null; sb.fin = null; pintar(st); } });
   });
+  const ver = $("#yt-sb-ver");
+  if (ver) {
+    ver.addEventListener("click", (ev) => {
+      const href = ev.currentTarget.getAttribute("href") || "";
+      if (href && href !== "#") return;
+      ev.preventDefault();
+      accion({ accion: "ficha" }).then((st) => {
+        const dest = (st && (st.url_nombre || st.url)) || "";
+        if (dest) window.open(dest, "_blank", "noopener,noreferrer");
+      });
+    });
+  }
+  const guardar = $("#yt-sb-nombre-ok");
+  if (guardar) {
+    guardar.addEventListener("click", () => {
+      const nom = (($("#yt-sb-nombre") && $("#yt-sb-nombre").value) || "").trim();
+      if (!nom) {
+        const a = $("#yt-sb-aviso");
+        if (a) { a.textContent = "Escribe un nombre corto."; a.hidden = false; }
+        return;
+      }
+      accion({ accion: "nombre", nombre: nom });
+    });
+  }
   setInterval(() => {
     const view = document.querySelector("#view-youtube");
     if (view && !view.hidden) cargar();
   }, 4000);
-  cargar();
+  cargar().then(() => accion({ accion: "ficha" }));
 })();

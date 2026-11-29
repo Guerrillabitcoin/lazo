@@ -304,8 +304,8 @@ class Version(unittest.TestCase):
     def test_version(self):
         import lazo
 
-        self.assertEqual(lazo.VERSION, "0.87")
-        self.assertIn("0.87", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
+        self.assertEqual(lazo.VERSION, "0.88")
+        self.assertIn("0.88", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -771,3 +771,13 @@ button.lapiz { flex: none; width: 44px; min-height: 44px; padding: 0; font-size:
 .yt-sb-cerca button { min-height: 40px; }
 .yt-sb-pregunta { margin: 10px 0 0; font-size: 13px; color: #f1e7dc; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .yt-sb-pregunta button { min-height: 36px; padding: 0 12px; }
+
+/* 0.88: usuario público de SponsorBlock en el móvil (cabe a 360 px). */
+.yt-sb { min-width: 0; }
+.yt-sb-ficha { margin-top: 12px; display: grid; gap: 8px; min-width: 0; }
+.yt-sb-ficha-aviso, .yt-sb-ficha-visto { margin: 0; font-size: 13px; line-height: 1.4; color: #f1e7dc; white-space: normal; overflow-wrap: anywhere; }
+.yt-sb-ficha-visto { color: #c4b8aa; }
+.yt-sb-ficha-fila { display: grid; gap: 8px; min-width: 0; }
+.yt-sb-ficha input { min-width: 0; width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid #5a4a3a; background: #241f1a; color: #f3eee6; font: inherit; }
+.yt-sb-ficha-fila button { min-height: 44px; width: 100%; box-sizing: border-box; }
+.yt-sb-ver { display: block; text-align: center; min-height: 44px; line-height: 44px; border-radius: 12px; background: #e07a3d; color: #1a1410; font-weight: 700; text-decoration: none; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }

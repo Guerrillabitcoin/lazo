@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>LaZoo 0.87</title>
-    <link rel="stylesheet" href="/app.css?v=0.87" />
+    <title>LaZoo 0.88</title>
+    <link rel="stylesheet" href="/app.css?v=0.88" />
     <link rel="icon" type="image/svg+xml" href="/img/infinito-naranja.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/img/icono-192.png" />
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
@@ -27,7 +27,7 @@
       <header id="status" class="top" data-link="off">
         <div class="brand-col">
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.87</p>
+          <p class="ver">0.88</p>
         </div>
         <div class="status-copy">
           <p id="link-label">Sin conexión</p>
@@ -219,6 +219,15 @@
               <div class="yt-sb-resumen">
                 <button type="button" class="primary yt-sb-abrir" id="yt-sb-abrir">Reportar</button>
                 <span id="yt-sb-minutos">Has reportado: 0 min</span>
+              </div>
+              <div class="yt-sb-ficha" id="yt-sb-ficha">
+                <p class="yt-sb-ficha-aviso" id="yt-sb-ficha-aviso">Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.</p>
+                <p class="yt-sb-ficha-visto" id="yt-sb-ficha-visto" hidden></p>
+                <div class="yt-sb-ficha-fila">
+                  <input id="yt-sb-nombre" type="text" maxlength="32" spellcheck="false" autocomplete="off" placeholder="Un nombre corto" aria-label="Nombre público" />
+                  <button type="button" id="yt-sb-nombre-ok">Guardar nombre</button>
+                </div>
+                <a class="yt-sb-ver" id="yt-sb-ver" href="#" target="_blank" rel="noopener noreferrer">Ver mi usuario</a>
               </div>
               <p class="yt-sb-pregunta" id="yt-sb-pregunta" hidden></p>
               <div class="yt-sb-flujo" id="yt-sb-flujo" hidden>
@@ -465,6 +474,7 @@
               <ul class="about-facts">
                 <li><b>Saltar patrocinios y autobombo</b> (se enciende en la pestaña YouTube): pregunta a SponsorBlock con 4 letras del hash del vídeo, no cuál es, y pide siempre todas las categorías, así tampoco sabe cuáles saltas. Sí ve la IP de tu casa y cuándo cambias de vídeo.</li>
                 <li><b>Reportar un tramo a SponsorBlock</b> (botón «Reportar» en YouTube y pastilla del Panel): al enviarlo o votarlo, SponsorBlock ve el vídeo, el tramo y la IP de tu casa. El identificador se queda en este PC.</li>
+                <li><b>Tu usuario en SponsorBlock</b> (nombre público y «Ver mi usuario» en el Panel y en YouTube): al guardar el nombre, SponsorBlock lo asocia a tu identificador y ve la IP de tu casa. «Ver mi usuario» abre tu ficha pública en sb.ltn.fi. Hasta que envíes un tramo, la ficha puede no existir o salir vacía, y la web puede tardar en enterarse. El identificador privado no se enseña.</li>
                 <li><b>Buscar en YouTube</b> desde el móvil: va a youtube.com.</li>
                 <li><b>Buscar actualización</b>: consulta GitHub, solo al pulsarlo.</li>
                 <li>«Saltar anuncios» y «¿Sigues ahí?» no salen: leen YouTube en el propio PC.</li>
@@ -534,8 +544,8 @@
         </div>
       </section>
     </main>
-    <script src="/logo.js?v=0.87"></script>
-    <script src="/seal.js?v=0.87"></script>
-    <script src="/app.js?v=0.87"></script>
+    <script src="/logo.js?v=0.88"></script>
+    <script src="/seal.js?v=0.88"></script>
+    <script src="/app.js?v=0.88"></script>
   </body>
 </html>

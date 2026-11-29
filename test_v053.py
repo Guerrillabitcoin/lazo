@@ -78,12 +78,12 @@ def jerk(per, t0, t1):
 
 class Version(unittest.TestCase):
     def test_version(self) -> None:
-        self.assertEqual(lazo.VERSION, "0.87")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.87")
+        self.assertEqual(lazo.VERSION, "0.88")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.88")
         self.assertIn('android:versionName="4"', APK)
         self.assertIn('android:versionCode="67"', APK)
-        self.assertIn("0.87", (ROOT / "static" / "mesa.html").read_text(encoding="utf-8"))
-        self.assertIn("LaZoo 0.87", HTML)
+        self.assertIn("0.88", (ROOT / "static" / "mesa.html").read_text(encoding="utf-8"))
+        self.assertIn("LaZoo 0.88", HTML)
 
 
 class CorreccionSuave(unittest.TestCase):

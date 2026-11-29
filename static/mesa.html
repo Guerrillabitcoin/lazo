@@ -224,6 +224,14 @@
       .sb-linea { position: relative; height: 10px; margin: 12px 0 4px; border-radius: 99px; background: #2a2420; }
       .sb-linea i { position: absolute; top: -3px; width: 8px; height: 16px; margin-left: -4px; border-radius: 99px; background: var(--naranja); opacity: 0.87; }
       .sb-linea i.popular { width: 10px; height: 18px; top: -4px; margin-left: -5px; }
+      /* 0.88: usuario público de SponsorBlock (nombre + ficha). */
+      .sb-ficha { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid #5a4a3a; }
+      .sb-ficha-fila { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; align-items: center; }
+      .sb-ficha-fila .pc-campo { flex: 1; min-width: 140px; }
+      a.chip.sb-ver { display: inline-flex; align-items: center; text-decoration: none; background: var(--naranja); color: #1a1410; font-weight: 650; }
+      a.chip.sb-ver:hover { filter: brightness(1.08); }
+      .sb-ficha-aviso { margin: 0 0 8px; font-size: 13px; line-height: 1.4; color: var(--texto); }
+      .sb-ficha-visto, .sb-ficha-stats { margin: 6px 0 0; font-size: 13px; color: var(--suave); }
     </style>
   </head>
   <body>
@@ -231,7 +239,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.87</p>
+          <p class="ver">0.88</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -310,6 +318,19 @@
               <button type="button" class="chip sb-enviar" id="sb-enviar">Enviar a SponsorBlock</button>
             </div>
             <div class="sb-linea" id="sb-linea" hidden aria-hidden="true"></div>
+            <div class="sb-ficha" id="sb-ficha">
+              <p class="cfg-nota">Tu usuario en SponsorBlock</p>
+              <p class="sb-ficha-aviso" id="sb-ficha-aviso">Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.</p>
+              <p class="sb-ficha-visto" id="sb-ficha-visto" hidden></p>
+              <div class="sb-ficha-fila">
+                <input id="sb-nombre" class="pc-campo" type="text" maxlength="32" spellcheck="false" autocomplete="off" placeholder="Un nombre corto" aria-label="Nombre público" />
+                <button type="button" class="chip" id="sb-nombre-ok">Guardar nombre</button>
+              </div>
+              <div class="sb-ficha-fila">
+                <a class="chip sb-ver" id="sb-ver" href="#" target="_blank" rel="noopener noreferrer">Ver mi usuario</a>
+              </div>
+              <p class="sb-ficha-stats" id="sb-ficha-stats" hidden></p>
+            </div>
           </article>
           <p class="cfg-sub">Este PC</p>
           <label class="chip" title="Mientras uses LaZoo desde el móvil, y hasta 1 h 21 min después, Windows no apaga la pantalla ni se bloquea ni se suspende.">
@@ -1070,14 +1091,50 @@
         s = Math.max(0, Math.round(Number(s) || 0));
         return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
       }
+      function pintarFicha(st) {
+        st = st || {};
+        const aviso = $("#sb-ficha-aviso");
+        if (aviso) {
+          const txt = st.aviso_ficha || "";
+          aviso.textContent = txt || "Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.";
+          aviso.hidden = !txt;
+        }
+        const ver = $("#sb-ver");
+        if (ver) {
+          const href = st.url_nombre || st.url || "#";
+          ver.setAttribute("href", href);
+        }
+        const inp = $("#sb-nombre");
+        if (inp && document.activeElement !== inp && st.nombre) inp.value = st.nombre;
+        const visto = $("#sb-ficha-visto");
+        if (visto) {
+          if (st.nombre) {
+            visto.hidden = false;
+            visto.textContent = "Nombre público: " + st.nombre;
+          } else {
+            visto.hidden = true;
+            visto.textContent = "";
+          }
+        }
+        const stats = $("#sb-ficha-stats");
+        if (stats) {
+          const partes = [];
+          if (st.tramos != null) partes.push("Tramos en SponsorBlock: " + st.tramos);
+          if (st.ahorrado_texto) partes.push("Tiempo ahorrado a otras personas: " + st.ahorrado_texto);
+          stats.textContent = partes.join(". ");
+          stats.hidden = !partes.length;
+        }
+      }
       function pintarSBResumen(info) {
         const min = (info && info.minutos_texto) || "0 min";
         $("#sb-minutos").textContent = "Has reportado: " + min;
         const titulo = (info && info.titulo) || "";
         if (!sb.st) $("#sb-video").textContent = titulo || "Ningún vídeo";
+        if (info) pintarFicha(info);
       }
       function pintarSB(st) {
         sb.st = st || {};
+        pintarFicha(st);
         $("#sb-minutos").textContent = "Has reportado: " + (st.minutos_texto || "0 min");
         $("#sb-video").textContent = st.titulo || (st.video ? st.video : "Ningún vídeo");
         const vacio = $("#sb-vacio");
@@ -1188,8 +1245,27 @@
         if (!confirm(ok)) return;
         sbAccion({ accion: "votar", uuid, tipo, confirmar: true });
       }
+      $("#sb-ver").addEventListener("click", (ev) => {
+        const a = ev.currentTarget;
+        const href = a.getAttribute("href") || "";
+        if (href && href !== "#") return;
+        ev.preventDefault();
+        sbAccion({ accion: "ficha" }).then((st) => {
+          const dest = (st && (st.url_nombre || st.url)) || "";
+          if (dest) window.open(dest, "_blank", "noopener,noreferrer");
+        });
+      });
+      $("#sb-nombre-ok").addEventListener("click", () => {
+        const nom = (($("#sb-nombre") && $("#sb-nombre").value) || "").trim();
+        if (!nom) {
+          $("#sb-aviso").textContent = "Escribe un nombre corto.";
+          $("#sb-aviso").hidden = false;
+          return;
+        }
+        sbAccion({ accion: "nombre", nombre: nom });
+      });
       setInterval(() => { if (document.getElementById("sb-pastilla")) sbCargar(); }, 3000);
-      sbCargar();
+      sbCargar().then(() => sbAccion({ accion: "ficha" }));
 
       $("#sigues").addEventListener("change", (event) => {
         devCall("/api/sigues", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
@@ -1496,6 +1572,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.87"></script>
+    <script src="/logo.js?v=0.88"></script>
   </body>
 </html>
