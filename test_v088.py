@@ -194,23 +194,23 @@ class FichaYPrivacidad(unittest.TestCase):
         self.assertEqual(reportar._leer(self.ruta)["nombre"], "wokcto")
 
     def test_agente_sigue_la_version(self):
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.90")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.91")
         self.assertNotIn("AUTO", reportar.AGENTE)
         r, posts, _ = motor(self.ruta)
         r.enviar({"inicio": 10, "fin": 40, "categoria": "sponsor", "confirmar": True})
-        self.assertEqual(posts[0]["payload"]["userAgent"], "LaZoo/0.90")
+        self.assertEqual(posts[0]["payload"]["userAgent"], "LaZoo/0.91")
 
 
 class Interfaz(unittest.TestCase):
     def test_version_y_apk_igual(self):
-        self.assertEqual(lazo.VERSION, "0.90")
-        self.assertEqual(pcapc.VERSION, "0.90")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.90")
+        self.assertEqual(lazo.VERSION, "0.91")
+        self.assertEqual(pcapc.VERSION, "0.91")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.91")
         self.assertIn("Novedad 0.88", README)
-        self.assertTrue(README.startswith("# LaZoo 0.90"))
-        self.assertIn("0.90", HTML)
-        self.assertIn('const PAGE_VERSION = "0.90"', JS)
-        self.assertIn('<p class="ver">0.90', MESA)
+        self.assertTrue(README.startswith("# LaZoo 0.91"))
+        self.assertIn("0.91", HTML)
+        self.assertIn('const PAGE_VERSION = "0.91"', JS)
+        self.assertIn('<p class="ver">0.91', MESA)
         mani = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionName="4"', mani)
         self.assertIn('android:versionCode="67"', mani)

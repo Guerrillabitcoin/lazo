@@ -1,4 +1,4 @@
-# LaZoo 0.90
+# LaZoo 0.91
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.91:** en la pastilla de SponsorBlock del Panel hay una opción, apagada de serie, para avisar cuando se salte un tramo. Si la enciendes, LaZoo guarda el identificador del corte y lo envía horas después, agrupado, sin el vídeo y sin tu usuario. Eso suma visitas y tiempo ahorrado a quien lo marcó. Aun así, con ese identificador se puede saber el vídeo, y se ve tu IP. Si la apagas, lo pendiente no se envía. La App no cambia (sigue siendo la App 4).
 
 **Novedad 0.90:** la barra de SponsorBlock del Panel (En este vídeo) ya no es solo una pista de reportes ajenos: al pulsar «Marcar inicio» indica que estás registrando un tramo, al marcar el fin lo rellena, y al enviar cambia de color. Las cifras «Ahorrados a otras personas» y «Veces que se han saltado» se consultan en la ficha pública de SponsorBlock y se quedan visibles en el Panel (antes el sondeo las ocultaba). La App no cambia (sigue siendo la App 4).
 

@@ -34,6 +34,7 @@ import anuncios
 import patrocinios
 import despierto
 import llamada
+import avisar
 import reportar
 import sobre
 import fluidez
@@ -45,7 +46,7 @@ import redes
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IMG_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
-VERSION = "0.90"
+VERSION = "0.91"
 pcapc.VERSION = VERSION  # 0.70: el User-Agent de «Controlar otro PC» lleva la versión
 PROTO = 2  # 0.57: versión del emparejamiento (saludo X25519 de 0.54). El móvil la compara.
 PAIRING = protocol.Pairing()
@@ -264,6 +265,7 @@ def connection_info() -> dict:
         "silencio_llamada": llamada.SILENCIO.status()["on"],
         "silencio_llamada_activo": llamada.SILENCIO.status()["activo"],
         "reportar": reportar.resumen(),
+        "avisar_salto": avisar.status()["avisar"],
         "approve_where": approve_where(),
         "version": VERSION,
         "diag": conn_diag(),
@@ -803,6 +805,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/patrocinios":
             self._guard(lambda _body: patrocinios.PATROCINIOS.status())
             return
+        if path == "/api/avisar":
+            self._guard(lambda _body: avisar.status())
         if path == "/api/reportar":
             self._guard(lambda _body: reportar.status())
             return
@@ -1116,6 +1120,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/anuncios":
             # 0.63: saltar anuncios de YouTube. Igual que /api/sigues.
             self._guard(lambda body: anuncios.ANUNCIOS.set_on(body.get("on"), bool(body.get("reset")) and not self.remote))
+            return
+        if path == "/api/avisar":
+            # 0.91: avisar a SponsorBlock de un salto, horas después. Solo desde este PC.
+            def _avisar(body: dict) -> dict:
+                if self.remote:
+                    raise control.ControlError("Eso solo se cambia en el Panel de este PC")
+                return avisar.set_on(body.get("on"))
+            self._guard(_avisar)
             return
         if path == "/api/reportar":
             # 0.81: reportar o votar un tramo en SponsorBlock (hace falta confirmar).
@@ -1883,6 +1895,10 @@ def start(argv: list[str] | None = None, console: bool = True):
         pass
     try:
         patrocinios.watch()
+    except Exception:
+        pass
+    try:
+        avisar.vigilar()
     except Exception:
         pass
     try:

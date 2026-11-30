@@ -268,6 +268,10 @@
       a.chip.sb-ver:hover { filter: brightness(1.08); }
       .sb-ficha-aviso { margin: 0 0 6px; font-size: 13px; line-height: 1.35; color: var(--texto); }
       .sb-ficha-visto, .sb-ficha-stats { margin: 4px 0 0; font-size: 13px; color: var(--suave); }
+      /* 0.91: aviso diferido de saltos, en la pastilla, compacto. */
+      .sb-avisar { margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--hondo); }
+      .sb-avisar label.chip { margin: 0; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; white-space: normal; }
+      .sb-avisar .cfg-nota { margin: 6px 0 0; margin-left: 0; }
       #sb-pastilla .cfg-sub { margin: 10px 0 4px; }
       #sb-hist { max-height: 240px; margin-top: 6px; }
       #sb-hist-vacio { margin-top: 6px; }
@@ -278,7 +282,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.90</p>
+          <p class="ver">0.91</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -474,6 +478,13 @@
             <p class="sb-cifra">Tramos: <b id="sb-n">0</b></p>
             <p class="sb-cifra" id="sb-ahorro-caja" hidden>Ahorrados a otras personas: <b id="sb-ahorro">0 min</b></p>
             <p class="sb-cifra" id="sb-vistas-caja" hidden>Veces que se han saltado: <b id="sb-vistas">0</b></p>
+          </div>
+          <div class="sb-avisar" id="sb-avisar-caja">
+            <label class="chip" title="Si lo enciendes, tras un salto real LaZoo avisa a SponsorBlock horas después, solo con el identificador del corte.">
+              <input id="sb-avisar" type="checkbox" />
+              Avisar a SponsorBlock cuando se salte un tramo
+            </label>
+            <p class="cfg-nota">Suma visitas y tiempo ahorrado a quien lo marcó. Se envía horas después, solo el identificador del corte. Aun así, con ese identificador se puede saber el vídeo, y se ve tu IP. Si la apagas, lo pendiente no se envía.</p>
           </div>
           <p class="sb-video" id="sb-video">Ningún vídeo</p>
           <p class="sb-vacio" id="sb-vacio">Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.</p>
@@ -969,6 +980,7 @@
           if (document.activeElement !== $("#silencio-llamada")) $("#silencio-llamada").checked = data.silencio_llamada !== false;
           if (data.anuncios_info) $("#anuncios-cuenta").textContent = `Anuncios saltados: ${data.anuncios_info.total || 0} · hoy: ${data.anuncios_info.hoy || 0}`;
           if (document.activeElement !== $("#patrocinios")) $("#patrocinios").checked = !!data.patrocinios;
+          if (document.activeElement !== $("#sb-avisar") && $("#sb-avisar")) $("#sb-avisar").checked = !!data.avisar_salto;
           if (data.patrocinios_info) {
             $("#patrocinios-cuenta").textContent = patrociniosTexto(data.patrocinios_info);
             pintaCategorias(data.patrocinios_info);
@@ -1128,6 +1140,9 @@
       });
       $("#patrocinios").addEventListener("change", (event) => {
         devCall("/api/patrocinios", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
+      });
+      $("#sb-avisar").addEventListener("change", (event) => {
+        devCall("/api/avisar", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
       });
       document.querySelectorAll("#patrocinios-cats input[data-cat]").forEach((box) => {
         box.addEventListener("change", () => {
@@ -1741,6 +1756,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.90"></script>
+    <script src="/logo.js?v=0.91"></script>
   </body>
 </html>

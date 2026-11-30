@@ -112,14 +112,14 @@ class Fuente(unittest.TestCase):
     def test_cliente(self):
         self.assertIn("forgetKey();", JS)
         self.assertIn("connDiagText", JS)
-        self.assertIn('const PAGE_VERSION = "0.90"', JS)
+        self.assertIn('const PAGE_VERSION = "0.91"', JS)
 
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.90")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.90")
+        self.assertEqual(lazo.VERSION, "0.91")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.91")
         apk = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionCode="67"', apk)
-        self.assertIn("# LaZoo 0.90", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("# LaZoo 0.91", (ROOT / "README.md").read_text(encoding="utf-8"))
 
 
 def _ip():

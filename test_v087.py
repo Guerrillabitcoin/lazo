@@ -159,16 +159,16 @@ class IniciarSiTeControlan(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.90")
-        self.assertEqual(pcapc.VERSION, "0.90")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.90")
+        self.assertEqual(lazo.VERSION, "0.91")
+        self.assertEqual(pcapc.VERSION, "0.91")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.91")
         self.assertIn("Novedad 0.87", (ROOT / "README.md").read_text(encoding="utf-8"))
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         mesa = (ROOT / "static" / "mesa.html").read_text(encoding="utf-8")
-        self.assertIn("0.90", html)
-        self.assertIn('const PAGE_VERSION = "0.90"', js)
-        self.assertIn('<p class="ver">0.90', mesa)
+        self.assertIn("0.91", html)
+        self.assertIn('const PAGE_VERSION = "0.91"', js)
+        self.assertIn('<p class="ver">0.91', mesa)
         sh = (ROOT / "iniciar.sh").read_text(encoding="utf-8")
         self.assertNotIn("python3.12", sh)
         man = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")

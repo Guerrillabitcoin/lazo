@@ -126,8 +126,8 @@ class Post(Base):
 
 class Ui(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.90")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.90")
+        self.assertEqual(lazo.VERSION, "0.91")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.91")
         self.assertIn('android:versionName="4"', APK)
         self.assertIn('android:versionCode="67"', APK)
 

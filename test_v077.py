@@ -463,13 +463,13 @@ class Panel(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.90")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.90")
+        self.assertEqual(lazo.VERSION, "0.91")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.91")
         import pcapc
-        self.assertEqual(pcapc.VERSION, "0.90")
-        self.assertIn('PAGE_VERSION = "0.90"', (ROOT / "static" / "app.js").read_text(encoding="utf-8"))
+        self.assertEqual(pcapc.VERSION, "0.91")
+        self.assertIn('PAGE_VERSION = "0.91"', (ROOT / "static" / "app.js").read_text(encoding="utf-8"))
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertTrue(readme.startswith("# LaZoo 0.90"))
+        self.assertTrue(readme.startswith("# LaZoo 0.91"))
         self.assertIn("Novedad 0.77", readme)  # 0.78: se mantiene
         self.assertIn("- 0.77", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 

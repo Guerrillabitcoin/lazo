@@ -58,6 +58,7 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.91 (rama `lazoo/avisar-salto`, encima de `9aece77`; el dueño: opción en la pastilla de SponsorBlock para avisar del salto, desactivada de serie, con envío agrupado horas después y solo el identificador del corte). APK sin cambios (App 4, `versionCode` 67).
 - 0.90 (rama `lazoo/panel-reportes`, encima de `8766e5f`; el dueño: la barra `#sb-linea` como guía visual al marcar inicio/fin/envío, y ver el tiempo ahorrado a otras personas de la ficha pública). APK sin cambios (App 4, `versionCode` 67).
 - 0.89 (rama `lazoo/panel-reportes`, encima de `46ea7fb`; el dueño: estadísticas de tiempo ahorrado e historial de reportes, reorganizar el tablón de forma compacta, SponsorBlock debajo de las notas o a la derecha; las notas se deformaban en una columna estrecha). APK sin cambios (App 4, `versionCode` 67).
   - La pastilla de reportar sale de Configuración y pasa a una caja propia en la columna derecha (`.col-c`), debajo de Portapapeles Wifi / Notas. En Configuración quedan solo los interruptores de saltar y las categorías.

@@ -755,6 +755,12 @@ class Patrocinios(sigues.Sigues):
             uuid = ""
         self.ultimo_salto = {"categorias": list(cats), "nombre": que, "t": round(time.time(), 1),
                              "seg": round(max(0.0, segundos), 1), "uuid": uuid, "votado": False}
+        if uuid:
+            try:  # 0.91: aviso diferido, si la opción está encendida. Nunca rompe el salto.
+                import avisar
+                avisar.apuntar(uuid)
+            except Exception:
+                pass
         try:  # 0.66: al historial del Panel (0.73: con la categoría)
             import historial
 

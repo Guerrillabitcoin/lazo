@@ -19,8 +19,8 @@ JS = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
 
 class Version(unittest.TestCase):
     def test_version(self) -> None:
-        self.assertEqual(lazo.VERSION, "0.90")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.90")
+        self.assertEqual(lazo.VERSION, "0.91")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.91")
 
 
 class Interfaz(unittest.TestCase):
