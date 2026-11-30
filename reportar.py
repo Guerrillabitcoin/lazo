@@ -45,7 +45,7 @@ def _agente() -> str:
             return "LaZoo/" + v
     except OSError:
         pass
-    return "LaZoo/0.88"
+    return "LaZoo/0.90"
 
 
 AGENTE = _agente()
@@ -286,6 +286,45 @@ def historial_publico(data: dict[str, Any] | None = None) -> list[dict[str, Any]
     return out
 
 
+def cifras_publicas(data: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Cifras de la ficha pública (ahorro y vistas), si ya se consultaron."""
+    d = data if isinstance(data, dict) else {}
+    out: dict[str, Any] = {}
+    try:
+        if d.get("ahorrado") is not None:
+            mins = float(d.get("ahorrado") or 0)
+            out["ahorrado"] = round(mins, 2)
+            txt = str(d.get("ahorrado_texto") or "").strip()
+            out["ahorrado_texto"] = txt or fmt_minutos(mins * 60.0)
+    except (TypeError, ValueError):
+        pass
+    try:
+        if d.get("vistas") is not None:
+            out["vistas"] = int(d.get("vistas") or 0)
+    except (TypeError, ValueError):
+        pass
+    try:
+        if d.get("tramos") is not None:
+            out["tramos"] = int(d.get("tramos") or 0)
+    except (TypeError, ValueError):
+        pass
+    return out
+
+
+def _guardar_cifras_red(cifras: dict[str, Any], data: dict[str, Any],
+                        ruta: Path | None = None) -> dict[str, Any]:
+    """Guarda las cifras públicas para que el sondeo del Panel no las pierda."""
+    d = dict(data)
+    for k in ("ahorrado", "ahorrado_texto", "vistas", "tramos"):
+        if k in cifras and cifras[k] is not None:
+            d[k] = cifras[k]
+    try:
+        _escribir(d, ruta)
+    except OSError:
+        pass
+    return d
+
+
 def registro_publico(data: dict[str, Any] | None = None) -> dict[str, Any]:
     """Minutos, informes e historial, sin el identificador local."""
     d = data if data is not None else _leer()
@@ -297,6 +336,7 @@ def registro_publico(data: dict[str, Any] | None = None) -> dict[str, Any]:
         "minutos_texto": fmt_minutos(seg),
         "n": n,
         "historial": historial_publico(d),
+        **cifras_publicas(d),
     }
 
 
@@ -519,7 +559,8 @@ class Reportes:
             info: Any = {}
             nom_res: Any = {}
             try:
-                info = self._get(API_INFO, {"userID": uid})
+                # La ficha pública se consulta con la huella, no con el id privado.
+                info = self._get(API_INFO, {"publicUserID": pub["huella"]})
             except ValueError:
                 info = {}
             try:
@@ -552,6 +593,7 @@ class Reportes:
                         pub["vistas"] = int(info.get("viewCount") or 0)
                 except (TypeError, ValueError):
                     pass
+                d = _guardar_cifras_red(pub, d, self.file)
             if nombre:
                 pub.update(url_ficha(h, nombre))
             else:

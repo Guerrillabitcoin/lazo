@@ -146,16 +146,16 @@ class FluidezBorde(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.89")
-        self.assertEqual(pcapc.VERSION, "0.89")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.89")
+        self.assertEqual(lazo.VERSION, "0.90")
+        self.assertEqual(pcapc.VERSION, "0.90")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.90")
         self.assertIn("Novedad 0.85", (ROOT / "README.md").read_text(encoding="utf-8"))
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         mesa = (ROOT / "static" / "mesa.html").read_text(encoding="utf-8")
-        self.assertIn("0.89", html)
-        self.assertIn('const PAGE_VERSION = "0.89"', js)
-        self.assertIn('<p class="ver">0.89', mesa)
+        self.assertIn("0.90", html)
+        self.assertIn('const PAGE_VERSION = "0.90"', js)
+        self.assertIn('<p class="ver">0.90', mesa)
         sh = (ROOT / "iniciar.sh").read_text(encoding="utf-8")
         self.assertNotIn("python3.12", sh)
         self.assertIn("python3 -m venv --system-site-packages", sh)

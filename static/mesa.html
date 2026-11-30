@@ -244,9 +244,23 @@
       .sb-cerca { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: #241f1a; font-size: 13px; }
       .sb-cerca button { margin: 6px 6px 0 0; }
       button.chip.sb-enviar { background: var(--naranja); color: #1a1410; font-weight: 650; margin-top: 4px; }
-      .sb-linea { position: relative; height: 10px; margin: 8px 0 4px; border-radius: 99px; background: #2a2420; }
-      .sb-linea i { position: absolute; top: -3px; width: 8px; height: 16px; margin-left: -4px; border-radius: 99px; background: var(--naranja); opacity: 0.87; }
+      /* 0.90: la barra guía el marcado de inicio/fin; los ticks ajenos se conservan. */
+      .sb-linea-caja { margin: 4px 0 8px; }
+      .sb-linea-etiq { margin: 0 0 4px; font-size: 12px; color: var(--suave); }
+      .sb-linea { position: relative; height: 10px; margin: 0; border-radius: 99px; background: #2a2420; overflow: visible; }
+      .sb-linea i { position: absolute; top: -3px; width: 8px; height: 16px; margin-left: -4px; border-radius: 99px; background: var(--naranja); opacity: 0.87; z-index: 2; }
       .sb-linea i.popular { width: 10px; height: 18px; top: -4px; margin-left: -5px; }
+      .sb-linea .sb-tramo { position: absolute; top: 0; height: 100%; border-radius: 99px; background: rgba(224,122,61,0.38); pointer-events: none; z-index: 1; }
+      .sb-linea.registrando .sb-tramo { background: rgba(224,122,61,0.55); animation: sb-pulso 1.2s ease-in-out infinite; }
+      .sb-linea.marcado .sb-tramo { background: #e07a3d; opacity: 0.78; }
+      .sb-linea.enviando .sb-tramo { background: #f0a15c; animation: sb-pulso 0.7s ease-in-out infinite; }
+      .sb-linea .sb-marca-ini, .sb-linea .sb-marca-fin {
+        position: absolute; top: -4px; width: 3px; height: 18px; margin-left: -1.5px;
+        border-radius: 2px; background: #f3eee6; z-index: 3; pointer-events: none;
+      }
+      .sb-linea .sb-marca-fin { background: var(--naranja); }
+      .sb-linea-estado { margin: 4px 0 0; font-size: 12px; color: var(--suave); font-variant-numeric: tabular-nums; }
+      @keyframes sb-pulso { 50% { opacity: 0.4; } }
       .sb-ficha { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--borde); }
       .sb-ficha-fila { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; align-items: center; }
       .sb-ficha-fila .pc-campo { flex: 1; min-width: 140px; }
@@ -264,7 +278,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.89</p>
+          <p class="ver">0.90</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -470,13 +484,17 @@
               <button type="button" class="chip" id="sb-fin">Marcar fin</button>
             </div>
             <p class="sb-marcas-txt" id="sb-rango">Inicio — · Fin —</p>
+            <div class="sb-linea-caja" id="sb-linea-caja" hidden>
+              <p class="sb-linea-etiq">En este vídeo</p>
+              <div class="sb-linea" id="sb-linea" aria-hidden="true"></div>
+              <p class="sb-linea-estado" id="sb-linea-estado" hidden></p>
+            </div>
             <p class="cfg-nota">Tipo de tramo</p>
             <div class="cats sb-tipos" id="sb-tipos"></div>
             <p class="sb-aviso" id="sb-aviso" hidden></p>
             <div class="sb-cerca" id="sb-cerca" hidden></div>
             <button type="button" class="chip sb-enviar" id="sb-enviar">Enviar a SponsorBlock</button>
           </div>
-          <div class="sb-linea" id="sb-linea" hidden aria-hidden="true"></div>
           <div class="sb-ficha" id="sb-ficha">
             <p class="cfg-nota">Tu usuario en SponsorBlock</p>
             <p class="sb-ficha-aviso" id="sb-ficha-aviso">Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.</p>
@@ -1118,7 +1136,7 @@
       });
 
       /* 0.81: pastilla SponsorBlock. Reportar es lo primero; las marcas solo si hay. */
-      const sb = { inicio: null, fin: null, cat: "sponsor", st: null, tipos: false };
+      var sb = { inicio: null, fin: null, cat: "sponsor", st: null, tipos: false, enviando: false };
       function fmtReloj(s) {
         if (s == null || s === "") return "—";
         s = Math.max(0, Math.round(Number(s) || 0));
@@ -1139,15 +1157,26 @@
         if (n) n.textContent = String(st.n || 0);
         const ac = $("#sb-ahorro-caja"), ab = $("#sb-ahorro");
         if (ac) {
+          const tiene = Object.prototype.hasOwnProperty.call(st, "ahorrado")
+            || Object.prototype.hasOwnProperty.call(st, "ahorrado_texto");
           const txt = st.ahorrado_texto || "";
-          ac.hidden = !txt;
-          if (ab && txt) ab.textContent = txt;
+          if (txt) {
+            ac.hidden = false;
+            if (ab) ab.textContent = txt;
+          } else if (tiene) {
+            ac.hidden = true;
+          }
         }
         const vc = $("#sb-vistas-caja"), vb = $("#sb-vistas");
         if (vc) {
+          const tiene = Object.prototype.hasOwnProperty.call(st, "vistas");
           const hay = st.vistas != null && st.vistas !== "";
-          vc.hidden = !hay;
-          if (vb && hay) vb.textContent = String(st.vistas);
+          if (hay) {
+            vc.hidden = false;
+            if (vb) vb.textContent = String(st.vistas);
+          } else if (tiene) {
+            vc.hidden = true;
+          }
         }
       }
       function pintarHistReportes(filas) {
@@ -1266,19 +1295,65 @@
           cercaBox.hidden = true;
           cercaBox.textContent = "";
         }
+        pintarLinea(st);
+      }
+      function pintarLinea(st) {
+        st = st || sb.st || {};
+        const caja = $("#sb-linea-caja");
         const linea = $("#sb-linea");
-        const marcas = st.hay_marcas ? (st.marcas || []) : [];
+        const estado = $("#sb-linea-estado");
+        if (!linea) return;
+        const marcas = (st.hay_marcas ? (st.marcas || []) : []) || [];
         const dur = Number(st.duracion) || 0;
-        linea.hidden = !marcas.length || !dur;
+        const hayPropio = sb.inicio != null || sb.fin != null;
+        const visible = dur > 0 && !!(st.video || hayPropio || marcas.length);
+        if (caja) caja.hidden = !visible;
         linea.innerHTML = "";
-        if (!linea.hidden) {
-          marcas.forEach((m) => {
-            const i = document.createElement("i");
-            i.style.left = Math.max(0, Math.min(100, (m.inicio / dur) * 100)) + "%";
-            i.className = m.popular ? "popular" : "";
-            i.title = (m.nombre || "") + " en " + fmtReloj(m.inicio);
-            linea.appendChild(i);
-          });
+        linea.classList.toggle("registrando", sb.inicio != null && sb.fin == null && !sb.enviando);
+        linea.classList.toggle("marcado", sb.inicio != null && sb.fin != null && !sb.enviando);
+        linea.classList.toggle("enviando", !!sb.enviando);
+        if (!visible) {
+          if (estado) { estado.textContent = ""; estado.hidden = true; }
+          return;
+        }
+        marcas.forEach((m) => {
+          const i = document.createElement("i");
+          i.style.left = Math.max(0, Math.min(100, (Number(m.inicio) / dur) * 100)) + "%";
+          i.className = m.popular ? "popular" : "";
+          i.title = (m.nombre || "") + " en " + fmtReloj(m.inicio);
+          linea.appendChild(i);
+        });
+        if (sb.inicio != null) {
+          const pct = (v) => Math.max(0, Math.min(100, (Number(v) / dur) * 100));
+          const a = pct(sb.inicio);
+          let b = a;
+          if (sb.fin != null) b = pct(sb.fin);
+          else if (st.pos != null && Number(st.pos) > Number(sb.inicio)) b = pct(st.pos);
+          const lo = Math.min(a, b), hi = Math.max(a, b);
+          const tramo = document.createElement("span");
+          tramo.className = "sb-tramo";
+          tramo.style.left = lo + "%";
+          tramo.style.width = Math.max(1.2, hi - lo) + "%";
+          linea.appendChild(tramo);
+          const ini = document.createElement("b");
+          ini.className = "sb-marca-ini";
+          ini.style.left = a + "%";
+          ini.title = "Inicio " + fmtReloj(sb.inicio);
+          linea.appendChild(ini);
+          if (sb.fin != null) {
+            const fin = document.createElement("b");
+            fin.className = "sb-marca-fin";
+            fin.style.left = b + "%";
+            fin.title = "Fin " + fmtReloj(sb.fin);
+            linea.appendChild(fin);
+          }
+        }
+        if (estado) {
+          if (sb.enviando) estado.textContent = "Enviando el tramo…";
+          else if (sb.inicio != null && sb.fin != null) estado.textContent = "Tramo de " + fmtReloj(sb.inicio) + " a " + fmtReloj(sb.fin);
+          else if (sb.inicio != null) estado.textContent = "Registrando desde " + fmtReloj(sb.inicio);
+          else estado.textContent = "";
+          estado.hidden = !estado.textContent;
         }
       }
       function pintarTipos() {
@@ -1306,6 +1381,7 @@
         if (pos == null) { $("#sb-aviso").textContent = "No veo la posición del vídeo."; $("#sb-aviso").hidden = false; return; }
         sb.inicio = pos; if (sb.fin != null && sb.fin <= sb.inicio) sb.fin = null;
         $("#sb-rango").textContent = "Inicio " + fmtReloj(sb.inicio) + " · Fin " + fmtReloj(sb.fin);
+        pintarLinea(sb.st);
       });
       $("#sb-fin").addEventListener("click", () => {
         const pos = sb.st && sb.st.pos;
@@ -1313,6 +1389,7 @@
         sb.fin = pos;
         if (sb.inicio == null) sb.inicio = Math.max(0, pos - 1);
         $("#sb-rango").textContent = "Inicio " + fmtReloj(sb.inicio) + " · Fin " + fmtReloj(sb.fin);
+        pintarLinea(sb.st);
       });
       $("#sb-enviar").addEventListener("click", () => {
         if (sb.inicio == null || sb.fin == null) {
@@ -1323,7 +1400,14 @@
         if (!confirm(txt)) return;
         const body = { accion: "enviar", inicio: sb.inicio, fin: sb.fin, categoria: sb.cat, confirmar: true };
         if (sb.st && sb.st.cerca) body.forzar = true;
-        sbAccion(body).then((st) => { if (st && st.enviado) { sb.inicio = null; sb.fin = null; pintarSB(st); } });
+        sb.enviando = true;
+        pintarLinea(sb.st);
+        sbAccion(body).then((st) => {
+          sb.enviando = false;
+          if (st && st.enviado) { sb.inicio = null; sb.fin = null; }
+          if (st) pintarSB(st);
+          else pintarLinea(sb.st);
+        }).catch(() => { sb.enviando = false; pintarLinea(sb.st); });
       });
       function sbVotar(uuid, tipo) {
         const ok = tipo === 1 ? "¿Votar a favor de este reporte?" : "¿Votar en contra de este reporte?";
@@ -1657,6 +1741,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.89"></script>
+    <script src="/logo.js?v=0.90"></script>
   </body>
 </html>
