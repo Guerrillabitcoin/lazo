@@ -45,7 +45,7 @@ def _agente() -> str:
             return "LaZoo/" + v
     except OSError:
         pass
-    return "LaZoo/0.91"
+    return "LaZoo/0.92"
 
 
 AGENTE = _agente()
@@ -486,7 +486,14 @@ class Reportes:
         foto = self._foto()
         vid = str(body.get("video") or foto.get("video") or "")
         if not P._ID.fullmatch(vid or ""):
-            raise ValueError("No veo el vídeo de YouTube")
+            if foto.get("titulo") or foto.get("pos") is not None:
+                raise ValueError(
+                    "No pude saber qué vídeo es. Sal de pantalla completa en el PC y prueba otra vez. "
+                    "No hace falta abrir el Panel."
+                )
+            raise ValueError(
+                "No veo el vídeo de YouTube en este PC. Ábrelo ahí (no hace falta abrir el Panel)."
+            )
         dur = float(foto.get("duracion") or body.get("duracion") or 0)
         ini, fin, cat = validar_envio(body.get("inicio"), body.get("fin"), body.get("categoria"),
                                       body.get("confirmar"), dur)
@@ -669,6 +676,7 @@ def _pedir_red(url: str, metodo: str = "POST", payload: dict | None = None,
 
 
 def _foto_video() -> dict[str, Any]:
+    """Posición y título del reproductor; el id, aunque «Saltar patrocinios» esté apagado."""
     titulo, vid, pos, dur = "", "", None, 0.0
     try:
         import control
@@ -686,30 +694,49 @@ def _foto_video() -> dict[str, Any]:
     if not vid and titulo:
         vid = str(P.PATROCINIOS.titulos.get(P._limpio(titulo)) or "")
     if not vid:
-        vid = _leer_id(titulo, v.get("hwnd"))
+        # Preferimos la ventana de YouTube que está ahora, no un hwnd viejo de patrocinios.
+        vid = _leer_id(titulo, None) or _leer_id(titulo, v.get("hwnd"))
     return {"video": vid, "titulo": titulo, "pos": pos, "duracion": dur}
 
 
 def _leer_id(titulo: str, hwnd: Any) -> str:
-    """Lee el id en la barra del navegador, sin traer la ventana delante."""
+    """Lee el id en la barra del navegador, sin traer la ventana delante.
+
+    Si el hwnd no sirve (pantalla completa, ventana distinta), prueba la
+    ventana de YouTube que control.py ve ahora, igual que «Seguir en el móvil».
+    """
     try:
         import mando
-        h = str(hwnd or "")
-        if not h.isdigit():
+        candidatos: list[str] = []
+        h0 = str(hwnd or "")
+        if h0.isdigit():
+            candidatos.append(h0)
+        try:
             import control
             with control._lock:
                 row = control._find_youtube_unlocked()
-            if not row:
-                return ""
-            h = str(row.get("id") or "")
-            titulo = titulo or str(row.get("title") or "")
-        if not h.isdigit():
-            return ""
-        url = mando.Mando().direccion(h)
-        vid = P.video_id(url or "") or ""
-        if vid and titulo:
-            P.PATROCINIOS._recuerda(P._limpio(titulo), vid)
-        return vid
+            if row:
+                h2 = str(row.get("id") or "")
+                if h2.isdigit() and h2 not in candidatos:
+                    # La ventana actual primero, para no leer un hwnd de otro vídeo.
+                    candidatos.insert(0, h2)
+                titulo = titulo or str(row.get("title") or "")
+        except Exception:
+            pass
+        for h in candidatos:
+            try:
+                url = mando.Mando().direccion(h)
+            except Exception:
+                url = ""
+            vid = P.video_id(url or "") or ""
+            if vid:
+                if titulo:
+                    try:
+                        P.PATROCINIOS._recuerda(P._limpio(titulo), vid)
+                    except Exception:
+                        pass
+                return vid
+        return ""
     except Exception:
         return ""
 

@@ -761,6 +761,7 @@ button.lapiz { flex: none; width: 44px; min-height: 44px; padding: 0; font-size:
 .yt-sb-abrir { flex: 1; min-height: 48px; font-size: 17px; font-weight: 700; }
 #yt-sb-minutos { font-size: 13px; color: #c4b8aa; white-space: nowrap; }
 .yt-sb-flujo { margin-top: 12px; display: grid; gap: 8px; }
+.yt-sb-ahora { margin: 0; font-size: 13px; line-height: 1.4; color: #c4b8aa; }
 .yt-sb-vacio { margin: 0; font-size: 14px; line-height: 1.4; color: #f1e7dc; }
 .yt-sb-rango { margin: 0; font-variant-numeric: tabular-nums; font-size: 14px; }
 .yt-sb-tipos { display: flex; flex-wrap: wrap; gap: 6px; }

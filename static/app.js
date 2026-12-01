@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.91";
+const PAGE_VERSION = "0.92";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -4101,7 +4101,8 @@ if (ytPatrocinios) {
   }
 }
 
-/* 0.81: Reportar a SponsorBlock desde el móvil. El botón Reportar es lo primero; las marcas solo si hay. */
+/* 0.81: Reportar a SponsorBlock desde el móvil. El botón Reportar es lo primero; las marcas solo si hay.
+   0.92: inicio/fin/enviar funcionan solo con el teléfono (posición en vivo, askConfirm, el flujo encima de la ficha). */
 (function reportarSponsorBlock() {
   const abrir = document.querySelector("#yt-sb-abrir");
   const flujo = document.querySelector("#yt-sb-flujo");
@@ -4178,7 +4179,8 @@ if (ytPatrocinios) {
     if (min) min.textContent = "Has reportado: " + (st.minutos_texto || "0 min");
     const vacio = $("#yt-sb-vacio");
     if (vacio) {
-      if (!st.video) vacio.textContent = "Cuando suene un vídeo de YouTube, márcalo aquí: inicio, fin y tipo, y envía.";
+      if (!st.video && posParaMarcar(st) == null) vacio.textContent = "Cuando suene un vídeo de YouTube en el PC, márcalo aquí: inicio, fin y tipo, y envía. No hace falta abrir el Panel.";
+      else if (!st.video) vacio.textContent = "Veo el tiempo del vídeo, pero no su identificador. Si está en pantalla completa, sal de ella un momento y vuelve a marcar. No hace falta abrir el Panel.";
       else if (!st.hay_marcas) vacio.textContent = "Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.";
       else vacio.textContent = "Si ya hay un reporte cerca, te lo digo para no duplicarlo. Si no, marca el tuyo.";
     }
@@ -4263,50 +4265,99 @@ if (ytPatrocinios) {
       b.classList.toggle("elegida", b.dataset.cat === sb.cat);
     });
   }
-  function cargar() {
-    return api("/api/reportar", undefined, "GET").then(pintar).catch(() => {});
+  function aviso(txt) {
+    const a = $("#yt-sb-aviso");
+    if (a) { a.textContent = txt || ""; a.hidden = !txt; }
   }
-  function accion(body) {
-    return api("/api/reportar", body).then((st) => { pintar(st); return st; }).catch((err) => {
-      const aviso = $("#yt-sb-aviso");
-      if (aviso) { aviso.textContent = err.message || "No se pudo"; aviso.hidden = false; }
+  function posParaMarcar(st) {
+    st = st || sb.st || {};
+    if (typeof ytPosNow === "function" && ytPos && Number(ytPos.len) > 0) {
+      const p = ytPosNow();
+      if (typeof p === "number" && isFinite(p)) return p;
+    }
+    if (st.pos != null && st.pos !== "" && isFinite(Number(st.pos))) return Number(st.pos);
+    return null;
+  }
+  function pintarAhora() {
+    const el = $("#yt-sb-ahora");
+    if (!el) return;
+    const st = sb.st || {};
+    const pos = posParaMarcar(st);
+    const tituloUi = (($("#yt-title") && $("#yt-title").textContent) || "").trim();
+    const tit = st.titulo || (tituloUi && tituloUi !== "YouTube" ? tituloUi : "");
+    if (tit && pos != null) el.textContent = tit + " · ahora " + reloj(pos);
+    else if (tit) el.textContent = tit;
+    else if (pos != null) el.textContent = "Ahora " + reloj(pos) + " (el vídeo está en el PC; no hace falta abrir el Panel).";
+    else el.textContent = "El vídeo se ve en el PC; no hace falta abrir el Panel.";
+  }
+  function cargar() {
+    const ini = sb.inicio, fin = sb.fin;
+    return api("/api/reportar", undefined, "GET").then((st) => {
+      sb.inicio = ini;
+      sb.fin = fin;
+      pintar(st);
+      pintarAhora();
+      return st;
+    }).catch((err) => {
+      if (sb.abierto) aviso(err.message || "No pude leer el vídeo del PC.");
     });
   }
-  function votar(uuid, tipo) {
-    const ok = tipo === 1 ? "¿Votar a favor de este reporte?" : "¿Votar en contra de este reporte?";
-    if (!confirm(ok)) return;
+  function accion(body) {
+    return api("/api/reportar", body).then((st) => { pintar(st); pintarAhora(); return st; }).catch((err) => {
+      aviso(err.message || "No se pudo");
+    });
+  }
+  async function votar(uuid, tipo) {
+    const titulo = tipo === 1 ? "¿Votar a favor de este reporte?" : "¿Votar en contra de este reporte?";
+    const ok = await askConfirm(titulo, "El voto se envía a SponsorBlock desde este PC.", tipo === 1 ? "Votar a favor" : "Votar en contra");
+    if (!ok) return;
     accion({ accion: "votar", uuid, tipo, confirmar: true });
+  }
+  async function marcar(cual) {
+    aviso("");
+    try { await cargar(); } catch (_) {}
+    const pos = posParaMarcar();
+    if (pos == null) {
+      aviso("No veo la posición del vídeo en el PC. Pon YouTube en marcha ahí (no hace falta abrir el Panel).");
+      return;
+    }
+    if (cual === "inicio") {
+      sb.inicio = pos;
+      if (sb.fin != null && sb.fin <= sb.inicio) sb.fin = null;
+    } else {
+      sb.fin = pos;
+      if (sb.inicio == null) sb.inicio = Math.max(0, pos - 1);
+    }
+    const rango = $("#yt-sb-rango");
+    if (rango) rango.textContent = "Inicio " + reloj(sb.inicio) + " · Fin " + reloj(sb.fin);
+    pintarAhora();
   }
   abrir.addEventListener("click", () => {
     sb.abierto = !sb.abierto;
     flujo.hidden = !sb.abierto;
     abrir.setAttribute("aria-expanded", sb.abierto ? "true" : "false");
-    if (sb.abierto) cargar();
+    if (sb.abierto) {
+      cargar();
+      try { flujo.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) {}
+    }
   });
   $("#yt-sb-atras").addEventListener("click", () => accion({ accion: "atras", s: 5 }));
-  $("#yt-sb-inicio").addEventListener("click", () => {
-    const pos = sb.st && sb.st.pos;
-    if (pos == null) { const a = $("#yt-sb-aviso"); a.textContent = "No veo la posición del vídeo."; a.hidden = false; return; }
-    sb.inicio = pos; if (sb.fin != null && sb.fin <= sb.inicio) sb.fin = null;
-    $("#yt-sb-rango").textContent = "Inicio " + reloj(sb.inicio) + " · Fin " + reloj(sb.fin);
-  });
-  $("#yt-sb-fin").addEventListener("click", () => {
-    const pos = sb.st && sb.st.pos;
-    if (pos == null) { const a = $("#yt-sb-aviso"); a.textContent = "No veo la posición del vídeo."; a.hidden = false; return; }
-    sb.fin = pos;
-    if (sb.inicio == null) sb.inicio = Math.max(0, pos - 1);
-    $("#yt-sb-rango").textContent = "Inicio " + reloj(sb.inicio) + " · Fin " + reloj(sb.fin);
-  });
-  $("#yt-sb-enviar").addEventListener("click", () => {
+  $("#yt-sb-inicio").addEventListener("click", () => { marcar("inicio"); });
+  $("#yt-sb-fin").addEventListener("click", () => { marcar("fin"); });
+  $("#yt-sb-enviar").addEventListener("click", async () => {
     if (sb.inicio == null || sb.fin == null) {
-      const a = $("#yt-sb-aviso"); a.textContent = "Marca el inicio y el fin."; a.hidden = false; return;
+      aviso("Marca el inicio y el fin.");
+      return;
     }
     const nombre = ((sb.st && sb.st.categorias) || []).find((c) => c.id === sb.cat);
-    const txt = "¿Enviar de " + reloj(sb.inicio) + " a " + reloj(sb.fin) + " como «" + ((nombre && nombre.nombre) || sb.cat) + "» a SponsorBlock?";
-    if (!confirm(txt)) return;
+    const txt = "Se enviará de " + reloj(sb.inicio) + " a " + reloj(sb.fin) + " como «" + ((nombre && nombre.nombre) || sb.cat) + "». El envío lo hace este PC; no hace falta abrir el Panel.";
+    const ok = await askConfirm("¿Enviar a SponsorBlock?", txt, "Enviar");
+    if (!ok) return;
     const body = { accion: "enviar", inicio: sb.inicio, fin: sb.fin, categoria: sb.cat, confirmar: true };
     if (sb.st && sb.st.cerca) body.forzar = true;
-    accion(body).then((st) => { if (st && st.enviado) { sb.inicio = null; sb.fin = null; pintar(st); } });
+    if (sb.st && sb.st.video) body.video = sb.st.video;
+    if (sb.st && sb.st.duracion) body.duracion = sb.st.duracion;
+    accion(body).then((st) => { if (st && st.enviado) { sb.inicio = null; sb.fin = null; pintar(st); pintarAhora(); } });
   });
   const ver = $("#yt-sb-ver");
   if (ver) {
@@ -4336,5 +4387,8 @@ if (ytPatrocinios) {
     const view = document.querySelector("#view-youtube");
     if (view && !view.hidden) cargar();
   }, 4000);
+  setInterval(() => {
+    if (sb.abierto) pintarAhora();
+  }, 500);
   cargar().then(() => accion({ accion: "ficha" }));
 })();

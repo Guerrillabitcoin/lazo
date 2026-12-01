@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>LaZoo 0.91</title>
-    <link rel="stylesheet" href="/app.css?v=0.91" />
+    <title>LaZoo 0.92</title>
+    <link rel="stylesheet" href="/app.css?v=0.92" />
     <link rel="icon" type="image/svg+xml" href="/img/infinito-naranja.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/img/icono-192.png" />
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
@@ -27,7 +27,7 @@
       <header id="status" class="top" data-link="off">
         <div class="brand-col">
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.91</p>
+          <p class="ver">0.92</p>
         </div>
         <div class="status-copy">
           <p id="link-label">Sin conexión</p>
@@ -220,6 +220,22 @@
                 <button type="button" class="primary yt-sb-abrir" id="yt-sb-abrir">Reportar</button>
                 <span id="yt-sb-minutos">Has reportado: 0 min</span>
               </div>
+              <div class="yt-sb-flujo" id="yt-sb-flujo" hidden>
+                <p class="yt-sb-ahora" id="yt-sb-ahora">El vídeo se ve en el PC; no hace falta abrir el Panel.</p>
+                <p class="yt-sb-vacio" id="yt-sb-vacio">Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.</p>
+                <div class="split three">
+                  <button type="button" id="yt-sb-atras">Atrás 5 s</button>
+                  <button type="button" id="yt-sb-inicio">Marcar inicio</button>
+                  <button type="button" id="yt-sb-fin">Marcar fin</button>
+                </div>
+                <p class="yt-sb-rango" id="yt-sb-rango">Inicio — · Fin —</p>
+                <p class="mini-label">Tipo de tramo</p>
+                <div class="yt-sb-tipos" id="yt-sb-tipos"></div>
+                <p class="yt-sb-aviso" id="yt-sb-aviso" hidden></p>
+                <div class="yt-sb-cerca" id="yt-sb-cerca" hidden></div>
+                <button type="button" class="primary" id="yt-sb-enviar">Enviar a SponsorBlock</button>
+              </div>
+              <p class="yt-sb-pregunta" id="yt-sb-pregunta" hidden></p>
               <div class="yt-sb-ficha" id="yt-sb-ficha">
                 <p class="yt-sb-ficha-aviso" id="yt-sb-ficha-aviso">Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.</p>
                 <p class="yt-sb-ficha-visto" id="yt-sb-ficha-visto" hidden></p>
@@ -232,21 +248,6 @@
                 <p class="mini-label">Tus reportes</p>
                 <ul id="yt-sb-hist" class="yt-sb-hist"></ul>
                 <p class="yt-sb-hist-vacio" id="yt-sb-hist-vacio">Aún no has reportado ningún tramo.</p>
-              </div>
-              <p class="yt-sb-pregunta" id="yt-sb-pregunta" hidden></p>
-              <div class="yt-sb-flujo" id="yt-sb-flujo" hidden>
-                <p class="yt-sb-vacio" id="yt-sb-vacio">Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.</p>
-                <div class="split">
-                  <button type="button" id="yt-sb-atras">Atrás 5 s</button>
-                  <button type="button" id="yt-sb-inicio">Marcar inicio</button>
-                  <button type="button" id="yt-sb-fin">Marcar fin</button>
-                </div>
-                <p class="yt-sb-rango" id="yt-sb-rango">Inicio — · Fin —</p>
-                <p class="mini-label">Tipo de tramo</p>
-                <div class="yt-sb-tipos" id="yt-sb-tipos"></div>
-                <p class="yt-sb-aviso" id="yt-sb-aviso" hidden></p>
-                <div class="yt-sb-cerca" id="yt-sb-cerca" hidden></div>
-                <button type="button" class="primary" id="yt-sb-enviar">Enviar a SponsorBlock</button>
               </div>
             </div>
             <p class="mini-label">Saltar en el vídeo</p>
@@ -548,8 +549,8 @@
         </div>
       </section>
     </main>
-    <script src="/logo.js?v=0.91"></script>
-    <script src="/seal.js?v=0.91"></script>
-    <script src="/app.js?v=0.91"></script>
+    <script src="/logo.js?v=0.92"></script>
+    <script src="/seal.js?v=0.92"></script>
+    <script src="/app.js?v=0.92"></script>
   </body>
 </html>
