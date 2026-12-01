@@ -197,14 +197,14 @@ class PowerShellReal(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.92")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.92")
+        self.assertEqual(lazo.VERSION, "0.93")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.93")
         apk = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionCode="67"', apk)
         self.assertIn('android:versionName="4"', apk)
-        self.assertIn('const PAGE_VERSION = "0.92"', JS)
-        self.assertIn("<title>LaZoo 0.92</title>", HTML)
-        self.assertIn("# LaZoo 0.92", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn('const PAGE_VERSION = "0.93"', JS)
+        self.assertIn("<title>LaZoo 0.93</title>", HTML)
+        self.assertIn("# LaZoo 0.93", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("## Estado (0.61)", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 
 

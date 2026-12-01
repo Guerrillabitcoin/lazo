@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.92";
+const PAGE_VERSION = "0.93";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -4102,12 +4102,13 @@ if (ytPatrocinios) {
 }
 
 /* 0.81: Reportar a SponsorBlock desde el móvil. El botón Reportar es lo primero; las marcas solo si hay.
-   0.92: inicio/fin/enviar funcionan solo con el teléfono (posición en vivo, askConfirm, el flujo encima de la ficha). */
+   0.92: inicio/fin/enviar funcionan solo con el teléfono (posición en vivo, askConfirm, el flujo encima de la ficha).
+   0.93: al marcar el fin, si ya eligió el tipo se confirma y envía; si no, se lo pide y luego lo manda. */
 (function reportarSponsorBlock() {
   const abrir = document.querySelector("#yt-sb-abrir");
   const flujo = document.querySelector("#yt-sb-flujo");
   if (!abrir || !flujo) return;
-  const sb = { inicio: null, fin: null, cat: "sponsor", st: null, tipos: false, abierto: false };
+  const sb = { inicio: null, fin: null, cat: "sponsor", catElegida: false, esperandoTipo: false, st: null, tipos: false, abierto: false };
   const $ = (id) => document.querySelector(id);
   const reloj = (s) => {
     if (s == null || s === "") return "—";
@@ -4192,7 +4193,7 @@ if (ytPatrocinios) {
         b.type = "button";
         b.dataset.cat = c.id;
         b.textContent = c.nombre;
-        b.addEventListener("click", () => { sb.cat = c.id; pintarTipos(); });
+        b.addEventListener("click", () => { elegirTipo(c.id); });
         tipos.appendChild(b);
       });
       sb.tipos = true;
@@ -4262,7 +4263,56 @@ if (ytPatrocinios) {
   }
   function pintarTipos() {
     document.querySelectorAll("#yt-sb-tipos [data-cat]").forEach((b) => {
-      b.classList.toggle("elegida", b.dataset.cat === sb.cat);
+      b.classList.toggle("elegida", sb.catElegida && b.dataset.cat === sb.cat);
+    });
+  }
+  function nombreTipo() {
+    const nombre = ((sb.st && sb.st.categorias) || []).find((c) => c.id === sb.cat);
+    return (nombre && nombre.nombre) || sb.cat;
+  }
+  function pedirTipo() {
+    sb.esperandoTipo = true;
+    aviso("Elige el tipo de tramo (anuncio, intro u otro) y lo enviamos.");
+    const tipos = $("#yt-sb-tipos");
+    if (tipos) {
+      try { tipos.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) {}
+    }
+  }
+  function elegirTipo(id) {
+    sb.cat = id;
+    sb.catElegida = true;
+    pintarTipos();
+    if (sb.esperandoTipo && sb.inicio != null && sb.fin != null) {
+      sb.esperandoTipo = false;
+      aviso("");
+      enviarConConfirmacion();
+    }
+  }
+  async function enviarConConfirmacion() {
+    if (sb.inicio == null || sb.fin == null) {
+      aviso("Marca el inicio y el fin.");
+      return;
+    }
+    if (!sb.catElegida) {
+      pedirTipo();
+      return;
+    }
+    const txt = "Se enviará de " + reloj(sb.inicio) + " a " + reloj(sb.fin) + " como «" + nombreTipo() + "». El envío lo hace este PC; no hace falta abrir el Panel.";
+    const ok = await askConfirm("¿Enviar a SponsorBlock?", txt, "Enviar");
+    if (!ok) return;
+    const body = { accion: "enviar", inicio: sb.inicio, fin: sb.fin, categoria: sb.cat, confirmar: true };
+    if (sb.st && sb.st.cerca) body.forzar = true;
+    if (sb.st && sb.st.video) body.video = sb.st.video;
+    if (sb.st && sb.st.duracion) body.duracion = sb.st.duracion;
+    return accion(body).then((st) => {
+      if (st && st.enviado) {
+        sb.inicio = null;
+        sb.fin = null;
+        sb.esperandoTipo = false;
+        pintar(st);
+        pintarAhora();
+      }
+      return st;
     });
   }
   function aviso(txt) {
@@ -4323,7 +4373,10 @@ if (ytPatrocinios) {
     }
     if (cual === "inicio") {
       sb.inicio = pos;
-      if (sb.fin != null && sb.fin <= sb.inicio) sb.fin = null;
+      if (sb.fin != null && sb.fin <= sb.inicio) {
+        sb.fin = null;
+        sb.esperandoTipo = false;
+      }
     } else {
       sb.fin = pos;
       if (sb.inicio == null) sb.inicio = Math.max(0, pos - 1);
@@ -4331,6 +4384,10 @@ if (ytPatrocinios) {
     const rango = $("#yt-sb-rango");
     if (rango) rango.textContent = "Inicio " + reloj(sb.inicio) + " · Fin " + reloj(sb.fin);
     pintarAhora();
+    if (cual === "fin") {
+      if (sb.catElegida) await enviarConConfirmacion();
+      else pedirTipo();
+    }
   }
   abrir.addEventListener("click", () => {
     sb.abierto = !sb.abierto;
@@ -4344,21 +4401,7 @@ if (ytPatrocinios) {
   $("#yt-sb-atras").addEventListener("click", () => accion({ accion: "atras", s: 5 }));
   $("#yt-sb-inicio").addEventListener("click", () => { marcar("inicio"); });
   $("#yt-sb-fin").addEventListener("click", () => { marcar("fin"); });
-  $("#yt-sb-enviar").addEventListener("click", async () => {
-    if (sb.inicio == null || sb.fin == null) {
-      aviso("Marca el inicio y el fin.");
-      return;
-    }
-    const nombre = ((sb.st && sb.st.categorias) || []).find((c) => c.id === sb.cat);
-    const txt = "Se enviará de " + reloj(sb.inicio) + " a " + reloj(sb.fin) + " como «" + ((nombre && nombre.nombre) || sb.cat) + "». El envío lo hace este PC; no hace falta abrir el Panel.";
-    const ok = await askConfirm("¿Enviar a SponsorBlock?", txt, "Enviar");
-    if (!ok) return;
-    const body = { accion: "enviar", inicio: sb.inicio, fin: sb.fin, categoria: sb.cat, confirmar: true };
-    if (sb.st && sb.st.cerca) body.forzar = true;
-    if (sb.st && sb.st.video) body.video = sb.st.video;
-    if (sb.st && sb.st.duracion) body.duracion = sb.st.duracion;
-    accion(body).then((st) => { if (st && st.enviado) { sb.inicio = null; sb.fin = null; pintar(st); pintarAhora(); } });
-  });
+  $("#yt-sb-enviar").addEventListener("click", () => { enviarConConfirmacion(); });
   const ver = $("#yt-sb-ver");
   if (ver) {
     ver.addEventListener("click", (ev) => {

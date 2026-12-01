@@ -1,4 +1,4 @@
-# LaZoo 0.92
+# LaZoo 0.93
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.93:** en el móvil, al pulsar «Marcar fin», si ya elegiste el tipo (anuncio, intro u otro) LaZoo te pide confirmación y envía el tramo. Si aún no lo has elegido, te lo pide en el teléfono y, al tocarlo, confirma y lo manda. El tipo que sale marcado de serie no cuenta hasta que lo pulses. Si cancelas, puedes enviar a mano con el botón. El envío lo sigue haciendo el PC. La App no cambia (sigue siendo la App 4).
 
 **Novedad 0.92:** en el móvil, reportar un tramo a SponsorBlock (marcar inicio, fin y enviar) funciona solo con el teléfono, sin abrir el Panel del PC. Usa la posición en vivo del vídeo, el diálogo de confirmación de la app (el del navegador fallaba en algunos móviles) y avisa con claridad si el PC no ve el vídeo o está en pantalla completa. El envío lo sigue haciendo el PC. La App no cambia (sigue siendo la App 4).
 
