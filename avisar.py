@@ -41,7 +41,7 @@ def _agente() -> str:
             return "LaZoo/" + v
     except OSError:
         pass
-    return "LaZoo/0.93"
+    return "LaZoo/0.94"
 
 
 AGENTE = _agente()

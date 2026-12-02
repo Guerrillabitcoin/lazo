@@ -1,4 +1,5 @@
-"""LaZoo 0.88: reportar tramos a SponsorBlock y ver el usuario público.
+"""LaZoo 0.88–0.94: reportar tramos a SponsorBlock, ver el usuario público
+y comprobar si un envío aparece en la base oficial.
 
 El caso habitual son vídeos (a menudo en español) con pocos reportes o ninguno:
 lo primero es «Reportar» (inicio, atrás 5 s, fin, tipo y confirmar). Las marcas
@@ -25,12 +26,14 @@ from typing import Any, Callable
 import patrocinios as P
 
 API_ENVIAR = "https://sponsor.ajay.app/api/skipSegments"
+API_INFO_TRAMO = "https://sponsor.ajay.app/api/segmentInfo"
 API_VOTAR = "https://sponsor.ajay.app/api/voteOnSponsorTime"
 API_INFO = "https://sponsor.ajay.app/api/userInfo"
 API_GET_NOMBRE = "https://sponsor.ajay.app/api/getUsername"
 API_SET_NOMBRE = "https://sponsor.ajay.app/api/setUsername"
 FICHA_BASE = "https://sb.ltn.fi/userid/"
 FICHA_NOMBRE_BASE = "https://sb.ltn.fi/username/"
+FICHA_VIDEO_BASE = "https://sb.ltn.fi/video/"
 HASH_VECES = 5000
 NOMBRE_MIN = 2
 NOMBRE_MAX = 32
@@ -45,7 +48,7 @@ def _agente() -> str:
             return "LaZoo/" + v
     except OSError:
         pass
-    return "LaZoo/0.93"
+    return "LaZoo/0.94"
 
 
 AGENTE = _agente()
@@ -53,8 +56,24 @@ USER_ID_LEN = 36
 CERCA = 3.0          # s: un reporte existente cuya entrada está cerca
 REBOBINAR = 5.0
 MIN_TRAMO = 1.0
+MARGEN_COMPROBAR = 0.5  # s: casar inicio/fin con la base si no hay UUID
 MAX_HIST = 200
 MIN_ENTRE_ENVIOS = 2.0
+ESTADO_ENVIADO = "enviado"
+ESTADO_EN_BASE = "en_base"
+ESTADO_AUN_NO = "aun_no"
+ESTADO_ERROR = "error"
+ESTADOS_TEXTO = {
+    ESTADO_ENVIADO: "Enviado",
+    ESTADO_EN_BASE: "En la base",
+    ESTADO_AUN_NO: "Aún no aparece",
+    ESTADO_ERROR: "No se pudo comprobar",
+}
+AVISOS_COMPROBAR = {
+    ESTADO_EN_BASE: "Este tramo ya aparece en la base de SponsorBlock.",
+    ESTADO_AUN_NO: "Aún no aparece en la base. La web pública puede tardar más.",
+    ESTADO_ERROR: "No se pudo comprobar. Prueba otra vez en un momento.",
+}
 PREGUNTA_S = 25.0    # «¿Estaba bien?» tras un salto automático
 ARCHIVO = "reportes.json"
 
@@ -273,6 +292,17 @@ def entrada_publica(entrada: dict[str, Any] | None) -> dict[str, Any] | None:
     uuid = str(entrada.get("uuid") or "")[:80]
     if uuid:
         out["uuid"] = uuid
+    estado = estado_de(entrada)
+    out["estado"] = estado
+    out["estado_texto"] = ESTADOS_TEXTO[estado]
+    try:
+        if entrada.get("comprobado_t") is not None:
+            out["comprobado_t"] = round(float(entrada.get("comprobado_t") or 0), 1)
+    except (TypeError, ValueError):
+        pass
+    url_sb = url_video_sb(out["video"])
+    if url_sb:
+        out["url_sb"] = url_sb
     return out
 
 
@@ -358,11 +388,138 @@ def apuntar_envio(inicio: float, fin: float, categoria: str, video: str, titulo:
         "fin": round(float(fin), 2),
         "seg": round(seg, 2),
         "uuid": str(uuid or "")[:80],
+        "estado": ESTADO_ENVIADO,
     })
     d["entradas"] = entradas[:MAX_HIST]
     d["user_id"] = uid
     _escribir(d, ruta)
     return registro_publico(d)
+
+
+def estado_de(entrada: dict[str, Any] | None) -> str:
+    """Estado visible: si aún no se ha comprobado, cuenta como enviado."""
+    e = str((entrada or {}).get("estado") or "").strip()
+    if e in ESTADOS_TEXTO:
+        return e
+    return ESTADO_ENVIADO
+
+
+def url_video_sb(video: str) -> str:
+    """Enlace público al vídeo en SB Browser (no es el identificador privado)."""
+    vid = str(video or "")[:11]
+    if P._ID.fullmatch(vid or ""):
+        return FICHA_VIDEO_BASE + vid
+    return ""
+
+
+def _campos_iguales(entrada: dict[str, Any], body: dict[str, Any]) -> bool:
+    try:
+        if body.get("t") is not None and abs(float(entrada.get("t") or 0) - float(body.get("t"))) > 0.15:
+            return False
+        if body.get("video"):
+            if str(entrada.get("video") or "")[:11] != str(body.get("video") or "")[:11]:
+                return False
+        if body.get("inicio") is not None and abs(float(entrada.get("inicio") or 0) - float(body.get("inicio"))) > 0.05:
+            return False
+        if body.get("fin") is not None and abs(float(entrada.get("fin") or 0) - float(body.get("fin"))) > 0.05:
+            return False
+        if body.get("categoria") and str(entrada.get("categoria") or "") != str(body.get("categoria") or ""):
+            return False
+    except (TypeError, ValueError):
+        return False
+    return (body.get("t") is not None
+            or (body.get("video") and body.get("inicio") is not None and body.get("fin") is not None))
+
+
+def encontrar_entrada(data: dict[str, Any] | None, body: dict[str, Any] | None
+                      ) -> tuple[int | None, dict[str, Any] | None]:
+    """Localiza una fila del historial por UUID o por vídeo, hora y rango."""
+    entradas = list((data or {}).get("entradas") or [])
+    body = body or {}
+    uuid = str(body.get("uuid") or "")[:80]
+    if uuid:
+        for i, e in enumerate(entradas):
+            if isinstance(e, dict) and str(e.get("uuid") or "")[:80] == uuid:
+                return i, e
+    for i, e in enumerate(entradas):
+        if isinstance(e, dict) and _campos_iguales(e, body):
+            return i, e
+    return None, None
+
+
+def apuntar_comprobacion(indice: int, estado: str, ahora: float, uuid: str = "",
+                         data: dict[str, Any] | None = None,
+                         ruta: Path | None = None) -> dict[str, Any]:
+    """Guarda el resultado de una comprobación, sin el identificador privado."""
+    d = dict(data) if data is not None else _leer(ruta)
+    entradas = list(d.get("entradas") or [])
+    if indice < 0 or indice >= len(entradas) or not isinstance(entradas[indice], dict):
+        raise ValueError("No encuentro ese reporte")
+    if estado not in ESTADOS_TEXTO:
+        estado = ESTADO_ERROR
+    e = dict(entradas[indice])
+    e["estado"] = estado
+    e["comprobado_t"] = round(float(ahora), 1)
+    if uuid:
+        e["uuid"] = str(uuid)[:80]
+    entradas[indice] = e
+    d["entradas"] = entradas
+    _escribir(d, ruta)
+    return d
+
+
+def _lista_api(res: Any) -> list[dict[str, Any]]:
+    if isinstance(res, list):
+        return [x for x in res if isinstance(x, dict)]
+    if isinstance(res, dict) and res:
+        # segmentInfo a veces devuelve un solo objeto; {} es 404 o cuerpo vacío.
+        if any(k in res for k in ("UUID", "uuid", "segment", "startTime", "category", "categoria")):
+            return [res]
+    return []
+
+
+def _tramo_api(item: dict[str, Any]) -> dict[str, Any] | None:
+    """Normaliza un tramo de segmentInfo o skipSegments."""
+    if not isinstance(item, dict):
+        return None
+    cat = str(item.get("category") or item.get("categoria") or "")
+    uuid = str(item.get("UUID") or item.get("uuid") or "")[:80]
+    ini = item.get("inicio")
+    fin = item.get("fin")
+    if ini is None or fin is None:
+        if item.get("startTime") is not None or item.get("endTime") is not None:
+            ini, fin = item.get("startTime"), item.get("endTime")
+        else:
+            seg = item.get("segment")
+            if isinstance(seg, (list, tuple)) and len(seg) >= 2:
+                ini, fin = seg[0], seg[1]
+    try:
+        a, b = float(ini), float(fin)
+    except (TypeError, ValueError):
+        return None
+    return {"inicio": a, "fin": b, "categoria": cat, "uuid": uuid}
+
+
+def casar_tramo(res: Any, inicio: float, fin: float, categoria: str,
+                margen: float = MARGEN_COMPROBAR) -> dict[str, Any] | None:
+    """Busca un tramo de la misma categoría con inicio y fin cercanos."""
+    try:
+        a, b = float(inicio), float(fin)
+    except (TypeError, ValueError):
+        return None
+    cat = str(categoria or "")
+    mejor = None
+    dist = margen + 1
+    for item in _lista_api(res):
+        t = _tramo_api(item)
+        if not t:
+            continue
+        if cat and t["categoria"] and t["categoria"] != cat:
+            continue
+        d = max(abs(t["inicio"] - a), abs(t["fin"] - b))
+        if d <= margen and d < dist:
+            mejor, dist = t, d
+    return mejor
 
 
 def validar_envio(inicio: Any, fin: Any, categoria: Any, confirmar: Any,
@@ -531,6 +688,51 @@ class Reportes:
         st = self.status()
         st.update(pub, enviado=True, aviso="Enviado a SponsorBlock. Gracias.")
         return st
+
+    def comprobar(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Consulta la API oficial de SponsorBlock (solo al pulsar o tras un envío con UUID)."""
+        d = self._data()
+        indice, entrada = encontrar_entrada(d, body or {})
+        if entrada is None or indice is None:
+            raise ValueError("No encuentro ese reporte")
+        ahora = self.clock()
+        try:
+            encontrado, uuid_visto = self._buscar_en_base(entrada)
+            estado = ESTADO_EN_BASE if encontrado else ESTADO_AUN_NO
+        except ValueError:
+            estado = ESTADO_ERROR
+            uuid_visto = str(entrada.get("uuid") or "")[:80]
+        d = apuntar_comprobacion(indice, estado, ahora, uuid=uuid_visto, data=d, ruta=self.file)
+        pub = entrada_publica((d.get("entradas") or [None])[indice])
+        st = self.status()
+        if pub:
+            st["comprobado"] = pub
+        st["aviso"] = AVISOS_COMPROBAR.get(estado, ESTADOS_TEXTO[estado])
+        return st
+
+    def _buscar_en_base(self, entrada: dict[str, Any]) -> tuple[bool, str]:
+        """Devuelve (encontrado, uuid). Lanza ValueError si no se pudo hablar con la red."""
+        uuid = str(entrada.get("uuid") or "")[:80]
+        if uuid:
+            res = self._get(API_INFO_TRAMO, {"UUID": uuid})
+            lista = _lista_api(res)
+            if lista:
+                t = _tramo_api(lista[0]) or {}
+                return True, str(t.get("uuid") or uuid)[:80]
+            return False, uuid
+        vid = str(entrada.get("video") or "")[:11]
+        if not P._ID.fullmatch(vid or ""):
+            raise ValueError("No se pudo comprobar")
+        query = {
+            "videoID": vid,
+            "categories": json.dumps(list(P.CATEGORIAS)),
+        }
+        res = self._get(API_ENVIAR, query)
+        hit = casar_tramo(res, entrada.get("inicio"), entrada.get("fin"),
+                          str(entrada.get("categoria") or ""))
+        if hit:
+            return True, str(hit.get("uuid") or "")[:80]
+        return False, ""
 
     def votar(self, body: dict[str, Any]) -> dict[str, Any]:
         if body.get("confirmar") is not True:
@@ -801,6 +1003,8 @@ def hacer(body: dict[str, Any]) -> dict[str, Any]:
         return REPORTES.atras(body.get("s") if body.get("s") is not None else REBOBINAR)
     if acc == "enviar":
         return REPORTES.enviar(body)
+    if acc == "comprobar":
+        return REPORTES.comprobar(body)
     if acc == "votar":
         return REPORTES.votar(body)
     if acc in ("ficha", "usuario"):

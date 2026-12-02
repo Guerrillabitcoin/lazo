@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.93";
+const PAGE_VERSION = "0.94";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -4103,7 +4103,8 @@ if (ytPatrocinios) {
 
 /* 0.81: Reportar a SponsorBlock desde el móvil. El botón Reportar es lo primero; las marcas solo si hay.
    0.92: inicio/fin/enviar funcionan solo con el teléfono (posición en vivo, askConfirm, el flujo encima de la ficha).
-   0.93: al marcar el fin, si ya eligió el tipo se confirma y envía; si no, se lo pide y luego lo manda. */
+   0.93: al marcar el fin, si ya eligió el tipo se confirma y envía; si no, se lo pide y luego lo manda.
+   0.94: en «Tus reportes», estado del envío y botón para comprobarlo en la base. */
 (function reportarSponsorBlock() {
   const abrir = document.querySelector("#yt-sb-abrir");
   const flujo = document.querySelector("#yt-sb-flujo");
@@ -4167,7 +4168,36 @@ if (ytPatrocinios) {
         const vid = document.createElement("span");
         vid.className = "vid";
         vid.textContent = (e.titulo || e.video || "Vídeo") + " · " + (e.rango || "") + " · " + (e.duracion || "");
-        li.append(cuando, tipo, vid);
+        const filaEst = document.createElement("div");
+        filaEst.className = "estado-fila";
+        const estado = document.createElement("span");
+        estado.className = "estado" + (e.estado ? (" " + e.estado) : "");
+        estado.textContent = e.estado_texto || "Enviado";
+        estado.title = e.estado === "en_base" ? "Ya aparece en la base de SponsorBlock."
+          : e.estado === "aun_no" ? "Se comprobó y aún no aparece. La web pública puede tardar más."
+          : e.estado === "error" ? "No se pudo comprobar. Prueba otra vez."
+          : "LaZoo lo envió y lo guardó.";
+        filaEst.appendChild(estado);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sb-comprobar";
+        btn.textContent = "Comprobar";
+        btn.addEventListener("click", () => {
+          btn.disabled = true;
+          btn.textContent = "Comprobando…";
+          accion(cuerpoComprobar(e));
+        });
+        filaEst.appendChild(btn);
+        if (e.url_sb) {
+          const a = document.createElement("a");
+          a.className = "sb-ver-base";
+          a.href = e.url_sb;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = "Ver en SB Browser";
+          filaEst.appendChild(a);
+        }
+        li.append(cuando, tipo, vid, filaEst);
         lista.appendChild(li);
       });
       if (vacioH) vacioH.hidden = rows.length > 0;
@@ -4311,9 +4341,21 @@ if (ytPatrocinios) {
         sb.esperandoTipo = false;
         pintar(st);
         pintarAhora();
+        comprobarTrasEnvio(st);
       }
       return st;
     });
+  }
+  function cuerpoComprobar(e) {
+    const body = { accion: "comprobar", t: e.t, video: e.video, inicio: e.inicio, fin: e.fin, categoria: e.categoria };
+    if (e.uuid) body.uuid = e.uuid;
+    return body;
+  }
+  function comprobarTrasEnvio(st) {
+    if (!st || !st.enviado) return;
+    const fila = (Array.isArray(st.historial) ? st.historial : [])[0];
+    if (!fila || !fila.uuid) return;
+    accion(cuerpoComprobar(fila));
   }
   function aviso(txt) {
     const a = $("#yt-sb-aviso");

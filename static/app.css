@@ -791,3 +791,8 @@ button.lapiz { flex: none; width: 44px; min-height: 44px; padding: 0; font-size:
 .yt-sb-hist .tipo { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(224,122,61,0.18); color: #e07a3d; }
 .yt-sb-hist .vid { display: block; margin-top: 4px; overflow-wrap: anywhere; }
 .yt-sb-hist-vacio { margin: 0; font-size: 13px; color: #c4b8aa; }
+.yt-sb-hist .estado-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.yt-sb-hist .estado { font-size: 12px; color: #c4b8aa; }
+.yt-sb-hist .estado.en_base { color: #e07a3d; }
+.yt-sb-hist .sb-comprobar { min-height: 32px; padding: 0 10px; font-size: 13px; }
+.yt-sb-hist .sb-ver-base { font-size: 12px; color: #c4b8aa; }

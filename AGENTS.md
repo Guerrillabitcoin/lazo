@@ -58,6 +58,7 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 ## Estado (0.61)
 
+- 0.94 (rama `lazoo/comprobar-reportes`, encima de `2fd2bc2`; el dueño: verificación visible de que LaZoo envió el reporte y poder comprobarlo en la base). En «Tus reportes», estado (Enviado / En la base / Aún no aparece / No se pudo comprobar) y botón «Comprobar» contra la API oficial `sponsor.ajay.app` (`segmentInfo` o `skipSegments`). Se guarda la hora y el resultado, sin el userID privado. No hay sondeo al arrancar. APK sin cambios (App 4, `versionCode` 67). Pruebas: `test_v094.py`.
 - 0.93 (rama `lazoo/reportar-movil`, encima de `8cb1dcd`; el dueño: al marcar el fin en el móvil, si ya eligió el tipo confirmar y enviar; si no, pedirlo y mandarlo. El default de anuncio no cuenta como elección). APK sin cambios (App 4, `versionCode` 67).
 - 0.92 (rama `lazoo/reportar-movil`, encima de `45a5e42`; el dueño: el flujo de reportar a SponsorBlock en el móvil (inicio, fin y enviar) debe funcionar solo desde el teléfono, sin abrir el Panel). APK sin cambios (App 4, `versionCode` 67).
 - 0.91 (rama `lazoo/avisar-salto`, encima de `9aece77`; el dueño: opción en la pastilla de SponsorBlock para avisar del salto, desactivada de serie, con envío agrupado horas después y solo el identificador del corte). APK sin cambios (App 4, `versionCode` 67).
