@@ -508,8 +508,9 @@ class Linux:
         return out
 
     def orden(self, line: str) -> dict[str, Any]:
-        # "salta"/"ir" son MPRIS (no AT-SPI): no hace falta el hilo GLib.
-        # "mira"/"vol"/"url" sí tocan AT-SPI y deben ir por el hilo seguro.
+        # "salta"/"ir" son MPRIS (no AT-SPI). "mira" mezcla URL (AT-SPI) y sesiones
+        # (MPRIS): la URL va por el hilo seguro y playerctl queda fuera de GLib.
+        # "vol"/"url" solo AT-SPI.
         t0 = self.clock()
         try:
             cmd = json.loads(line)
@@ -523,6 +524,19 @@ class Linux:
             except Exception as exc:  # noqa: BLE001
                 out = {"ok": False, "error": type(exc).__name__}
                 out["ms"] = int((self.clock() - t0) * 1000)
+            return out
+        if c == "mira":
+            out: dict[str, Any] = {"ok": True, "texto": None}
+            try:
+                if cmd.get("url"):
+                    def leer_url() -> str:
+                        yt = self._yt()
+                        return barra_direcciones(self.t, yt[0]) if yt else ""
+                    out["url"] = self._atspi(leer_url)
+                out["sesiones"] = self.sesiones()
+            except Exception as exc:  # noqa: BLE001
+                out = {"ok": False, "error": type(exc).__name__}
+            out["ms"] = int((self.clock() - t0) * 1000)
             return out
         try:
             return self._atspi(lambda: self._orden(line))
