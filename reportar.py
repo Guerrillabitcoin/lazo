@@ -1,4 +1,4 @@
-"""LaZoo 0.88–0.94: reportar tramos a SponsorBlock, ver el usuario público
+"""LaZoo 0.88–0.95: reportar tramos a SponsorBlock, ver el usuario público
 y comprobar si un envío aparece en la base oficial.
 
 El caso habitual son vídeos (a menudo en español) con pocos reportes o ninguno:
@@ -48,7 +48,7 @@ def _agente() -> str:
             return "LaZoo/" + v
     except OSError:
         pass
-    return "LaZoo/0.94"
+    return "LaZoo/0.95"
 
 
 AGENTE = _agente()
@@ -60,19 +60,25 @@ MARGEN_COMPROBAR = 0.5  # s: casar inicio/fin con la base si no hay UUID
 MAX_HIST = 200
 MIN_ENTRE_ENVIOS = 2.0
 ESTADO_ENVIADO = "enviado"
+ESTADO_SIN_CONFIRMAR = "sin_confirmar"
 ESTADO_EN_BASE = "en_base"
 ESTADO_AUN_NO = "aun_no"
 ESTADO_ERROR = "error"
 ESTADOS_TEXTO = {
     ESTADO_ENVIADO: "Enviado",
+    ESTADO_SIN_CONFIRMAR: "Enviado sin confirmar",
     ESTADO_EN_BASE: "En la base",
     ESTADO_AUN_NO: "Aún no aparece",
     ESTADO_ERROR: "No se pudo comprobar",
 }
+AVISO_ENVIADO = "Enviado a SponsorBlock. Gracias."
+AVISO_SIN_CONFIRMAR = ("Se envió, pero SponsorBlock no confirmó el tramo. "
+                       "Pulsa «Comprobar» en un momento.")
 AVISOS_COMPROBAR = {
     ESTADO_EN_BASE: "Este tramo ya aparece en la base de SponsorBlock.",
     ESTADO_AUN_NO: "Aún no aparece en la base. La web pública puede tardar más.",
     ESTADO_ERROR: "No se pudo comprobar. Prueba otra vez en un momento.",
+    ESTADO_SIN_CONFIRMAR: AVISO_SIN_CONFIRMAR,
 }
 PREGUNTA_S = 25.0    # «¿Estaba bien?» tras un salto automático
 ARCHIVO = "reportes.json"
@@ -372,12 +378,15 @@ def registro_publico(data: dict[str, Any] | None = None) -> dict[str, Any]:
 
 def apuntar_envio(inicio: float, fin: float, categoria: str, video: str, titulo: str,
                   uuid: str = "", data: dict[str, Any] | None = None,
-                  ruta: Path | None = None, ahora: float | None = None) -> dict[str, Any]:
+                  ruta: Path | None = None, ahora: float | None = None,
+                  estado: str = ESTADO_ENVIADO) -> dict[str, Any]:
     d = dict(data) if data is not None else _leer(ruta)
     uid, d = asegurar_user_id(d, ruta)
     seg = max(0.0, float(fin) - float(inicio))
     d["segundos"] = max(0.0, float(d.get("segundos") or 0)) + seg
     d["n"] = max(0, int(d.get("n") or 0)) + 1
+    if estado not in ESTADOS_TEXTO:
+        estado = ESTADO_ENVIADO
     entradas = list(d.get("entradas") or [])
     entradas.insert(0, {
         "t": round(ahora if ahora is not None else time.time(), 1),
@@ -388,7 +397,7 @@ def apuntar_envio(inicio: float, fin: float, categoria: str, video: str, titulo:
         "fin": round(float(fin), 2),
         "seg": round(seg, 2),
         "uuid": str(uuid or "")[:80],
-        "estado": ESTADO_ENVIADO,
+        "estado": estado,
     })
     d["entradas"] = entradas[:MAX_HIST]
     d["user_id"] = uid
@@ -466,6 +475,15 @@ def apuntar_comprobacion(indice: int, estado: str, ahora: float, uuid: str = "",
     d["entradas"] = entradas
     _escribir(d, ruta)
     return d
+
+
+def uuid_de_respuesta(res: Any) -> str:
+    """UUID que devuelve POST /api/skipSegments (array u objeto). Vacío si no hay confirmación."""
+    if isinstance(res, list) and res and isinstance(res[0], dict):
+        return str(res[0].get("UUID") or res[0].get("uuid") or "")[:80]
+    if isinstance(res, dict):
+        return str(res.get("UUID") or res.get("uuid") or "")[:80]
+    return ""
 
 
 def _lista_api(res: Any) -> list[dict[str, Any]]:
@@ -678,15 +696,30 @@ class Reportes:
             payload["videoDuration"] = round(dur, 2)
         res = self._post(API_ENVIAR, payload, query=None)
         self._ultimo_envio = ahora
-        uuid = ""
-        if isinstance(res, list) and res and isinstance(res[0], dict):
-            uuid = str(res[0].get("UUID") or "")
-        elif isinstance(res, dict):
-            uuid = str(res.get("UUID") or "")
+        uuid = uuid_de_respuesta(res)
+        estado = ESTADO_ENVIADO
+        aviso = AVISO_ENVIADO
+        if not uuid:
+            # La API documenta un array con UUID. Si el 200 viene vacío o sin id,
+            # contrastamos con skipSegments antes de decir que quedó enviado.
+            try:
+                encontrado, uuid_visto = self._buscar_en_base({
+                    "video": vid, "inicio": ini, "fin": fin, "categoria": cat, "uuid": "",
+                })
+                if encontrado and uuid_visto:
+                    uuid = uuid_visto
+                    estado = ESTADO_ENVIADO
+                    aviso = AVISO_ENVIADO
+                else:
+                    estado = ESTADO_SIN_CONFIRMAR
+                    aviso = AVISO_SIN_CONFIRMAR
+            except ValueError:
+                estado = ESTADO_SIN_CONFIRMAR
+                aviso = AVISO_SIN_CONFIRMAR
         pub = apuntar_envio(ini, fin, cat, vid, str(foto.get("titulo") or ""),
-                            uuid=uuid, ruta=self.file, ahora=ahora)
+                            uuid=uuid, ruta=self.file, ahora=ahora, estado=estado)
         st = self.status()
-        st.update(pub, enviado=True, aviso="Enviado a SponsorBlock. Gracias.")
+        st.update(pub, enviado=True, aviso=aviso)
         return st
 
     def comprobar(self, body: dict[str, Any]) -> dict[str, Any]:

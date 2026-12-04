@@ -607,6 +607,13 @@ class LinuxTray:
         self.Gtk.main_quit()
 
     def run(self, open_panel: bool = True) -> int:
+        # 0.95: AT-SPI usa GLib por dentro; hay que registrar el bucle ANTES de
+        # arrancar hilos de YouTube (sigues/anuncios/patrocinios/mando).
+        try:
+            import linux_yt
+            linux_yt.registrar_glib(self.GLib)
+        except Exception as exc:  # noqa: BLE001
+            print(f"No pude registrar AT-SPI en el hilo del icono: {exc}", flush=True)
         # 0.83: el icono se crea ANTES del servidor. En 0.82, al crear el indicador
         # el vigilante del borde ya abría X11 en otro hilo y, en Python 3.14 (Ubuntu
         # 26.04), libayatana-appindicator moría con SIGSEGV.
@@ -617,6 +624,11 @@ class LinuxTray:
             self.indicator = None
         if not self.start_server():
             print("No pude arrancar LaZoo: el puerto está ocupado o falta un permiso.", flush=True)
+            try:
+                import linux_yt
+                linux_yt.quitar_glib()
+            except Exception:  # noqa: BLE001
+                pass
             return 1
         try:
             self.create()  # start_server (el de Windows) ya engancha _on_new
@@ -634,6 +646,11 @@ class LinuxTray:
         try:
             self.server.shutdown()
             self.server.server_close()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            import linux_yt
+            linux_yt.quitar_glib()
         except Exception:  # noqa: BLE001
             pass
         return 0

@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.94";
+const PAGE_VERSION = "0.95";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -4104,7 +4104,7 @@ if (ytPatrocinios) {
 /* 0.81: Reportar a SponsorBlock desde el móvil. El botón Reportar es lo primero; las marcas solo si hay.
    0.92: inicio/fin/enviar funcionan solo con el teléfono (posición en vivo, askConfirm, el flujo encima de la ficha).
    0.93: al marcar el fin, si ya eligió el tipo se confirma y envía; si no, se lo pide y luego lo manda.
-   0.94: en «Tus reportes», estado del envío y botón para comprobarlo en la base. */
+   0.95: estados de envío (aceptado / sin confirmar) y Comprobar en la base. */
 (function reportarSponsorBlock() {
   const abrir = document.querySelector("#yt-sb-abrir");
   const flujo = document.querySelector("#yt-sb-flujo");
@@ -4176,7 +4176,8 @@ if (ytPatrocinios) {
         estado.title = e.estado === "en_base" ? "Ya aparece en la base de SponsorBlock."
           : e.estado === "aun_no" ? "Se comprobó y aún no aparece. La web pública puede tardar más."
           : e.estado === "error" ? "No se pudo comprobar. Prueba otra vez."
-          : "LaZoo lo envió y lo guardó.";
+          : e.estado === "sin_confirmar" ? "Se envió, pero SponsorBlock no confirmó el tramo. Pulsa Comprobar."
+          : "LaZoo lo envió y SponsorBlock lo aceptó.";
         filaEst.appendChild(estado);
         const btn = document.createElement("button");
         btn.type = "button";

@@ -278,6 +278,7 @@
       #sb-hist .estado-fila { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
       #sb-hist .estado { font-size: 12px; color: var(--suave); }
       #sb-hist .estado.en_base { color: var(--naranja); }
+      #sb-hist .estado.sin_confirmar { color: #e0a33d; }
       #sb-hist .sb-comprobar { min-height: 28px; padding: 0 10px; font-size: 12px; }
       #sb-hist .sb-ver-base { font-size: 12px; color: var(--suave); }
     </style>
@@ -287,7 +288,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.94</p>
+          <p class="ver">0.95</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -1248,7 +1249,8 @@
           estado.title = e.estado === "en_base" ? "Ya aparece en la base de SponsorBlock."
             : e.estado === "aun_no" ? "Se comprobó y aún no aparece. La web pública puede tardar más."
             : e.estado === "error" ? "No se pudo comprobar. Prueba otra vez."
-            : "LaZoo lo envió y lo guardó.";
+            : e.estado === "sin_confirmar" ? "Se envió, pero SponsorBlock no confirmó el tramo. Pulsa Comprobar."
+            : "LaZoo lo envió y SponsorBlock lo aceptó.";
           filaEst.appendChild(estado);
           const btn = document.createElement("button");
           btn.type = "button";
@@ -1460,6 +1462,8 @@
         if (!confirm(txt)) return;
         const body = { accion: "enviar", inicio: sb.inicio, fin: sb.fin, categoria: sb.cat, confirmar: true };
         if (sb.st && sb.st.cerca) body.forzar = true;
+        if (sb.st && sb.st.video) body.video = sb.st.video;
+        if (sb.st && sb.st.duracion) body.duracion = sb.st.duracion;
         sb.enviando = true;
         pintarLinea(sb.st);
         sbAccion(body).then((st) => {
@@ -1802,6 +1806,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.94"></script>
+    <script src="/logo.js?v=0.95"></script>
   </body>
 </html>

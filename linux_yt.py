@@ -1,4 +1,4 @@
-"""LaZoo 0.67: lo de YouTube por accesibilidad, también en Linux.
+"""LaZoo 0.67–0.95: lo de YouTube por accesibilidad, también en Linux.
 
 En Windows, sigues.py, anuncios.py, patrocinios.py y mando.py hablan con un PowerShell oculto que
 usa UI Automation. En Linux este módulo contesta EXACTAMENTE lo mismo (los mismos diccionarios),
@@ -8,7 +8,9 @@ pero con las herramientas de Linux, así la lógica de cada función no cambia:
   `gir1.2-atspi-2.0`, que viene con el escritorio): encontrar y pulsar «Sí» en «¿Sigues ahí?»,
   «Saltar» en los anuncios, leer el volumen y el botón de silencio del reproductor y leer la
   barra de direcciones. Solo se leen nombres y se pulsa la acción del botón: sin cursor, sin
-  teclas, sin foco y sin JavaScript. Vale con X11 y con Wayland.
+  teclas, sin foco y sin JavaScript. Vale con X11 y con Wayland. libatspi usa GLib por
+  dentro: con la bandeja abierta, esas lecturas van por el hilo de GTK (`GLib.idle_add`,
+  como el portapapeles); sin bandeja, un hilo dedicado las serializa. El candado solo no basta.
 - MPRIS (`playerctl`, vía medios.py y control._mpris_seek): posición, duración, velocidad y el
   salto a un segundo exacto.
 
@@ -21,6 +23,7 @@ qué ve LaZoo. Nada de esto sale a internet (salvo SponsorBlock, que ya decide p
 from __future__ import annotations
 
 import json
+import queue
 import shutil
 import threading
 import subprocess
@@ -31,6 +34,109 @@ from typing import Any, Callable, Iterator
 MAX_NODOS = 8000      # nodos como mucho por búsqueda (una página de YouTube tiene miles)
 PROFUNDIDAD = 70
 NAVEGADORES = ("chrome", "chromium", "brave", "firefox", "edge", "opera", "vivaldi")
+ESPERA_ATSPI = 12.0   # s: tope al esperar al hilo de GLib o al dedicado
+
+# 0.95: AT-SPI/GLib no es seguro desde hilos de trabajo en paralelo al bucle GTK.
+_DISPATCHER: Callable[[Callable[[], Any], float], Any] | None = None
+_GLIB_HILO: int | None = None
+_DEDICADO_Q: queue.Queue | None = None
+_DEDICADO_T: threading.Thread | None = None
+_DEDICADO_LOCK = threading.Lock()
+
+
+def registrar_glib(GLib: Any) -> None:
+    """La bandeja registra el bucle GLib: a partir de aquí AT-SPI solo corre en ese hilo."""
+    global _DISPATCHER, _GLIB_HILO
+
+    def marcar() -> bool:
+        global _GLIB_HILO
+        _GLIB_HILO = threading.get_ident()
+        return False
+
+    try:
+        GLib.idle_add(marcar)
+    except Exception:  # noqa: BLE001
+        _GLIB_HILO = None
+
+    def en_glib(fn: Callable[[], Any], espera: float = ESPERA_ATSPI) -> Any:
+        if _GLIB_HILO is not None and threading.get_ident() == _GLIB_HILO:
+            return fn()
+        hecho: threading.Event = threading.Event()
+        caja: dict[str, Any] = {}
+
+        def correr() -> bool:
+            try:
+                caja["r"] = fn()
+            except BaseException as exc:  # noqa: BLE001
+                caja["e"] = exc
+            hecho.set()
+            return False
+
+        GLib.idle_add(correr)
+        if not hecho.wait(espera):
+            raise TimeoutError("AT-SPI no respondió a tiempo")
+        if "e" in caja:
+            raise caja["e"]
+        return caja.get("r")
+
+    _DISPATCHER = en_glib
+
+
+def quitar_glib() -> None:
+    """Deja de usar el bucle GLib (p. ej. al cerrar la bandeja)."""
+    global _DISPATCHER, _GLIB_HILO
+    _DISPATCHER = None
+    _GLIB_HILO = None
+
+
+def _asegurar_dedicado() -> None:
+    """Sin bandeja: un solo hilo habla con AT-SPI (varios hilos de trabajo no a la vez)."""
+    global _DEDICADO_Q, _DEDICADO_T
+    with _DEDICADO_LOCK:
+        if _DEDICADO_T is not None and _DEDICADO_T.is_alive() and _DEDICADO_Q is not None:
+            return
+        q: queue.Queue = queue.Queue()
+        _DEDICADO_Q = q
+
+        def worker() -> None:
+            while True:
+                item = q.get()
+                if item is None:
+                    break
+                fn, caja, hecho = item
+                try:
+                    caja["r"] = fn()
+                except BaseException as exc:  # noqa: BLE001
+                    caja["e"] = exc
+                hecho.set()
+
+        t = threading.Thread(target=worker, name="lazo-atspi", daemon=True)
+        _DEDICADO_T = t
+        t.start()
+
+
+def _en_dedicado(fn: Callable[[], Any], espera: float = ESPERA_ATSPI) -> Any:
+    _asegurar_dedicado()
+    assert _DEDICADO_Q is not None
+    hecho, caja = threading.Event(), {}
+    _DEDICADO_Q.put((fn, caja, hecho))
+    if not hecho.wait(espera):
+        raise TimeoutError("AT-SPI no respondió a tiempo")
+    if "e" in caja:
+        raise caja["e"]
+    return caja.get("r")
+
+
+def correr_atspi(fn: Callable[[], Any], espera: float = ESPERA_ATSPI) -> Any:
+    """Ejecuta fn donde AT-SPI es seguro: hilo GLib si hay bandeja; si no, hilo dedicado."""
+    d = _DISPATCHER
+    if d is not None:
+        return d(fn, espera)
+    return _en_dedicado(fn, espera)
+
+
+def hay_dispatcher_glib() -> bool:
+    return _DISPATCHER is not None
 
 
 def _low(text: Any) -> str:
@@ -287,41 +393,82 @@ class Linux:
         self._cache["repro"] = r
         return r
 
+    def _atspi(self, fn: Callable[[], Any], espera: float = ESPERA_ATSPI) -> Any:
+        """Corre fn con el candado en el hilo seguro (GLib o dedicado)."""
+        def wrapped() -> Any:
+            with self.lock:
+                return fn()
+        return correr_atspi(wrapped, espera)
+
     def find_row(self) -> dict[str, Any] | None:
         """Como control._find_youtube_unlocked, pero sin wmctrl (vale en Wayland)."""
-        with self.lock:
+        def leer() -> dict[str, Any] | None:
             yt = self._yt()
-        return {"id": "atspi", "title": yt[1], "active": yt[2]} if yt else None
+            return {"id": "atspi", "title": yt[1], "active": yt[2]} if yt else None
+        try:
+            return self._atspi(leer)
+        except Exception:  # noqa: BLE001
+            return None
 
     # sigues.py: probe(hwnd) -> {ok, pulsado, verificado, ms}
-    def _sigues(self, _hwnd: str = "") -> dict[str, Any]:
-        t0 = self.clock()
-        out: dict[str, Any] = {"ok": True, "pulsado": False, "verificado": False}
+    def _pulsar_si(self) -> bool:
         raiz = self._raiz()
         boton = buscar_si(self.t, raiz) if raiz is not None else None
-        if boton is not None and self.t.pulsar(boton):
-            out["pulsado"] = True
-            for _ in range(4):
-                self.espera(0.4)
-                if buscar_si(self.t, self._raiz()) is None:
-                    out["verificado"] = True
-                    break
-        out["ms"] = int((self.clock() - t0) * 1000)
-        return out
+        return bool(boton is not None and self.t.pulsar(boton))
 
-    # anuncios.py: probe(hwnd) -> {ok, pulsado, verificado, ms}
-    def _anuncios(self, _hwnd: str = "") -> dict[str, Any]:
-        t0 = self.clock()
-        out: dict[str, Any] = {"ok": True, "pulsado": False, "verificado": False}
+    def _si_desaparecio(self) -> bool:
+        return buscar_si(self.t, self._raiz()) is None
+
+    def _pulsar_saltar(self) -> tuple[bool, Any]:
+        """Devuelve (pulsado, zona) para poder verificar sin dormir en el hilo GLib."""
         raiz = self._raiz()
         zona = (self._repro(raiz) or raiz) if raiz is not None else None
         boton = buscar_saltar(self.t, zona) if zona is not None else None
         if boton is not None and self.t.pulsar(boton):
+            return True, zona
+        return False, zona
+
+    def _saltar_desaparecio(self, zona: Any) -> bool:
+        return buscar_saltar(self.t, zona) is None
+
+    def sigues(self, hwnd: str = "") -> dict[str, Any]:
+        # Las esperas quedan fuera del hilo GLib para no congelar el icono.
+        t0 = self.clock()
+        out: dict[str, Any] = {"ok": True, "pulsado": False, "verificado": False}
+        try:
+            pulsado = bool(self._atspi(self._pulsar_si))
+        except Exception:  # noqa: BLE001
+            pulsado = False
+        if pulsado:
+            out["pulsado"] = True
+            for _ in range(4):
+                self.espera(0.4)
+                try:
+                    if self._atspi(self._si_desaparecio):
+                        out["verificado"] = True
+                        break
+                except Exception:  # noqa: BLE001
+                    break
+        out["ms"] = int((self.clock() - t0) * 1000)
+        return out
+
+    def anuncios(self, hwnd: str = "") -> dict[str, Any]:
+        t0 = self.clock()
+        out: dict[str, Any] = {"ok": True, "pulsado": False, "verificado": False}
+        zona = None
+        try:
+            pulsado, zona = self._atspi(self._pulsar_saltar)
+        except Exception:  # noqa: BLE001
+            pulsado = False
+        if pulsado:
             out["pulsado"] = True
             for _ in range(3):
                 self.espera(0.3)
-                if buscar_saltar(self.t, zona) is None:
-                    out["verificado"] = True
+                try:
+                    if self._atspi(lambda z=zona: self._saltar_desaparecio(z)):
+                        out["verificado"] = True
+                        break
+                except Exception:  # noqa: BLE001
                     break
         out["ms"] = int((self.clock() - t0) * 1000)
         return out
@@ -342,7 +489,7 @@ class Linux:
                     out["url"] = barra_direcciones(self.t, yt[0]) if yt else ""
                 out["sesiones"] = self.sesiones()
                 out["texto"] = None  # no se sabe: patrocinios no pulsa teclas
-            elif c == "salta":  # patrocinios
+            elif c == "salta":  # patrocinios (MPRIS; no AT-SPI)
                 out.update(self._salta(cmd))
             elif c == "vol":  # mando
                 raiz = self._raiz()
@@ -350,7 +497,7 @@ class Linux:
             elif c == "url":  # mando
                 yt = self._yt()
                 out["url"] = barra_direcciones(self.t, yt[0]) if yt else ""
-            elif c == "ir":  # mando
+            elif c == "ir":  # mando (MPRIS)
                 ok = self.saltar(str(cmd.get("titulo", "")), float(cmd.get("a", 0)))
                 out.update(aceptado=ok, verificado=ok, deja=True)
             else:
@@ -360,30 +507,45 @@ class Linux:
         out["ms"] = int((self.clock() - t0) * 1000)
         return out
 
-    def sigues(self, hwnd: str = "") -> dict[str, Any]:
-        with self.lock:
-            return self._sigues(hwnd)
-
-    def anuncios(self, hwnd: str = "") -> dict[str, Any]:
-        with self.lock:
-            return self._anuncios(hwnd)
-
     def orden(self, line: str) -> dict[str, Any]:
-        with self.lock:
-            return self._orden(line)
+        # "salta"/"ir" son MPRIS (no AT-SPI): no hace falta el hilo GLib.
+        # "mira"/"vol"/"url" sí tocan AT-SPI y deben ir por el hilo seguro.
+        t0 = self.clock()
+        try:
+            cmd = json.loads(line)
+        except ValueError:
+            return {"ok": False, "error": "orden", "ms": 0}
+        c = cmd.get("c")
+        if c in ("salta", "ir"):
+            try:
+                with self.lock:
+                    out = self._orden(line)
+            except Exception as exc:  # noqa: BLE001
+                out = {"ok": False, "error": type(exc).__name__}
+                out["ms"] = int((self.clock() - t0) * 1000)
+            return out
+        try:
+            return self._atspi(lambda: self._orden(line))
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": type(exc).__name__,
+                    "ms": int((self.clock() - t0) * 1000)}
 
     def boton(self, atajo: str) -> bool:
         """0.68: pulsa un botón del reproductor por su atajo (c, t, f, m, i)."""
-        with self.lock:
+        def hacer() -> bool:
             raiz = self._raiz()
             if raiz is None:
                 return False
             n = boton_atajo(self.t, self._repro(raiz) or raiz, atajo)
             return bool(n is not None and self.t.pulsar(n))
+        try:
+            return bool(self._atspi(hacer))
+        except Exception:  # noqa: BLE001
+            return False
 
     def fijar_volumen(self, nivel: int) -> dict[str, Any] | None:
         """0.68: pone el volumen del reproductor exacto (0-100) y devuelve el que queda."""
-        with self.lock:
+        def hacer() -> dict[str, Any] | None:
             raiz = self._raiz()
             if raiz is None:
                 return None
@@ -396,6 +558,10 @@ class Linux:
             if not self.t.fijar(d, max(0, min(100, int(nivel))) * maximo / 100):
                 return None
             return volumen(self.t, zona)
+        try:
+            return self._atspi(hacer)
+        except Exception:  # noqa: BLE001
+            return None
 
     def _salta(self, cmd: dict) -> dict[str, Any]:
         titulo = _low(cmd.get("titulo"))
