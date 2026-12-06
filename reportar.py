@@ -1,5 +1,5 @@
-"""LaZoo 0.88–0.96: reportar tramos a SponsorBlock, ver el usuario público
-y comprobar si un envío aparece en la base oficial.
+"""LaZoo 0.88–0.97: reportar tramos a SponsorBlock, ver el usuario público,
+comprobar si un envío aparece en la base oficial y poder quitarlo.
 
 El caso habitual son vídeos (a menudo en español) con pocos reportes o ninguno:
 lo primero es «Reportar» (inicio, atrás 5 s, fin, tipo y confirmar). Las marcas
@@ -48,7 +48,7 @@ def _agente() -> str:
             return "LaZoo/" + v
     except OSError:
         pass
-    return "LaZoo/0.96"
+    return "LaZoo/0.97"
 
 
 AGENTE = _agente()
@@ -64,21 +64,41 @@ ESTADO_SIN_CONFIRMAR = "sin_confirmar"
 ESTADO_EN_BASE = "en_base"
 ESTADO_AUN_NO = "aun_no"
 ESTADO_ERROR = "error"
+ESTADO_PEDIDO_QUITAR = "pedido_quitar"
+ESTADO_QUITADO = "quitado"
 ESTADOS_TEXTO = {
     ESTADO_ENVIADO: "Enviado",
     ESTADO_SIN_CONFIRMAR: "Enviado sin confirmar",
     ESTADO_EN_BASE: "En la base",
     ESTADO_AUN_NO: "Aún no aparece",
     ESTADO_ERROR: "No se pudo comprobar",
+    ESTADO_PEDIDO_QUITAR: "Pedido de quitar enviado",
+    ESTADO_QUITADO: "Quitado de la base",
 }
+# Estados que aún se enseñan en «Tus reportes» (quitado se oculta tras contrastar la base).
+ESTADOS_VISIBLES = {
+    ESTADO_ENVIADO, ESTADO_SIN_CONFIRMAR, ESTADO_EN_BASE,
+    ESTADO_AUN_NO, ESTADO_ERROR, ESTADO_PEDIDO_QUITAR,
+}
+ESTADOS_CON_QUITAR = {ESTADO_ENVIADO, ESTADO_EN_BASE, ESTADO_PEDIDO_QUITAR}
 AVISO_ENVIADO = "Enviado a SponsorBlock. Gracias."
 AVISO_SIN_CONFIRMAR = ("Se envió, pero SponsorBlock no confirmó el tramo. "
                        "Pulsa «Comprobar» en un momento.")
+AVISO_QUITAR_OK = "Quitado de la base de SponsorBlock."
+AVISO_QUITAR_PEDIDO = ("Pedido de quitar enviado. Aún aparece; "
+                       "la web pública puede tardar más.")
+AVISO_QUITAR_VIP = ("Pedido enviado. Un VIP bloqueó este tramo; "
+                    "puede que no se quite.")
+AVISO_QUITAR_YA = "Ya no estaba en la base. Lo quito de la lista."
+AVISO_QUITAR_RED = ("Pedido de quitar enviado. "
+                    "No pude comprobar si ya desapareció.")
 AVISOS_COMPROBAR = {
     ESTADO_EN_BASE: "Este tramo ya aparece en la base de SponsorBlock.",
     ESTADO_AUN_NO: "Aún no aparece en la base. La web pública puede tardar más.",
     ESTADO_ERROR: "No se pudo comprobar. Prueba otra vez en un momento.",
     ESTADO_SIN_CONFIRMAR: AVISO_SIN_CONFIRMAR,
+    ESTADO_QUITADO: AVISO_QUITAR_OK,
+    ESTADO_PEDIDO_QUITAR: AVISO_QUITAR_PEDIDO,
 }
 PREGUNTA_S = 25.0    # «¿Estaba bien?» tras un salto automático
 ARCHIVO = "reportes.json"
@@ -301,6 +321,7 @@ def entrada_publica(entrada: dict[str, Any] | None) -> dict[str, Any] | None:
     estado = estado_de(entrada)
     out["estado"] = estado
     out["estado_texto"] = ESTADOS_TEXTO[estado]
+    out["puede_quitar"] = puede_quitar_entrada(entrada)
     try:
         if entrada.get("comprobado_t") is not None:
             out["comprobado_t"] = round(float(entrada.get("comprobado_t") or 0), 1)
@@ -312,10 +333,24 @@ def entrada_publica(entrada: dict[str, Any] | None) -> dict[str, Any] | None:
     return out
 
 
+def puede_quitar_entrada(entrada: dict[str, Any] | None) -> bool:
+    """True si hay UUID fiable y el envío está confirmado (no «sin confirmar»)."""
+    e = entrada or {}
+    uuid = str(e.get("uuid") or "")[:80]
+    if not uuid:
+        return False
+    return estado_de(e) in ESTADOS_CON_QUITAR
+
+
 def historial_publico(data: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Lista visible: oculta los ya quitados de la base tras contrastarla."""
     d = data if data is not None else _leer()
     out: list[dict[str, Any]] = []
     for e in list(d.get("entradas") or [])[:MAX_HIST]:
+        if not isinstance(e, dict):
+            continue
+        if estado_de(e) == ESTADO_QUITADO:
+            continue
         fila = entrada_publica(e)
         if fila:
             out.append(fila)
@@ -725,36 +760,76 @@ class Reportes:
         return st
 
     def comprobar(self, body: dict[str, Any]) -> dict[str, Any]:
-        """Consulta la API oficial de SponsorBlock (solo al pulsar o tras un envío con UUID)."""
+        """Consulta la API oficial de SponsorBlock (solo al pulsar o tras un envío con UUID).
+
+        Si antes estaba en la base (o se pidió quitar) y ya no está, se oculta en
+        «Tus reportes». Si falla la red, no se filtra la lista local.
+        """
         d = self._data()
         indice, entrada = encontrar_entrada(d, body or {})
         if entrada is None or indice is None:
             raise ValueError("No encuentro ese reporte")
         ahora = self.clock()
+        prev = estado_de(entrada)
         try:
-            encontrado, uuid_visto = self._buscar_en_base(entrada)
-            estado = ESTADO_EN_BASE if encontrado else ESTADO_AUN_NO
+            encontrado, uuid_visto, info = self._buscar_en_base(entrada, con_info=True)
+            if encontrado:
+                estado = ESTADO_EN_BASE
+                # Check del usuario: el autor público debe ser nuestra huella.
+                uid, _ = asegurar_user_id(d, self.file)
+                if info and not self._autor_es_mio(info, uid):
+                    # Sigue en la base, pero no es nuestro: no ofrecemos quitar.
+                    pass
+            elif prev in (ESTADO_EN_BASE, ESTADO_PEDIDO_QUITAR):
+                # Contrastado: ya no está → ocultar (error o ya se retiró).
+                estado = ESTADO_QUITADO
+            else:
+                estado = ESTADO_AUN_NO
         except ValueError:
+            # Sin red: no borramos ni ocultamos a ciegas.
             estado = ESTADO_ERROR
             uuid_visto = str(entrada.get("uuid") or "")[:80]
         d = apuntar_comprobacion(indice, estado, ahora, uuid=uuid_visto, data=d, ruta=self.file)
-        pub = entrada_publica((d.get("entradas") or [None])[indice])
+        pub = None
+        if estado != ESTADO_QUITADO:
+            pub = entrada_publica((d.get("entradas") or [None])[indice])
         st = self.status()
         if pub:
             st["comprobado"] = pub
         st["aviso"] = AVISOS_COMPROBAR.get(estado, ESTADOS_TEXTO[estado])
+        if estado == ESTADO_QUITADO:
+            st["quitado"] = True
         return st
 
-    def _buscar_en_base(self, entrada: dict[str, Any]) -> tuple[bool, str]:
-        """Devuelve (encontrado, uuid). Lanza ValueError si no se pudo hablar con la red."""
+    def _autor_es_mio(self, info: dict[str, Any] | None, uid: str) -> bool:
+        """True si segmentInfo trae la huella pública de este PC (sin exponer el id privado)."""
+        if not isinstance(info, dict):
+            return False
+        autor = str(info.get("userID") or info.get("userId") or "").strip()
+        if not autor:
+            return False
+        return autor.lower() == huella_publica(uid).lower()
+
+    def _info_tramo(self, uuid: str) -> dict[str, Any] | None:
+        """segmentInfo de un UUID, o None si no está. Lanza ValueError si no hay red."""
+        res = self._get(API_INFO_TRAMO, {"UUID": uuid})
+        lista = _lista_api(res)
+        if not lista:
+            return None
+        return lista[0]
+
+    def _buscar_en_base(self, entrada: dict[str, Any], con_info: bool = False
+                       ) -> tuple[bool, str] | tuple[bool, str, dict[str, Any] | None]:
+        """Devuelve (encontrado, uuid[, info]). Lanza ValueError si no se pudo hablar con la red."""
         uuid = str(entrada.get("uuid") or "")[:80]
         if uuid:
-            res = self._get(API_INFO_TRAMO, {"UUID": uuid})
-            lista = _lista_api(res)
-            if lista:
-                t = _tramo_api(lista[0]) or {}
-                return True, str(t.get("uuid") or uuid)[:80]
-            return False, uuid
+            info = self._info_tramo(uuid)
+            if info:
+                t = _tramo_api(info) or {}
+                hallado = True, str(t.get("uuid") or uuid)[:80], info
+            else:
+                hallado = False, uuid, None
+            return hallado if con_info else hallado[:2]
         vid = str(entrada.get("video") or "")[:11]
         if not P._ID.fullmatch(vid or ""):
             raise ValueError("No se pudo comprobar")
@@ -766,8 +841,21 @@ class Reportes:
         hit = casar_tramo(res, entrada.get("inicio"), entrada.get("fin"),
                           str(entrada.get("categoria") or ""))
         if hit:
-            return True, str(hit.get("uuid") or "")[:80]
-        return False, ""
+            # skipSegments no trae el autor; el check del usuario va en quitar/segmentInfo.
+            uid_visto = str(hit.get("uuid") or "")[:80]
+            hallado = True, uid_visto, None
+            return hallado if con_info else hallado[:2]
+        hallado = False, "", None
+        return hallado if con_info else hallado[:2]
+
+    def _voto_sponsor(self, uuid: str, tipo: int, video: str = "") -> None:
+        """POST voteOnSponsorTime (misma vía que votar). El userID privado solo va a SponsorBlock."""
+        uid, _ = asegurar_user_id(self._data(), self.file)
+        query = {"UUID": uuid, "userID": uid, "type": str(tipo)}
+        vid = str(video or "")[:11]
+        if vid:
+            query["videoID"] = vid
+        self._post(API_VOTAR, None, query=query)
 
     def votar(self, body: dict[str, Any]) -> dict[str, Any]:
         if body.get("confirmar") is not True:
@@ -781,18 +869,93 @@ class Reportes:
             raise ValueError("Voto no válido") from exc
         if tipo not in (0, 1, 20):
             raise ValueError("Voto no válido")
-        uid, _ = asegurar_user_id(self._data(), self.file)
-        query = {"UUID": uuid, "userID": uid, "type": str(tipo)}
         vid = str(body.get("video") or self._foto().get("video") or "")
-        if vid:
-            query["videoID"] = vid
-        self._post(API_VOTAR, None, query=query)
+        self._voto_sponsor(uuid, tipo, vid)
         u = getattr(P.PATROCINIOS, "ultimo_salto", None)
         if isinstance(u, dict) and (not u.get("uuid") or u.get("uuid") == uuid):
             u["votado"] = True
         st = self.status()
         st["votado"] = True
         st["aviso"] = "Voto enviado." if tipo != 0 else "Voto en contra enviado."
+        return st
+
+    def quitar(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Retira UN tramo TUYO de la base (downvote del autor). No sirve para tramos ajenos."""
+        if body.get("confirmar") is not True:
+            raise ValueError("Hay que confirmar antes de quitar")
+        d = self._data()
+        indice, entrada = encontrar_entrada(d, body or {})
+        if entrada is None or indice is None:
+            raise ValueError("No encuentro ese reporte")
+        uuid = str(entrada.get("uuid") or body.get("uuid") or "")[:80]
+        estado = estado_de(entrada)
+        if estado == ESTADO_SIN_CONFIRMAR or not uuid:
+            raise ValueError(
+                "Está «Enviado sin confirmar». Pulsa Comprobar antes; "
+                "sin UUID no se quita de la base."
+            )
+        if estado == ESTADO_QUITADO:
+            st = self.status()
+            st["aviso"] = AVISO_QUITAR_YA
+            st["quitado"] = True
+            return st
+        if estado not in ESTADOS_CON_QUITAR and estado != ESTADO_AUN_NO:
+            # error / desconocido: exige confirmación en base primero
+            if estado == ESTADO_ERROR:
+                raise ValueError("No se pudo comprobar antes. Pulsa Comprobar y prueba otra vez.")
+            raise ValueError("Ese reporte aún no está confirmado en la base")
+
+        uid, d = asegurar_user_id(d, self.file)
+        ahora = self.clock()
+        try:
+            info = self._info_tramo(uuid)
+        except ValueError as exc:
+            raise ValueError("No se pudo hablar con SponsorBlock") from exc
+
+        if info is None:
+            # Ya no está: ocultar tras contrastar (no a ciegas sin haber preguntado).
+            d = apuntar_comprobacion(indice, ESTADO_QUITADO, ahora, uuid=uuid, data=d, ruta=self.file)
+            st = self.status()
+            st["aviso"] = AVISO_QUITAR_YA
+            st["quitado"] = True
+            return st
+
+        if not self._autor_es_mio(info, uid):
+            raise ValueError("Ese tramo no es tuyo. Solo puedes quitar los que enviaste tú.")
+
+        locked = 0
+        try:
+            locked = int(info.get("locked") or 0)
+        except (TypeError, ValueError):
+            locked = 0
+
+        vid = str(entrada.get("video") or body.get("video") or "")[:11]
+        try:
+            self._voto_sponsor(uuid, 0, vid)
+        except ValueError as exc:
+            msg = str(exc)
+            if locked and ("no acept" in msg.lower() or "403" in msg or "VIP" in msg or "bloque" in msg.lower()):
+                raise ValueError(AVISO_QUITAR_VIP) from exc
+            raise
+
+        d = apuntar_comprobacion(indice, ESTADO_PEDIDO_QUITAR, ahora, uuid=uuid, data=d, ruta=self.file)
+        # Contrastar de inmediato: si la base ya lo quitó, ocultarlo.
+        try:
+            info2 = self._info_tramo(uuid)
+            if info2 is None:
+                d = apuntar_comprobacion(indice, ESTADO_QUITADO, self.clock(),
+                                         uuid=uuid, data=d, ruta=self.file)
+                st = self.status()
+                st["aviso"] = AVISO_QUITAR_OK
+                st["quitado"] = True
+                return st
+            aviso = AVISO_QUITAR_VIP if locked else AVISO_QUITAR_PEDIDO
+        except ValueError:
+            aviso = AVISO_QUITAR_RED
+
+        st = self.status()
+        st["aviso"] = aviso
+        st["pedido_quitar"] = True
         return st
 
     def ficha(self, refrescar: bool = True) -> dict[str, Any]:
@@ -1114,6 +1277,8 @@ def hacer(body: dict[str, Any]) -> dict[str, Any]:
         return REPORTES.enviar(body)
     if acc == "comprobar":
         return REPORTES.comprobar(body)
+    if acc == "quitar":
+        return REPORTES.quitar(body)
     if acc == "votar":
         return REPORTES.votar(body)
     if acc in ("ficha", "usuario"):

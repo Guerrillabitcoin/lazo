@@ -280,6 +280,8 @@
       #sb-hist .estado.en_base { color: var(--naranja); }
       #sb-hist .estado.sin_confirmar { color: #e0a33d; }
       #sb-hist .sb-comprobar { min-height: 28px; padding: 0 10px; font-size: 12px; }
+      #sb-hist .sb-quitar { min-height: 28px; min-width: 28px; padding: 0 8px; font-size: 14px; line-height: 1; }
+      #sb-hist .estado.pedido_quitar { color: #e0a33d; }
       #sb-hist .sb-ver-base { font-size: 12px; color: var(--suave); }
     </style>
   </head>
@@ -288,7 +290,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.96</p>
+          <p class="ver">0.97</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -1250,6 +1252,7 @@
             : e.estado === "aun_no" ? "Se comprobó y aún no aparece. La web pública puede tardar más."
             : e.estado === "error" ? "No se pudo comprobar. Prueba otra vez."
             : e.estado === "sin_confirmar" ? "Se envió, pero SponsorBlock no confirmó el tramo. Pulsa Comprobar."
+            : e.estado === "pedido_quitar" ? "Pedido de quitar enviado. Aún aparece; la web pública puede tardar más."
             : "LaZoo lo envió y SponsorBlock lo aceptó.";
           filaEst.appendChild(estado);
           const btn = document.createElement("button");
@@ -1262,6 +1265,16 @@
             sbAccion(cuerpoComprobar(e));
           });
           filaEst.appendChild(btn);
+          if (e.puede_quitar) {
+            const qx = document.createElement("button");
+            qx.type = "button";
+            qx.className = "sb-quitar";
+            qx.textContent = "✕";
+            qx.title = "Quitar este tramo de la base de SponsorBlock";
+            qx.setAttribute("aria-label", "Quitar de la base");
+            qx.addEventListener("click", () => sbQuitar(e));
+            filaEst.appendChild(qx);
+          }
           if (e.url_sb) {
             const a = document.createElement("a");
             a.className = "sb-ver-base";
@@ -1474,6 +1487,13 @@
           comprobarTrasEnvio(st);
         }).catch(() => { sb.enviando = false; pintarLinea(sb.st); });
       });
+      function sbQuitar(e) {
+        if (!e || !e.puede_quitar) return;
+        if (!confirm("¿Quitar este tramo de la base de SponsorBlock?")) return;
+        const body = { accion: "quitar", confirmar: true, t: e.t, video: e.video, inicio: e.inicio, fin: e.fin, categoria: e.categoria };
+        if (e.uuid) body.uuid = e.uuid;
+        sbAccion(body);
+      }
       function sbVotar(uuid, tipo) {
         const ok = tipo === 1 ? "¿Votar a favor de este reporte?" : "¿Votar en contra de este reporte?";
         if (!confirm(ok)) return;
@@ -1806,6 +1826,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.96"></script>
+    <script src="/logo.js?v=0.97"></script>
   </body>
 </html>

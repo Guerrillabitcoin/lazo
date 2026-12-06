@@ -332,12 +332,12 @@ console.log(JSON.stringify([
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.96")
-        self.assertEqual(pcapc.VERSION, "0.96")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.96")
-        self.assertIn('<p class="ver">0.96', MESA)
-        self.assertIn("<title>LaZoo 0.96</title>", HTML)
-        self.assertIn('const PAGE_VERSION = "0.96"', JS)
+        self.assertEqual(lazo.VERSION, "0.97")
+        self.assertEqual(pcapc.VERSION, "0.97")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.97")
+        self.assertIn('<p class="ver">0.97', MESA)
+        self.assertIn("<title>LaZoo 0.97</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.97"', JS)
 
     def test_apk_sin_cambios(self):
         texto = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")

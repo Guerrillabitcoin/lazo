@@ -430,10 +430,10 @@ class Paquete(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_067(self):
-        self.assertEqual(lazo.VERSION, "0.96")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.96")
+        self.assertEqual(lazo.VERSION, "0.97")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.97")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("# LaZoo 0.96", readme)
+        self.assertIn("# LaZoo 0.97", readme)
         self.assertIn("**Novedad 0.67 (Linux):**", readme)
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         for txt in ("linux_yt.py", "bandeja_linux.py", "test_v067.py"):
