@@ -2316,8 +2316,9 @@ def elegir_youtube(rows: list[dict[str, Any]], sesiones: list[dict[str, Any]] | 
 
     1. «unica»: si solo hay una ventana de YouTube, esa.
     2. «sonando»: si una está reproduciendo (sesión multimedia en «Playing»), esa.
-    3. «recordada»: la última que estuvo delante o que se mandó (mismo id aunque cambie de vídeo,
-       o el título más parecido). «activa»: la que está delante ahora. «primera»: como antes.
+    3. «activa»: la que está delante ahora. «recordada»: la última que estuvo delante o que se
+       mandó (mismo id aunque cambie de vídeo, o el título más parecido). «primera»: como antes.
+       0.96: activa va antes que recordada para no reportar el vídeo de otra ventana.
     4. «fondo»: ninguna ventana enseña YouTube en el título (pestaña de fondo, otra pestaña
        delante): la sesión multimedia del navegador que suena o la del último vídeo que se vio.
        Esa fila no tiene id de ventana: solo vale para lo que va por los controles multimedia.
@@ -2340,6 +2341,13 @@ def elegir_youtube(rows: list[dict[str, Any]], sesiones: list[dict[str, Any]] | 
         if len(sonando) == 1:
             return sonando[0], "sonando"
         pool = sonando or cands
+        # 0.96: la visible gana a la recordada. Si el Panel está delante ninguna
+        # YouTube está ACTIVE; entonces sigue la recordada / la primera del grupo.
+        # Nunca preferir una ventana en silencio solo por ser la recordada cuando
+        # otra está delante.
+        activa = next((r for r in pool if r.get("active")), None)
+        if activa is not None:
+            return activa, "activa"
         if recordada is not None and recordada in pool:
             return recordada, "recordada"
         if memory.get("title"):
@@ -2347,9 +2355,6 @@ def elegir_youtube(rows: list[dict[str, Any]], sesiones: list[dict[str, Any]] | 
             best = max(pool, key=lambda r: len(_yt_words(r["title"]) & want))
             if _yt_words(best["title"]) & want:
                 return best, "recordada"
-        activa = next((r for r in pool if r.get("active")), None)
-        if activa is not None:
-            return activa, "activa"
         return pool[0], "primera"
     # Sin ventana con YouTube en el título: ¿una pestaña de fondo que sigue en el navegador?
     libres = [x for x in ses if not any(_yt_session_of(r, [x]) for r in rows) and str(x.get("title") or "").strip()]

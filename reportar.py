@@ -1,4 +1,4 @@
-"""LaZoo 0.88–0.95: reportar tramos a SponsorBlock, ver el usuario público
+"""LaZoo 0.88–0.96: reportar tramos a SponsorBlock, ver el usuario público
 y comprobar si un envío aparece en la base oficial.
 
 El caso habitual son vídeos (a menudo en español) con pocos reportes o ninguno:
@@ -48,7 +48,7 @@ def _agente() -> str:
             return "LaZoo/" + v
     except OSError:
         pass
-    return "LaZoo/0.95"
+    return "LaZoo/0.96"
 
 
 AGENTE = _agente()
@@ -609,7 +609,9 @@ class Reportes:
         """Para el panel: minutos y vídeo actual, sin consultar SponsorBlock otra vez."""
         v = getattr(P.PATROCINIOS, "v", {}) or {}
         titulo = str(v.get("titulo") or "")
-        vid = str(v.get("vid") or v.get("vid_url") or "")
+        v_vid = str(v.get("vid") or v.get("vid_url") or "")
+        # 0.96: preferimos el id asociado a este título; si no hay, el de v (mismo título).
+        vid = (_vid_de_titulo(titulo) if titulo else "") or (v_vid if titulo else "")
         pub = ficha_local(self._data(), self.file)
         return {
             "video": vid,
@@ -910,8 +912,74 @@ def _pedir_red(url: str, metodo: str = "POST", payload: dict | None = None,
         raise ValueError("Sin red para hablar con SponsorBlock") from None
 
 
+def _titulos_mismo_video(a: str, b: str) -> bool:
+    """True si a y b parecen el mismo vídeo (ventana vs sesión / patrocinios)."""
+    la, lb = P._limpio(a), P._limpio(b)
+    if not la or not lb:
+        return False
+    if la == lb or la in lb or lb in la:
+        return True
+    wa = {w for w in la.replace("-", " ").split() if len(w) > 2 and w != "youtube"}
+    wb = {w for w in lb.replace("-", " ").split() if len(w) > 2 and w != "youtube"}
+    return bool(wa and wb and wa & wb)
+
+
+def _vid_de_titulo(titulo: str) -> str:
+    """Id guardado para este título, sin mezclar con el de otra ventana."""
+    if not titulo:
+        return ""
+    limpio = P._limpio(titulo)
+    hit = str(P.PATROCINIOS.titulos.get(limpio) or "")
+    if hit:
+        return hit
+    for nom, idv in list(P.PATROCINIOS.titulos.items()):
+        if nom and _titulos_mismo_video(titulo, nom):
+            return str(idv or "")
+    return ""
+
+
+def _leer_id_linux(titulo: str) -> str:
+    """En Linux, la barra de la ventana elegida (la que suena), sin traerla delante."""
+    try:
+        import platform
+        if platform.system() != "Linux":
+            return ""
+        import linux_yt
+        lin = getattr(linux_yt, "LINUX", None)
+        if lin is None:
+            return ""
+
+        def leer() -> str:
+            elegida = None
+            try:
+                sesiones = lin.sesiones()
+            except Exception:  # noqa: BLE001
+                sesiones = []
+            vents = linux_yt.ventanas_youtube(lin.t)
+            yt = linux_yt.elegir_ventana(vents, sesiones) if vents else None
+            if titulo and vents:
+                for marco, t, _act in vents:
+                    if _titulos_mismo_video(titulo, t):
+                        elegida = marco
+                        break
+            if elegida is None and yt is not None:
+                elegida = yt[0]
+            if elegida is None:
+                return ""
+            return linux_yt.barra_direcciones(lin.t, elegida)
+
+        url = lin._atspi(leer)
+        return P.video_id(url or "") or ""
+    except Exception:
+        return ""
+
+
 def _foto_video() -> dict[str, Any]:
-    """Posición y título del reproductor; el id, aunque «Saltar patrocinios» esté apagado."""
+    """Posición y título del reproductor; el id, del MISMO vídeo (0.96).
+
+    Antes se mezclaba el título de control.youtube (a menudo el que suena) con
+    PATROCINIOS.v.vid (otra ventana o un id viejo) sin comprobar que casaran.
+    """
     titulo, vid, pos, dur = "", "", None, 0.0
     try:
         import control
@@ -923,14 +991,22 @@ def _foto_video() -> dict[str, Any]:
     except Exception:
         st = {}
     v = getattr(P.PATROCINIOS, "v", {}) or {}
-    vid = str(v.get("vid") or v.get("vid_url") or "")
-    if not titulo:
-        titulo = str(v.get("titulo") or "")
+    v_titulo = str(v.get("titulo") or "")
+    v_vid = str(v.get("vid") or v.get("vid_url") or "")
+    # Solo el id de patrocinios si es del mismo título que estamos viendo.
+    if titulo and v_vid and _titulos_mismo_video(titulo, v_titulo):
+        vid = v_vid
     if not vid and titulo:
-        vid = str(P.PATROCINIOS.titulos.get(P._limpio(titulo)) or "")
+        vid = _vid_de_titulo(titulo)
+    if not titulo:
+        titulo = v_titulo
+        if not vid:
+            vid = v_vid
     if not vid:
         # Preferimos la ventana de YouTube que está ahora, no un hwnd viejo de patrocinios.
         vid = _leer_id(titulo, None) or _leer_id(titulo, v.get("hwnd"))
+    if not vid:
+        vid = _leer_id_linux(titulo)
     return {"video": vid, "titulo": titulo, "pos": pos, "duracion": dur}
 
 

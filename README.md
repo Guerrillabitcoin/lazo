@@ -1,4 +1,4 @@
-# LaZoo 0.95
+# LaZoo 0.96
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.96:** al reportar a SponsorBlock desde el Panel (o el móvil), el envío es del vídeo que estás viendo: el que está sonando; si ninguno suena, el que tienes delante. Ya no se mezcla el título de uno con el id de otra ventana (o un id viejo), ni en Linux se elige la primera ventana del árbol solo porque el Panel está delante. Incluye lo de la 0.95 (AT-SPI en el hilo del icono y envíos confirmados). La App no cambia (sigue siendo la App 4).
 
 **Novedad 0.95:** en Linux, con LaZoo abierto un rato, ya no debería caerse el icono por un fallo de memoria al leer YouTube (AT-SPI pasa por el hilo del icono, como el portapapeles). En el Panel, al reportar a SponsorBlock, solo se dice «Enviado» si el servidor devolvió confirmación (o el tramo ya aparece al mirar la base); si el envío no trae confirmación clara, sale «Enviado sin confirmar» y puedes pulsar «Comprobar». El Panel manda también el id del vídeo que estaba viendo. La App no cambia (sigue siendo la App 4).
 

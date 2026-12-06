@@ -73,8 +73,8 @@ def longest_still(per_tick, t0, t1):
 
 class Version(unittest.TestCase):
     def test_version(self) -> None:
-        self.assertEqual(lazo.VERSION, "0.95")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.95")
+        self.assertEqual(lazo.VERSION, "0.96")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.96")
         self.assertIn('android:versionName="4"', APK)
         self.assertIn('android:versionCode="67"', APK)
 

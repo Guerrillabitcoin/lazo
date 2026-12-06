@@ -579,11 +579,11 @@ class Bandeja(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.95")
-        self.assertEqual(pcapc.VERSION, "0.95")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.95")
+        self.assertEqual(lazo.VERSION, "0.96")
+        self.assertEqual(pcapc.VERSION, "0.96")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.96")
         mesa = (ROOT / "static" / "mesa.html").read_text(encoding="utf-8")
-        self.assertIn('<p class="ver">0.95', mesa)
+        self.assertIn('<p class="ver">0.96', mesa)
         for ident in ('id="pc-permitir"', 'id="pc-tecla"', 'id="pc-anadir-caja"', "/api/pcapc"):  # 0.76: en Dispositivos
             self.assertIn(ident, mesa)
 

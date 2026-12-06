@@ -1,4 +1,4 @@
-"""LaZoo 0.67–0.95: lo de YouTube por accesibilidad, también en Linux.
+"""LaZoo 0.67–0.96: lo de YouTube por accesibilidad, también en Linux.
 
 En Windows, sigues.py, anuncios.py, patrocinios.py y mando.py hablan con un PowerShell oculto que
 usa UI Automation. En Linux este módulo contesta EXACTAMENTE lo mismo (los mismos diccionarios),
@@ -248,6 +248,53 @@ def ventanas_youtube(t: Any) -> list[tuple[Any, str, bool]]:
     return out
 
 
+
+def _sesiones_elegir(sesiones: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """Pasa las sesiones de patrocinios (titulo/estado) al formato de control.elegir_youtube."""
+    out: list[dict[str, Any]] = []
+    for s in sesiones or []:
+        if not isinstance(s, dict):
+            continue
+        out.append({
+            "app": str(s.get("app") or ""),
+            "title": str(s.get("title") or s.get("titulo") or ""),
+            "status": str(s.get("status") or s.get("estado") or ""),
+        })
+    return out
+
+
+def elegir_ventana(ventanas: list[tuple[Any, str, bool]],
+                   sesiones: list[dict[str, Any]] | None = None,
+                   memory: dict[str, Any] | None = None) -> tuple[Any, str, bool] | None:
+    """0.96: elige la ventana de YouTube como control.elegir_youtube (suena > activa > …).
+
+    Antes ventanas_youtube ordenaba solo por ACTIVE y _yt se quedaba con la primera.
+    Al reportar desde el Panel, el Panel está delante y ninguna YouTube está ACTIVE:
+    se cogía otra ventana del árbol. Aquí se usa la sesión MPRIS que está Playing.
+    """
+    if not ventanas:
+        return None
+    if len(ventanas) == 1:
+        return ventanas[0]
+    rows = [{"id": str(i), "title": t, "active": a} for i, (_m, t, a) in enumerate(ventanas)]
+    ses = _sesiones_elegir(sesiones)
+    try:
+        import control
+        mem = memory if memory is not None else getattr(control, "_YT_MEM", {})
+        row, _why = control.elegir_youtube(rows, ses, mem)
+    except Exception:  # noqa: BLE001
+        row = None
+    if row is not None and not row.get("fondo"):
+        try:
+            i = int(str(row.get("id")))
+        except (TypeError, ValueError):
+            i = -1
+        if 0 <= i < len(ventanas):
+            return ventanas[i]
+    # Sin casar: activa primero (ventanas_youtube ya lo ordena), nunca inventar otra.
+    return ventanas[0]
+
+
 def documento(t: Any, marco: Any) -> Any:
     for n in recorrer(t, marco):
         if t.rol(n) in ("document web", "document frame"):
@@ -369,7 +416,13 @@ class Linux:
 
     def _yt(self) -> tuple[Any, str, bool] | None:
         v = ventanas_youtube(self.t)
-        return v[0] if v else None
+        if not v:
+            return None
+        try:
+            sesiones = self.sesiones()
+        except Exception:  # noqa: BLE001
+            sesiones = []
+        return elegir_ventana(v, sesiones)
 
     def _raiz(self) -> Any:
         yt = self._yt()
@@ -401,7 +454,10 @@ class Linux:
         return correr_atspi(wrapped, espera)
 
     def find_row(self) -> dict[str, Any] | None:
-        """Como control._find_youtube_unlocked, pero sin wmctrl (vale en Wayland)."""
+        """Como control._find_youtube_unlocked, pero sin wmctrl (vale en Wayland).
+
+        0.96: _yt ya elige por la sesión que suena (MPRIS), no solo por ACTIVE.
+        """
         def leer() -> dict[str, Any] | None:
             yt = self._yt()
             return {"id": "atspi", "title": yt[1], "active": yt[2]} if yt else None

@@ -46,6 +46,12 @@ class Elegir(unittest.TestCase):
         row, why = control.elegir_youtube([A, dict(B, active=True)], [], {"id": "", "title": ""})
         self.assertEqual((row["id"], why), ("2", "activa"))
 
+    def test_activa_gana_a_la_recordada_si_ninguna_suena(self):
+        # 0.96: si miras B y A quedó recordada, no se reporta A.
+        row, why = control.elegir_youtube(
+            [A, dict(B, active=True)], [ses("Gatos"), ses("Perros")], {"id": "1", "title": A["title"]})
+        self.assertEqual((row["id"], why), ("2", "activa"))
+
     def test_emojis_y_tildes_casan(self):
         # Visto en Windows: la ventana «🔴 Directo… - YouTube» y la sesión con «??» (medios.ps1 sin UTF-8).
         a = {"id": "1", "title": "\U0001f534 Directo canción 2026 - YouTube - Google Chrome"}
@@ -304,8 +310,8 @@ class Version(unittest.TestCase):
     def test_version(self):
         import lazo
 
-        self.assertEqual(lazo.VERSION, "0.95")
-        self.assertIn("0.95", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
+        self.assertEqual(lazo.VERSION, "0.96")
+        self.assertIn("0.96", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
