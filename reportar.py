@@ -1,4 +1,4 @@
-"""LaZoo 0.88–0.97: reportar tramos a SponsorBlock, ver el usuario público,
+"""LaZoo 0.88–0.98: reportar tramos a SponsorBlock, ver el usuario público,
 comprobar si un envío aparece en la base oficial y poder quitarlo.
 
 El caso habitual son vídeos (a menudo en español) con pocos reportes o ninguno:
@@ -456,6 +456,14 @@ def url_video_sb(video: str) -> str:
     return ""
 
 
+def url_youtube(video: str) -> str:
+    """Enlace watch?v= del vídeo (para enseñar qué se va a reportar)."""
+    vid = str(video or "")[:11]
+    if P._ID.fullmatch(vid or ""):
+        return "https://www.youtube.com/watch?v=" + vid
+    return ""
+
+
 def _campos_iguales(entrada: dict[str, Any], body: dict[str, Any]) -> bool:
     try:
         if body.get("t") is not None and abs(float(entrada.get("t") or 0) - float(body.get("t"))) > 0.15:
@@ -638,21 +646,28 @@ class Reportes:
             "pregunta": self._pregunta(),
             **pub,
         }
+        url = url_youtube(vid)
+        if url:
+            out["url_yt"] = url
         return out
 
     def resumen(self) -> dict[str, Any]:
         """Para el panel: minutos y vídeo actual, sin consultar SponsorBlock otra vez."""
-        v = getattr(P.PATROCINIOS, "v", {}) or {}
-        titulo = str(v.get("titulo") or "")
-        v_vid = str(v.get("vid") or v.get("vid_url") or "")
-        # 0.96: preferimos el id asociado a este título; si no hay, el de v (mismo título).
-        vid = (_vid_de_titulo(titulo) if titulo else "") or (v_vid if titulo else "")
+        # 0.98: misma fuente que status/enviar. PATROCINIOS.v podía ser un vídeo anterior
+        # y el Panel decía «estás escuchando X» cuando no era así.
+        foto = self._foto()
+        vid = str(foto.get("video") or "")
+        titulo = str(foto.get("titulo") or "")
         pub = ficha_local(self._data(), self.file)
-        return {
+        out = {
             "video": vid,
             "titulo": titulo[:180],
             **pub,
         }
+        url = url_youtube(vid)
+        if url:
+            out["url_yt"] = url
+        return out
 
     def _pregunta(self) -> dict[str, Any] | None:
         u = getattr(P.PATROCINIOS, "ultimo_salto", {}) or {}
@@ -696,12 +711,22 @@ class Reportes:
 
     def enviar(self, body: dict[str, Any]) -> dict[str, Any]:
         foto = self._foto()
-        vid = str(body.get("video") or foto.get("video") or "")
+        foto_vid = str(foto.get("video") or "")
+        body_vid = str(body.get("video") or "")
+        # 0.98: el id del Panel/móvil puede ser de un vídeo anterior (sondeo cada 3 s
+        # o marcas hechas en otro). Solo enviamos el de la foto AHORA. Si el cliente
+        # manda otro id, avisamos: no mandamos el viejo en silencio.
+        if body_vid and foto_vid and body_vid[:11] != foto_vid[:11]:
+            raise ValueError(
+                "El vídeo que suena ahora no es el que tenía la pantalla. "
+                "Mira el título y el enlace, marca otra vez y envía."
+            )
+        vid = foto_vid
         if not P._ID.fullmatch(vid or ""):
             if foto.get("titulo") or foto.get("pos") is not None:
                 raise ValueError(
-                    "No pude saber qué vídeo es. Sal de pantalla completa en el PC y prueba otra vez. "
-                    "No hace falta abrir el Panel."
+                    "No pude asegurar qué vídeo es el que suena. Sal de pantalla completa en el PC "
+                    "y prueba otra vez. No enviaré el de otro vídeo. No hace falta abrir el Panel."
                 )
             raise ValueError(
                 "No veo el vídeo de YouTube en este PC. Ábrelo ahí (no hace falta abrir el Panel)."
@@ -1076,15 +1101,47 @@ def _pedir_red(url: str, metodo: str = "POST", payload: dict | None = None,
 
 
 def _titulos_mismo_video(a: str, b: str) -> bool:
-    """True si a y b parecen el mismo vídeo (ventana vs sesión / patrocinios)."""
+    """True solo si a y b son de verdad el mismo vídeo (no basta una palabra).
+
+    Antes bastaba compartir una palabra de más de 2 letras («oficial», el canal…):
+    eso reutilizaba el id de un vídeo visto antes. Ahora hace falta igualdad /
+    contención del título limpio, o casi todas las palabras significativas
+    (y al menos dos, salvo títulos de una sola palabra larga).
+    """
     la, lb = P._limpio(a), P._limpio(b)
+    if not la or not lb:
+        return False
+    for cola in (
+        " - youtube", " - google chrome", " - brave", " - mozilla firefox",
+        " - microsoft edge", " - chromium", " — youtube",
+    ):
+        if la.endswith(cola):
+            la = la[: -len(cola)].strip()
+        if lb.endswith(cola):
+            lb = lb[: -len(cola)].strip()
     if not la or not lb:
         return False
     if la == lb or la in lb or lb in la:
         return True
-    wa = {w for w in la.replace("-", " ").split() if len(w) > 2 and w != "youtube"}
-    wb = {w for w in lb.replace("-", " ").split() if len(w) > 2 and w != "youtube"}
-    return bool(wa and wb and wa & wb)
+    ruido = {
+        "youtube", "the", "and", "for", "with", "from", "official", "video",
+        "del", "los", "las", "una", "uno", "por", "con", "que", "de", "la",
+        "el", "en", "un", "y", "a", "al", "lo", "se", "su", "vs",
+    }
+    wa = {w for w in la.replace("-", " ").replace("|", " ").split()
+          if len(w) > 2 and w not in ruido}
+    wb = {w for w in lb.replace("-", " ").replace("|", " ").split()
+          if len(w) > 2 and w not in ruido}
+    if not wa or not wb:
+        return False
+    inter = wa & wb
+    shorter = min(len(wa), len(wb))
+    if shorter == 1:
+        sola = next(iter(inter)) if inter else ""
+        return bool(sola) and len(sola) >= 5 and len(wa) == 1 and len(wb) == 1
+    # Al menos 2 palabras en común y ≥ 60 % del título más corto.
+    need = max(2, (shorter * 3 + 4) // 5)
+    return len(inter) >= need
 
 
 def _vid_de_titulo(titulo: str) -> str:
@@ -1161,10 +1218,11 @@ def _foto_video() -> dict[str, Any]:
         vid = v_vid
     if not vid and titulo:
         vid = _vid_de_titulo(titulo)
+    # 0.98: si control no ve YouTube ahora, no enseñar el título/id de un vídeo anterior
+    # (el Panel decía «estás escuchando X» y el envío podía ir a otro).
     if not titulo:
-        titulo = v_titulo
-        if not vid:
-            vid = v_vid
+        titulo = ""
+        vid = vid or ""
     if not vid:
         # Preferimos la ventana de YouTube que está ahora, no un hwnd viejo de patrocinios.
         vid = _leer_id(titulo, None) or _leer_id(titulo, v.get("hwnd"))

@@ -290,7 +290,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.97</p>
+          <p class="ver">0.98</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -1318,14 +1318,25 @@
         }
       }
       function pintarSBResumen(info) {
-        const titulo = (info && info.titulo) || "";
-        if (!sb.st) $("#sb-video").textContent = titulo || "Ningún vídeo";
+        // 0.98: resumen ya viene de la misma foto que status; pintar título + id.
+        if (info && !sb.st) pintarVideoLinea(info);
         if (info) pintarFicha(info);
+      }
+      function pintarVideoLinea(st) {
+        st = st || {};
+        const tit = st.titulo || "";
+        const vid = st.video || "";
+        const el = $("#sb-video");
+        if (!tit && !vid) { el.textContent = "Ningún vídeo"; return; }
+        el.textContent = tit ? (vid ? (tit + " · " + vid) : tit) : vid;
+        if (st.url_yt) el.title = st.url_yt;
+        else if (vid) el.title = "https://www.youtube.com/watch?v=" + vid;
+        else el.title = "";
       }
       function pintarSB(st) {
         sb.st = st || {};
         pintarFicha(st);
-        $("#sb-video").textContent = st.titulo || (st.video ? st.video : "Ningún vídeo");
+        pintarVideoLinea(st);
         const vacio = $("#sb-vacio");
         if (!st.video) vacio.textContent = "Cuando suene un vídeo de YouTube, márcalo aquí: inicio, fin y tipo, y envía.";
         else if (!st.hay_marcas) vacio.textContent = "Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.";
@@ -1470,22 +1481,36 @@
         if (sb.inicio == null || sb.fin == null) {
           $("#sb-aviso").textContent = "Marca el inicio y el fin."; $("#sb-aviso").hidden = false; return;
         }
-        const nombre = ((sb.st && sb.st.categorias) || []).find((c) => c.id === sb.cat);
-        const txt = "¿Enviar de " + fmtReloj(sb.inicio) + " a " + fmtReloj(sb.fin) + " como «" + ((nombre && nombre.nombre) || sb.cat) + "» a SponsorBlock?";
-        if (!confirm(txt)) return;
-        const body = { accion: "enviar", inicio: sb.inicio, fin: sb.fin, categoria: sb.cat, confirmar: true };
-        if (sb.st && sb.st.cerca) body.forzar = true;
-        if (sb.st && sb.st.video) body.video = sb.st.video;
-        if (sb.st && sb.st.duracion) body.duracion = sb.st.duracion;
-        sb.enviando = true;
-        pintarLinea(sb.st);
-        sbAccion(body).then((st) => {
-          sb.enviando = false;
-          if (st && st.enviado) { sb.inicio = null; sb.fin = null; }
-          if (st) pintarSB(st);
-          else pintarLinea(sb.st);
-          comprobarTrasEnvio(st);
-        }).catch(() => { sb.enviando = false; pintarLinea(sb.st); });
+        // 0.98: refrescar el vídeo AHORA y enseñar título + enlace antes de mandar.
+        sbCargar().then((st) => {
+          const nombre = ((st && st.categorias) || (sb.st && sb.st.categorias) || []).find((c) => c.id === sb.cat);
+          const tit = (st && st.titulo) || "";
+          const vid = (st && st.video) || "";
+          const url = (st && st.url_yt) || (vid ? ("https://www.youtube.com/watch?v=" + vid) : "");
+          if (!vid) {
+            $("#sb-aviso").textContent = "No pude asegurar qué vídeo es el que suena. Comprueba YouTube y prueba otra vez.";
+            $("#sb-aviso").hidden = false;
+            return;
+          }
+          const txt = "¿Enviar al vídeo «" + (tit || vid) + "»\n" + url +
+            "\nde " + fmtReloj(sb.inicio) + " a " + fmtReloj(sb.fin) +
+            " como «" + ((nombre && nombre.nombre) || sb.cat) + "» a SponsorBlock?";
+          if (!confirm(txt)) return;
+          const body = { accion: "enviar", inicio: sb.inicio, fin: sb.fin, categoria: sb.cat, confirmar: true };
+          if (st && st.cerca) body.forzar = true;
+          // Mismo id que acabamos de mostrar; el PC lo vuelve a comprobar al enviar.
+          body.video = vid;
+          if (st && st.duracion) body.duracion = st.duracion;
+          sb.enviando = true;
+          pintarLinea(st || sb.st);
+          sbAccion(body).then((res) => {
+            sb.enviando = false;
+            if (res && res.enviado) { sb.inicio = null; sb.fin = null; }
+            if (res) pintarSB(res);
+            else pintarLinea(sb.st);
+            comprobarTrasEnvio(res);
+          }).catch(() => { sb.enviando = false; pintarLinea(sb.st); });
+        });
       });
       function sbQuitar(e) {
         if (!e || !e.puede_quitar) return;
@@ -1826,6 +1851,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.97"></script>
+    <script src="/logo.js?v=0.98"></script>
   </body>
 </html>

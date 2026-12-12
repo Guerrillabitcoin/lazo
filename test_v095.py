@@ -73,24 +73,25 @@ def motor(posts=None, gets=None, post_res=None, get_fn=None, ruta=None, reloj=No
 
 class VersionYPanel(unittest.TestCase):
     def test_version_apk_y_novedad(self):
-        self.assertEqual(lazo.VERSION, "0.97")
-        self.assertEqual(pcapc.VERSION, "0.97")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.97")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.97")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.97")
-        self.assertTrue(README.startswith("# LaZoo 0.97"))
+        self.assertEqual(lazo.VERSION, "0.98")
+        self.assertEqual(pcapc.VERSION, "0.98")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.98")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.98")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.98")
+        self.assertTrue(README.startswith("# LaZoo 0.98"))
         self.assertIn("Novedad 0.95", README)
         self.assertIn("Novedad 0.94", README)
-        self.assertIn('const PAGE_VERSION = "0.97"', JS)
-        self.assertIn('<p class="ver">0.97', MESA)
-        self.assertIn("<title>LaZoo 0.97</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.98"', JS)
+        self.assertIn('<p class="ver">0.98', MESA)
+        self.assertIn("<title>LaZoo 0.98</title>", HTML)
         mani = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionName="4"', mani)
         self.assertIn('android:versionCode="67"', mani)
 
     def test_panel_envia_video_y_estados(self):
-        self.assertIn("body.video = sb.st.video", MESA)
-        self.assertIn("body.duracion = sb.st.duracion", MESA)
+        # 0.98: se refresca y se manda body.video = vid (el de ahora), no sb.st.video a ciegas.
+        self.assertIn("body.video = vid", MESA)
+        self.assertIn("body.duracion = st.duracion", MESA)
         self.assertIn("sin_confirmar", MESA)
         self.assertIn("Enviado sin confirmar", (ROOT / "reportar.py").read_text(encoding="utf-8"))
         self.assertIn("sin_confirmar", JS)

@@ -264,12 +264,12 @@ class PanelYPermisos(unittest.TestCase):
                 self.assertIn(m, permitidos, m)
 
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.97")
-        self.assertEqual(pcapc.VERSION, "0.97")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.97")
+        self.assertEqual(lazo.VERSION, "0.98")
+        self.assertEqual(pcapc.VERSION, "0.98")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.98")
         self.assertIn("Novedad 0.80", (ROOT / "README.md").read_text(encoding="utf-8"))
-        self.assertIn("0.97", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
-        self.assertIn('const PAGE_VERSION = "0.97"', (ROOT / "static" / "app.js").read_text(encoding="utf-8"))
+        self.assertIn("0.98", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
+        self.assertIn('const PAGE_VERSION = "0.98"', (ROOT / "static" / "app.js").read_text(encoding="utf-8"))
         self.assertIn("llamada.ps1", (ROOT / "ci" / "construir.yml").read_text(encoding="utf-8"))
         self.assertIn("llamada.py", (ROOT / "ci" / "construir.yml").read_text(encoding="utf-8"))
         self.assertTrue((ROOT / "iniciar.bat").is_file())

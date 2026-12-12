@@ -83,15 +83,15 @@ class FotoYEnvio(unittest.TestCase):
         self.assertEqual(vid, VIDEO)
         self.assertGreaterEqual(inst.direccion.call_count, 1)
 
-    def test_enviar_acepta_el_video_del_cuerpo_si_la_foto_no_trae_id(self):
+    def test_enviar_no_usa_el_video_del_cuerpo_si_la_foto_no_trae_id(self):
+        # 0.98: un id viejo en el cuerpo ya no basta; sin id fiable del que suena, no se envía.
         r, posts = motor({"video": "", "titulo": "X", "pos": 12, "duracion": 300}, self.ruta)
-        st = r.enviar({
-            "inicio": 10, "fin": 40, "categoria": "sponsor", "confirmar": True, "video": VIDEO,
-        })
-        self.assertTrue(st["enviado"])
-        self.assertEqual(posts[0]["payload"]["videoID"], VIDEO)
-        self.assertNotIn("user_id", st)
-        self.assertNotIn("userID", json.dumps(st))
+        with self.assertRaises(ValueError) as ctx:
+            r.enviar({
+                "inicio": 10, "fin": 40, "categoria": "sponsor", "confirmar": True, "video": VIDEO,
+            })
+        self.assertIn("asegurar", str(ctx.exception).lower())
+        self.assertFalse(posts)
 
     def test_enviar_explica_pantalla_completa_si_hay_reproductor_sin_id(self):
         r, posts = motor({"video": "", "titulo": "X", "pos": 12, "duracion": 300}, self.ruta)
@@ -112,17 +112,17 @@ class FotoYEnvio(unittest.TestCase):
 
 class InterfazMovil(unittest.TestCase):
     def test_version_apk_y_novedad(self):
-        self.assertEqual(lazo.VERSION, "0.97")
-        self.assertEqual(pcapc.VERSION, "0.97")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.97")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.97")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.97")
-        self.assertTrue(README.startswith("# LaZoo 0.97"))
+        self.assertEqual(lazo.VERSION, "0.98")
+        self.assertEqual(pcapc.VERSION, "0.98")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.98")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.98")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.98")
+        self.assertTrue(README.startswith("# LaZoo 0.98"))
         self.assertIn("Novedad 0.92", README)
         self.assertIn("Novedad 0.91", README)
-        self.assertIn('const PAGE_VERSION = "0.97"', JS)
-        self.assertIn('<p class="ver">0.97', MESA)
-        self.assertIn("<title>LaZoo 0.97</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.98"', JS)
+        self.assertIn('<p class="ver">0.98', MESA)
+        self.assertIn("<title>LaZoo 0.98</title>", HTML)
         mani = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionName="4"', mani)
         self.assertIn('android:versionCode="67"', mani)

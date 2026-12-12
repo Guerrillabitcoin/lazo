@@ -1,4 +1,4 @@
-"""Pruebas de la 0.97: quitar un reporte tuyo de la base de SponsorBlock."""
+"""Pruebas de la 0.98: quitar un reporte tuyo de la base de SponsorBlock."""
 from __future__ import annotations
 
 import json
@@ -80,17 +80,17 @@ def huella_de(ruta: Path) -> str:
 
 class VersionYUI(unittest.TestCase):
     def test_version_apk_y_novedad(self):
-        self.assertEqual(lazo.VERSION, "0.97")
-        self.assertEqual(pcapc.VERSION, "0.97")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.97")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.97")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.97")
-        self.assertTrue(README.startswith("# LaZoo 0.97"))
-        self.assertIn("Novedad 0.97", README)
+        self.assertEqual(lazo.VERSION, "0.98")
+        self.assertEqual(pcapc.VERSION, "0.98")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.98")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.98")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.98")
+        self.assertTrue(README.startswith("# LaZoo 0.98"))
+        self.assertIn("Novedad 0.98", README)
         self.assertIn("Novedad 0.96", README)
-        self.assertIn('const PAGE_VERSION = "0.97"', JS)
-        self.assertIn('<p class="ver">0.97', MESA)
-        self.assertIn("<title>LaZoo 0.97</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.98"', JS)
+        self.assertIn('<p class="ver">0.98', MESA)
+        self.assertIn("<title>LaZoo 0.98</title>", HTML)
         mani = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionName="4"', mani)
         self.assertIn('android:versionCode="67"', mani)
