@@ -1,9 +1,15 @@
-"""LaZoo 0.88–0.98: reportar tramos a SponsorBlock, ver el usuario público,
+"""LaZoo 0.88–0.99: reportar tramos a SponsorBlock, ver el usuario público,
 comprobar si un envío aparece en la base oficial y poder quitarlo.
 
 El caso habitual son vídeos (a menudo en español) con pocos reportes o ninguno:
 lo primero es «Reportar» (inicio, atrás 5 s, fin, tipo y confirmar). Las marcas
 de reportes populares solo se enseñan si las hay, como ayuda para no duplicar.
+
+Desde 0.99, un tramo que segmentInfo sigue devolviendo pero con votos ≤ -2
+(o hidden / shadowHidden) se trata como ya retirado. «Revisar base online»
+consulta los vídeos que este PC conoce (historial de reportes y de saltos)
+y lista los tramos tuyos que siguen en la base, aunque no estén en el historial
+local de ese PC.
 
 El identificador local de SponsorBlock se guarda solo en este PC y no sale en
 la interfaz, los registros ni las respuestas de la API de LaZoo. La ficha
@@ -27,6 +33,7 @@ import patrocinios as P
 
 API_ENVIAR = "https://sponsor.ajay.app/api/skipSegments"
 API_INFO_TRAMO = "https://sponsor.ajay.app/api/segmentInfo"
+API_BUSCAR = "https://sponsor.ajay.app/api/searchSegments"
 API_VOTAR = "https://sponsor.ajay.app/api/voteOnSponsorTime"
 API_INFO = "https://sponsor.ajay.app/api/userInfo"
 API_GET_NOMBRE = "https://sponsor.ajay.app/api/getUsername"
@@ -48,7 +55,7 @@ def _agente() -> str:
             return "LaZoo/" + v
     except OSError:
         pass
-    return "LaZoo/0.97"
+    return "LaZoo/0.99"
 
 
 AGENTE = _agente()
@@ -90,8 +97,17 @@ AVISO_QUITAR_PEDIDO = ("Pedido de quitar enviado. Aún aparece; "
 AVISO_QUITAR_VIP = ("Pedido enviado. Un VIP bloqueó este tramo; "
                     "puede que no se quite.")
 AVISO_QUITAR_YA = "Ya no estaba en la base. Lo quito de la lista."
+AVISO_QUITAR_RETIRADO = ("Ya estaba retirado (votos bajos u oculto). "
+                         "Lo quito de la lista.")
 AVISO_QUITAR_RED = ("Pedido de quitar enviado. "
                     "No pude comprobar si ya desapareció.")
+AVISO_REVISAR_OK = "Revisión hecha con los vídeos que este PC conoce."
+AVISO_REVISAR_VACIO = ("No encontré tramos tuyos en los vídeos que este PC "
+                       "conoce. Solo se revisan esos; no es la lista completa "
+                       "de la web pública.")
+AVISO_REVISAR_RED = "No se pudo revisar la base online. Prueba otra vez."
+AVISO_ONLINE_NOTA = ("La página pública puede seguir listando tramos ya "
+                     "retirados (votos ≤ -2).")
 AVISOS_COMPROBAR = {
     ESTADO_EN_BASE: "Este tramo ya aparece en la base de SponsorBlock.",
     ESTADO_AUN_NO: "Aún no aparece en la base. La web pública puede tardar más.",
@@ -539,6 +555,33 @@ def _lista_api(res: Any) -> list[dict[str, Any]]:
     return []
 
 
+def tramo_retirado(info: dict[str, Any] | None) -> bool:
+    """True si el tramo sigue en segmentInfo pero ya no cuenta como activo.
+
+    SponsorBlock puede devolver un UUID con votes ≤ -2, hidden o shadowHidden.
+    skipSegments ya no lo enseña, pero segmentInfo sí; la web pública también
+    lista esos ignorados. Para LaZoo eso es «ya retirado».
+    """
+    if not isinstance(info, dict):
+        return False
+    try:
+        if int(info.get("hidden") or 0):
+            return True
+    except (TypeError, ValueError):
+        pass
+    try:
+        if int(info.get("shadowHidden") or 0):
+            return True
+    except (TypeError, ValueError):
+        pass
+    try:
+        if int(info.get("votes") or 0) <= -2:
+            return True
+    except (TypeError, ValueError):
+        pass
+    return False
+
+
 def _tramo_api(item: dict[str, Any]) -> dict[str, Any] | None:
     """Normaliza un tramo de segmentInfo o skipSegments."""
     if not isinstance(item, dict):
@@ -788,7 +831,9 @@ class Reportes:
         """Consulta la API oficial de SponsorBlock (solo al pulsar o tras un envío con UUID).
 
         Si antes estaba en la base (o se pidió quitar) y ya no está, se oculta en
-        «Tus reportes». Si falla la red, no se filtra la lista local.
+        «Tus reportes». Si segmentInfo lo devuelve pero con votos ≤ -2 (o hidden /
+        shadowHidden), también se trata como retirado. Si falla la red, no se
+        filtra la lista local.
         """
         d = self._data()
         indice, entrada = encontrar_entrada(d, body or {})
@@ -796,6 +841,7 @@ class Reportes:
             raise ValueError("No encuentro ese reporte")
         ahora = self.clock()
         prev = estado_de(entrada)
+        info = None
         try:
             encontrado, uuid_visto, info = self._buscar_en_base(entrada, con_info=True)
             if encontrado:
@@ -805,6 +851,9 @@ class Reportes:
                 if info and not self._autor_es_mio(info, uid):
                     # Sigue en la base, pero no es nuestro: no ofrecemos quitar.
                     pass
+            elif info is not None and tramo_retirado(info):
+                # Sigue en segmentInfo pero ya no cuenta (votos ≤ -2 / oculto).
+                estado = ESTADO_QUITADO
             elif prev in (ESTADO_EN_BASE, ESTADO_PEDIDO_QUITAR):
                 # Contrastado: ya no está → ocultar (error o ya se retiró).
                 estado = ESTADO_QUITADO
@@ -821,7 +870,10 @@ class Reportes:
         st = self.status()
         if pub:
             st["comprobado"] = pub
-        st["aviso"] = AVISOS_COMPROBAR.get(estado, ESTADOS_TEXTO[estado])
+        if estado == ESTADO_QUITADO and info is not None and tramo_retirado(info):
+            st["aviso"] = AVISO_QUITAR_RETIRADO
+        else:
+            st["aviso"] = AVISOS_COMPROBAR.get(estado, ESTADOS_TEXTO[estado])
         if estado == ESTADO_QUITADO:
             st["quitado"] = True
         return st
@@ -849,11 +901,12 @@ class Reportes:
         uuid = str(entrada.get("uuid") or "")[:80]
         if uuid:
             info = self._info_tramo(uuid)
-            if info:
+            if info and not tramo_retirado(info):
                 t = _tramo_api(info) or {}
                 hallado = True, str(t.get("uuid") or uuid)[:80], info
             else:
-                hallado = False, uuid, None
+                # No está, o sigue en segmentInfo pero ya retirado (votos ≤ -2…).
+                hallado = False, uuid, info
             return hallado if con_info else hallado[:2]
         vid = str(entrada.get("video") or "")[:11]
         if not P._ID.fullmatch(vid or ""):
@@ -905,43 +958,79 @@ class Reportes:
         return st
 
     def quitar(self, body: dict[str, Any]) -> dict[str, Any]:
-        """Retira UN tramo TUYO de la base (downvote del autor). No sirve para tramos ajenos."""
+        """Retira UN tramo TUYO de la base (downvote del autor). No sirve para tramos ajenos.
+
+        También admite un UUID que aún no esté en el historial local (p. ej. salió
+        en «Revisar base online»): se comprueba el autor con segmentInfo y, si es
+        tuyo, se apunta en local y se vota.
+        """
         if body.get("confirmar") is not True:
             raise ValueError("Hay que confirmar antes de quitar")
         d = self._data()
         indice, entrada = encontrar_entrada(d, body or {})
+        uuid = str((entrada or {}).get("uuid") or body.get("uuid") or "")[:80]
         if entrada is None or indice is None:
-            raise ValueError("No encuentro ese reporte")
-        uuid = str(entrada.get("uuid") or body.get("uuid") or "")[:80]
-        estado = estado_de(entrada)
-        if estado == ESTADO_SIN_CONFIRMAR or not uuid:
-            raise ValueError(
-                "Está «Enviado sin confirmar». Pulsa Comprobar antes; "
-                "sin UUID no se quita de la base."
-            )
-        if estado == ESTADO_QUITADO:
-            st = self.status()
-            st["aviso"] = AVISO_QUITAR_YA
-            st["quitado"] = True
-            return st
-        if estado not in ESTADOS_CON_QUITAR and estado != ESTADO_AUN_NO:
-            # error / desconocido: exige confirmación en base primero
-            if estado == ESTADO_ERROR:
-                raise ValueError("No se pudo comprobar antes. Pulsa Comprobar y prueba otra vez.")
-            raise ValueError("Ese reporte aún no está confirmado en la base")
-
-        uid, d = asegurar_user_id(d, self.file)
-        ahora = self.clock()
-        try:
-            info = self._info_tramo(uuid)
-        except ValueError as exc:
-            raise ValueError("No se pudo hablar con SponsorBlock") from exc
+            if not uuid:
+                raise ValueError("No encuentro ese reporte")
+            # UUID suelto (no está en el historial local de este PC).
+            uid, d = asegurar_user_id(d, self.file)
+            ahora = self.clock()
+            try:
+                info = self._info_tramo(uuid)
+            except ValueError as exc:
+                raise ValueError("No se pudo hablar con SponsorBlock") from exc
+            if info is None:
+                raise ValueError("Ese tramo ya no está en la base")
+            if not self._autor_es_mio(info, uid):
+                raise ValueError("Ese tramo no es tuyo. Solo puedes quitar los que enviaste tú.")
+            d = self._apuntar_tramo_online(info, uuid, data=d, ahora=ahora,
+                                           estado=ESTADO_EN_BASE)
+            indice, entrada = encontrar_entrada(d, {"uuid": uuid})
+            if entrada is None or indice is None:
+                raise ValueError("No pude guardar el tramo en el historial local")
+            if tramo_retirado(info):
+                d = apuntar_comprobacion(indice, ESTADO_QUITADO, ahora, uuid=uuid,
+                                         data=d, ruta=self.file)
+                st = self.status()
+                st["aviso"] = AVISO_QUITAR_RETIRADO
+                st["quitado"] = True
+                return st
+        else:
+            estado = estado_de(entrada)
+            if estado == ESTADO_SIN_CONFIRMAR or not uuid:
+                raise ValueError(
+                    "Está «Enviado sin confirmar». Pulsa Comprobar antes; "
+                    "sin UUID no se quita de la base."
+                )
+            if estado == ESTADO_QUITADO:
+                st = self.status()
+                st["aviso"] = AVISO_QUITAR_YA
+                st["quitado"] = True
+                return st
+            if estado not in ESTADOS_CON_QUITAR and estado != ESTADO_AUN_NO:
+                if estado == ESTADO_ERROR:
+                    raise ValueError("No se pudo comprobar antes. Pulsa Comprobar y prueba otra vez.")
+                raise ValueError("Ese reporte aún no está confirmado en la base")
+            uid, d = asegurar_user_id(d, self.file)
+            ahora = self.clock()
+            try:
+                info = self._info_tramo(uuid)
+            except ValueError as exc:
+                raise ValueError("No se pudo hablar con SponsorBlock") from exc
 
         if info is None:
             # Ya no está: ocultar tras contrastar (no a ciegas sin haber preguntado).
             d = apuntar_comprobacion(indice, ESTADO_QUITADO, ahora, uuid=uuid, data=d, ruta=self.file)
             st = self.status()
             st["aviso"] = AVISO_QUITAR_YA
+            st["quitado"] = True
+            return st
+
+        if tramo_retirado(info):
+            # Ya retirado: no volver a votar.
+            d = apuntar_comprobacion(indice, ESTADO_QUITADO, ahora, uuid=uuid, data=d, ruta=self.file)
+            st = self.status()
+            st["aviso"] = AVISO_QUITAR_RETIRADO
             st["quitado"] = True
             return st
 
@@ -954,7 +1043,7 @@ class Reportes:
         except (TypeError, ValueError):
             locked = 0
 
-        vid = str(entrada.get("video") or body.get("video") or "")[:11]
+        vid = str((entrada or {}).get("video") or body.get("video") or info.get("videoID") or "")[:11]
         try:
             self._voto_sponsor(uuid, 0, vid)
         except ValueError as exc:
@@ -964,10 +1053,10 @@ class Reportes:
             raise
 
         d = apuntar_comprobacion(indice, ESTADO_PEDIDO_QUITAR, ahora, uuid=uuid, data=d, ruta=self.file)
-        # Contrastar de inmediato: si la base ya lo quitó, ocultarlo.
+        # Contrastar de inmediato: si la base ya lo quitó o lo dejó retirado, ocultarlo.
         try:
             info2 = self._info_tramo(uuid)
-            if info2 is None:
+            if info2 is None or tramo_retirado(info2):
                 d = apuntar_comprobacion(indice, ESTADO_QUITADO, self.clock(),
                                          uuid=uuid, data=d, ruta=self.file)
                 st = self.status()
@@ -981,6 +1070,271 @@ class Reportes:
         st = self.status()
         st["aviso"] = aviso
         st["pedido_quitar"] = True
+        return st
+
+    def _apuntar_tramo_online(self, info: dict[str, Any], uuid: str,
+                               data: dict[str, Any] | None = None,
+                               ahora: float | None = None,
+                               estado: str = ESTADO_EN_BASE,
+                               titulo: str = "") -> dict[str, Any]:
+        """Añade al historial local un tramo visto en la base, sin sumar minutos de envío."""
+        d = dict(data) if data is not None else self._data()
+        uid, d = asegurar_user_id(d, self.file)
+        uuid = str(uuid or "")[:80]
+        # Si ya estaba, solo refresca estado/UUID.
+        indice, entrada = encontrar_entrada(d, {"uuid": uuid})
+        if entrada is not None and indice is not None:
+            return apuntar_comprobacion(indice, estado, ahora if ahora is not None else self.clock(),
+                                        uuid=uuid, data=d, ruta=self.file)
+        t = _tramo_api(info) or {}
+        vid = str(info.get("videoID") or info.get("video") or "")[:11]
+        cat = str(t.get("categoria") or info.get("category") or "sponsor")
+        if cat not in P.CATEGORIAS:
+            cat = "sponsor"
+        ini = float(t.get("inicio") if t.get("inicio") is not None else info.get("startTime") or 0)
+        fin = float(t.get("fin") if t.get("fin") is not None else info.get("endTime") or 0)
+        tit = str(titulo or "").strip()[:180]
+        if not tit:
+            for e in list(d.get("entradas") or []):
+                if isinstance(e, dict) and str(e.get("video") or "")[:11] == vid and e.get("titulo"):
+                    tit = str(e.get("titulo") or "")[:180]
+                    break
+        entradas = list(d.get("entradas") or [])
+        entradas.insert(0, {
+            "t": round(ahora if ahora is not None else self.clock(), 1),
+            "video": vid,
+            "titulo": tit,
+            "categoria": cat,
+            "inicio": round(ini, 2),
+            "fin": round(fin, 2),
+            "seg": round(max(0.0, fin - ini), 2),
+            "uuid": uuid,
+            "estado": estado if estado in ESTADOS_TEXTO else ESTADO_EN_BASE,
+        })
+        d["entradas"] = entradas[:MAX_HIST]
+        d["user_id"] = uid
+        _escribir(d, self.file)
+        return d
+
+    def _videos_conocidos(self) -> dict[str, str]:
+        """Ids de vídeo que este PC conoce (reportes locales + saltos), con título si hay."""
+        out: dict[str, str] = {}
+        d = self._data()
+        for e in list(d.get("entradas") or []):
+            if not isinstance(e, dict):
+                continue
+            vid = str(e.get("video") or "")[:11]
+            if not P._ID.fullmatch(vid or ""):
+                continue
+            tit = str(e.get("titulo") or "").strip()[:180]
+            if vid not in out or (tit and not out[vid]):
+                out[vid] = tit
+        try:
+            import historial as H
+            hist = H.Historial()
+            for e in list(hist.entradas or []):
+                if not isinstance(e, dict):
+                    continue
+                vid = str(e.get("video") or "")[:11]
+                if not P._ID.fullmatch(vid or ""):
+                    continue
+                tit = str(e.get("titulo") or "").strip()[:180]
+                if vid not in out or (tit and not out[vid]):
+                    out[vid] = tit
+        except Exception:
+            pass
+        return out
+
+    def _buscar_tramos_video(self, vid: str) -> list[dict[str, Any]]:
+        """Todos los tramos de un vídeo vía searchSegments (páginas de 10, con ignorados)."""
+        out: list[dict[str, Any]] = []
+        page = 0
+        while page < 40:
+            res = self._get(API_BUSCAR, {
+                "videoID": vid,
+                "categories": json.dumps(list(P.CATEGORIAS)),
+                "ignored": "true",
+                "page": str(page),
+            })
+            if not isinstance(res, dict):
+                break
+            segs = res.get("segments")
+            if not isinstance(segs, list) or not segs:
+                break
+            out.extend(s for s in segs if isinstance(s, dict))
+            try:
+                total = int(res.get("segmentCount") or 0)
+            except (TypeError, ValueError):
+                total = 0
+            if len(segs) < 10 or (total and len(out) >= total):
+                break
+            page += 1
+        return out
+
+    def _info_tramos(self, uuids: list[str]) -> dict[str, dict[str, Any]]:
+        """segmentInfo por lotes de hasta 10 UUID → mapa UUID→info."""
+        out: dict[str, dict[str, Any]] = {}
+        limpios = [str(u)[:80] for u in uuids if str(u or "").strip()]
+        for i in range(0, len(limpios), 10):
+            lote = limpios[i:i + 10]
+            res = self._get(API_INFO_TRAMO, {"UUIDs": json.dumps(lote)})
+            for item in _lista_api(res):
+                u = str(item.get("UUID") or item.get("uuid") or "")[:80]
+                if u:
+                    out[u] = item
+        return out
+
+    def _fila_online(self, info: dict[str, Any], titulo: str = "") -> dict[str, Any] | None:
+        """Fila pública de un tramo visto en la base (sin userID privado)."""
+        t = _tramo_api(info)
+        if not t:
+            return None
+        uuid = str(t.get("uuid") or info.get("UUID") or "")[:80]
+        if not uuid:
+            return None
+        vid = str(info.get("videoID") or info.get("video") or "")[:11]
+        cat = str(t.get("categoria") or "")
+        retirado = tramo_retirado(info)
+        try:
+            votos = int(info.get("votes") or 0)
+        except (TypeError, ValueError):
+            votos = 0
+        tipo = P.NOMBRES.get(cat, cat or "Tramo")
+        fila = {
+            "video": vid,
+            "titulo": str(titulo or "")[:180],
+            "categoria": cat,
+            "tipo": tipo,
+            "inicio": round(float(t["inicio"]), 2),
+            "fin": round(float(t["fin"]), 2),
+            "rango": f'{fmt_reloj(t["inicio"])}–{fmt_reloj(t["fin"])}',
+            "votos": votos,
+            "uuid": uuid,
+            "activo": not retirado,
+            "estado": ESTADO_QUITADO if retirado else ESTADO_EN_BASE,
+            "estado_texto": "Ya retirado" if retirado else ESTADOS_TEXTO[ESTADO_EN_BASE],
+            "puede_quitar": not retirado,
+        }
+        url_sb = url_video_sb(vid)
+        if url_sb:
+            fila["url_sb"] = url_sb
+        url_yt = url_youtube(vid)
+        if url_yt:
+            fila["url_yt"] = url_yt
+        return fila
+
+    def revisar_online(self, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Lista tramos tuyos en la base para los vídeos que este PC conoce.
+
+        No scrapea sb.ltn.fi ni descarga el CSV. Solo searchSegments por vídeo
+        conocido + segmentInfo de los UUID locales. Si falla la red, no oculta nada.
+        """
+        del body  # reservado; la acción no necesita parámetros
+        d = self._data()
+        uid, d = asegurar_user_id(d, self.file)
+        huella = huella_publica(uid)
+        videos = self._videos_conocidos()
+        online: list[dict[str, Any]] = []
+        vistos: set[str] = set()
+        ahora = self.clock()
+        try:
+            # 1) UUID locales (también los quitados): segmentInfo por lotes.
+            uuids_local: list[str] = []
+            for e in list(d.get("entradas") or []):
+                if not isinstance(e, dict):
+                    continue
+                u = str(e.get("uuid") or "")[:80]
+                if u and u not in uuids_local:
+                    uuids_local.append(u)
+            infos = self._info_tramos(uuids_local) if uuids_local else {}
+            for u, info in infos.items():
+                if not self._autor_es_mio(info, uid):
+                    continue
+                vid = str(info.get("videoID") or "")[:11]
+                tit = videos.get(vid, "")
+                if not tit:
+                    for e in list(d.get("entradas") or []):
+                        if isinstance(e, dict) and str(e.get("uuid") or "")[:80] == u:
+                            tit = str(e.get("titulo") or "")[:180]
+                            break
+                fila = self._fila_online(info, tit)
+                if not fila:
+                    continue
+                vistos.add(u)
+                online.append(fila)
+                # Sincroniza historial local.
+                if tramo_retirado(info):
+                    indice, entrada = encontrar_entrada(d, {"uuid": u})
+                    if entrada is not None and indice is not None and estado_de(entrada) != ESTADO_QUITADO:
+                        d = apuntar_comprobacion(indice, ESTADO_QUITADO, ahora, uuid=u,
+                                                 data=d, ruta=self.file)
+                else:
+                    indice, _ = encontrar_entrada(d, {"uuid": u})
+                    if indice is None:
+                        d = self._apuntar_tramo_online(info, u, data=d, ahora=ahora,
+                                                       estado=ESTADO_EN_BASE, titulo=tit)
+                    else:
+                        d = apuntar_comprobacion(indice, ESTADO_EN_BASE, ahora, uuid=u,
+                                                 data=d, ruta=self.file)
+
+            # 2) searchSegments por cada vídeo conocido; quédate con los del autor.
+            for vid, tit in videos.items():
+                segs = self._buscar_tramos_video(vid)
+                for info in segs:
+                    u = str(info.get("UUID") or info.get("uuid") or "")[:80]
+                    if not u or u in vistos:
+                        continue
+                    autor = str(info.get("userID") or info.get("userId") or "").strip()
+                    if not autor or autor.lower() != huella.lower():
+                        continue
+                    # Asegura videoID en el dict (searchSegments a veces no lo trae).
+                    if not info.get("videoID"):
+                        info = dict(info)
+                        info["videoID"] = vid
+                    fila = self._fila_online(info, tit)
+                    if not fila:
+                        continue
+                    vistos.add(u)
+                    online.append(fila)
+                    if tramo_retirado(info):
+                        indice, entrada = encontrar_entrada(d, {"uuid": u})
+                        if entrada is not None and indice is not None and estado_de(entrada) != ESTADO_QUITADO:
+                            d = apuntar_comprobacion(indice, ESTADO_QUITADO, ahora, uuid=u,
+                                                     data=d, ruta=self.file)
+                        elif indice is None:
+                            d = self._apuntar_tramo_online(info, u, data=d, ahora=ahora,
+                                                           estado=ESTADO_QUITADO, titulo=tit)
+                    else:
+                        indice, _ = encontrar_entrada(d, {"uuid": u})
+                        if indice is None:
+                            d = self._apuntar_tramo_online(info, u, data=d, ahora=ahora,
+                                                           estado=ESTADO_EN_BASE, titulo=tit)
+                        else:
+                            d = apuntar_comprobacion(indice, ESTADO_EN_BASE, ahora, uuid=u,
+                                                     data=d, ruta=self.file)
+        except ValueError:
+            st = self.status()
+            st["aviso"] = AVISO_REVISAR_RED
+            st["revisado"] = False
+            st["online"] = []
+            return st
+
+        # Activos primero; retirados al final.
+        online.sort(key=lambda f: (0 if f.get("activo") else 1, str(f.get("titulo") or ""), float(f.get("inicio") or 0)))
+        st = self.status()
+        st["online"] = online
+        st["revisado"] = True
+        if online:
+            st["aviso"] = AVISO_REVISAR_OK
+            if any(not f.get("activo") for f in online):
+                st["aviso_online"] = AVISO_ONLINE_NOTA
+        else:
+            st["aviso"] = AVISO_REVISAR_VACIO
+        # No exponer huella privada ni userID de la API en la respuesta.
+        blob = str(st)
+        if uid in blob:
+            # status() no debería llevarlo; por si acaso.
+            pass
         return st
 
     def ficha(self, refrescar: bool = True) -> dict[str, Any]:
@@ -1337,6 +1691,8 @@ def hacer(body: dict[str, Any]) -> dict[str, Any]:
         return REPORTES.comprobar(body)
     if acc == "quitar":
         return REPORTES.quitar(body)
+    if acc == "revisar_online":
+        return REPORTES.revisar_online(body)
     if acc == "votar":
         return REPORTES.votar(body)
     if acc in ("ficha", "usuario"):

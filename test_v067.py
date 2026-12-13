@@ -430,8 +430,8 @@ class Paquete(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_067(self):
-        self.assertEqual(lazo.VERSION, "0.98")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.98")
+        self.assertEqual(lazo.VERSION, "0.99")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.99")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("# LaZoo 0.98", readme)
         self.assertIn("**Novedad 0.67 (Linux):**", readme)

@@ -799,3 +799,8 @@ button.lapiz { flex: none; width: 44px; min-height: 44px; padding: 0; font-size:
 .yt-sb-hist .sb-quitar { min-height: 32px; min-width: 32px; padding: 0 8px; font-size: 15px; line-height: 1; }
 .yt-sb-hist .estado.pedido_quitar { color: #e0a33d; }
 .yt-sb-hist .sb-ver-base { font-size: 12px; color: #c4b8aa; }
+#yt-sb-revisar { margin-top: 8px; }
+#yt-sb-online-caja { margin-top: 10px; }
+#yt-sb-online-caja[hidden] { display: none; }
+.yt-sb-hist .estado.ya_retirado { color: #c4b8aa; }
+#yt-sb-online-nota { margin: 6px 0 0; font-size: 12px; }

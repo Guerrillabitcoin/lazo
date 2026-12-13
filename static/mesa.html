@@ -282,6 +282,11 @@
       #sb-hist .sb-comprobar { min-height: 28px; padding: 0 10px; font-size: 12px; }
       #sb-hist .sb-quitar { min-height: 28px; min-width: 28px; padding: 0 8px; font-size: 14px; line-height: 1; }
       #sb-hist .estado.pedido_quitar { color: #e0a33d; }
+      #sb-online-caja { margin-top: 10px; }
+      #sb-online-caja[hidden] { display: none; }
+      #sb-online .estado.ya_retirado { color: #c4b8aa; }
+      #sb-online-nota { margin: 6px 0 0; font-size: 12px; color: var(--suave); }
+      #sb-revisar { margin-top: 8px; }
       #sb-hist .sb-ver-base { font-size: 12px; color: var(--suave); }
     </style>
   </head>
@@ -290,7 +295,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.98</p>
+          <p class="ver">0.99</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -527,6 +532,13 @@
           <p class="cfg-sub">Tus reportes</p>
           <ul id="sb-hist" class="hist-lista"></ul>
           <p id="sb-hist-vacio" class="hist-vacio">Aún no has reportado ningún tramo.</p>
+          <button type="button" class="chip" id="sb-revisar">Revisar base online</button>
+          <div id="sb-online-caja" hidden>
+            <p class="cfg-sub">En la base online</p>
+            <ul id="sb-online" class="hist-lista"></ul>
+            <p id="sb-online-vacio" class="hist-vacio" hidden>No hay tramos tuyos en los vídeos que este PC conoce.</p>
+            <p id="sb-online-nota" hidden></p>
+          </div>
         </section>
         </div>
       </div>
@@ -1289,10 +1301,78 @@
         });
         if (vacio) vacio.hidden = rows.length > 0;
       }
+      function pintarOnline(filas, st) {
+        const caja = $("#sb-online-caja");
+        const lista = $("#sb-online");
+        const vacio = $("#sb-online-vacio");
+        const nota = $("#sb-online-nota");
+        if (!caja || !lista) return;
+        const rows = Array.isArray(filas) ? filas : [];
+        const visto = st && (st.revisado || rows.length);
+        caja.hidden = !visto;
+        lista.textContent = "";
+        rows.forEach((e) => {
+          const li = document.createElement("li");
+          const tipo = document.createElement("span");
+          tipo.className = "tipo patrocinio";
+          tipo.textContent = e.tipo || e.categoria || "Tramo";
+          const vid = document.createElement("span");
+          vid.className = "vid";
+          const nombre = e.titulo || (e.video ? ("Vídeo " + e.video) : "Vídeo de YouTube");
+          if (e.video) {
+            const a = document.createElement("a");
+            a.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(e.video)
+              + (e.inicio != null ? ("&t=" + Math.floor(e.inicio) + "s") : "");
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = nombre;
+            vid.append(a);
+          } else vid.textContent = nombre;
+          vid.append(" · " + (e.rango || (fmtReloj(e.inicio) + "–" + fmtReloj(e.fin))));
+          if (e.votos != null) vid.append(" · votos " + e.votos);
+          const filaEst = document.createElement("div");
+          filaEst.className = "estado-fila";
+          const estado = document.createElement("span");
+          estado.className = "estado" + (e.activo ? " en_base" : " ya_retirado");
+          estado.textContent = e.estado_texto || (e.activo ? "En la base" : "Ya retirado");
+          filaEst.appendChild(estado);
+          if (e.puede_quitar) {
+            const qx = document.createElement("button");
+            qx.type = "button";
+            qx.className = "sb-quitar";
+            qx.textContent = "✕";
+            qx.title = "Quitar este tramo de la base de SponsorBlock";
+            qx.setAttribute("aria-label", "Quitar de la base");
+            qx.addEventListener("click", () => sbQuitar(e));
+            filaEst.appendChild(qx);
+          }
+          if (e.url_sb) {
+            const a = document.createElement("a");
+            a.className = "sb-ver-base";
+            a.href = e.url_sb;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = "Ver en SB Browser";
+            filaEst.appendChild(a);
+          }
+          li.append(tipo, vid, filaEst);
+          lista.appendChild(li);
+        });
+        if (vacio) {
+          vacio.hidden = !visto || rows.length > 0;
+        }
+        if (nota) {
+          const txt = (st && st.aviso_online) || "";
+          nota.textContent = txt;
+          nota.hidden = !txt;
+        }
+      }
       function pintarFicha(st) {
         st = st || {};
         pintarCifras(st);
         pintarHistReportes(st.historial);
+        if (Array.isArray(st.online)) { window.__sbOnline = st.online; pintarOnline(st.online, st); }
+        else if (window.__sbOnline) pintarOnline(window.__sbOnline, { revisado: true });
         const aviso = $("#sb-ficha-aviso");
         if (aviso) {
           const txt = st.aviso_ficha || "";
@@ -1318,7 +1398,7 @@
         }
       }
       function pintarSBResumen(info) {
-        // 0.98: resumen ya viene de la misma foto que status; pintar título + id.
+        // 0.99: resumen ya viene de la misma foto que status; pintar título + id.
         if (info && !sb.st) pintarVideoLinea(info);
         if (info) pintarFicha(info);
       }
@@ -1481,7 +1561,7 @@
         if (sb.inicio == null || sb.fin == null) {
           $("#sb-aviso").textContent = "Marca el inicio y el fin."; $("#sb-aviso").hidden = false; return;
         }
-        // 0.98: refrescar el vídeo AHORA y enseñar título + enlace antes de mandar.
+        // 0.99: refrescar el vídeo AHORA y enseñar título + enlace antes de mandar.
         sbCargar().then((st) => {
           const nombre = ((st && st.categorias) || (sb.st && sb.st.categorias) || []).find((c) => c.id === sb.cat);
           const tit = (st && st.titulo) || "";
@@ -1515,10 +1595,40 @@
       function sbQuitar(e) {
         if (!e || !e.puede_quitar) return;
         if (!confirm("¿Quitar este tramo de la base de SponsorBlock?")) return;
-        const body = { accion: "quitar", confirmar: true, t: e.t, video: e.video, inicio: e.inicio, fin: e.fin, categoria: e.categoria };
+        const body = { accion: "quitar", confirmar: true };
+        if (e.t != null) body.t = e.t;
+        if (e.video) body.video = e.video;
+        if (e.inicio != null) body.inicio = e.inicio;
+        if (e.fin != null) body.fin = e.fin;
+        if (e.categoria) body.categoria = e.categoria;
         if (e.uuid) body.uuid = e.uuid;
-        sbAccion(body);
+        sbAccion(body).then((res) => {
+          if (res && Array.isArray(window.__sbOnline)) {
+            // Tras quitar, refresca la lista online en memoria si la había.
+          }
+          if (res && Array.isArray(res.online)) pintarOnline(res.online, res);
+          else if (res && res.quitado && e.uuid && Array.isArray(window.__sbOnline)) {
+            window.__sbOnline = window.__sbOnline.map((x) => {
+              if (x.uuid !== e.uuid) return x;
+              return Object.assign({}, x, { activo: false, puede_quitar: false, estado_texto: "Ya retirado", estado: "quitado" });
+            });
+            pintarOnline(window.__sbOnline, { revisado: true, aviso_online: res.aviso_online || "" });
+          }
+        });
       }
+      $("#sb-revisar").addEventListener("click", () => {
+        const btn = $("#sb-revisar");
+        if (btn) { btn.disabled = true; btn.textContent = "Revisando…"; }
+        sbAccion({ accion: "revisar_online" }).then((res) => {
+          if (btn) { btn.disabled = false; btn.textContent = "Revisar base online"; }
+          if (res && Array.isArray(res.online)) {
+            window.__sbOnline = res.online;
+            pintarOnline(res.online, res);
+          }
+        }).catch(() => {
+          if (btn) { btn.disabled = false; btn.textContent = "Revisar base online"; }
+        });
+      });
       function sbVotar(uuid, tipo) {
         const ok = tipo === 1 ? "¿Votar a favor de este reporte?" : "¿Votar en contra de este reporte?";
         if (!confirm(ok)) return;
@@ -1851,6 +1961,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.98"></script>
+    <script src="/logo.js?v=0.99"></script>
   </body>
 </html>

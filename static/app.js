@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.98";
+const PAGE_VERSION = "0.99";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -4105,7 +4105,7 @@ if (ytPatrocinios) {
    0.92: inicio/fin/enviar funcionan solo con el teléfono (posición en vivo, askConfirm, el flujo encima de la ficha).
    0.93: al marcar el fin, si ya eligió el tipo se confirma y envía; si no, se lo pide y luego lo manda.
    0.95: estados de envío (aceptado / sin confirmar) y Comprobar en la base.
-   0.98: título y enlace del vídeo en la confirmación; 0.97: quitar con ✕; 0.96: vídeo que suena. */
+   0.99: revisar base online; 0.99: título y enlace; 0.97: quitar con ✕; 0.96: vídeo que suena. */
 (function reportarSponsorBlock() {
   const abrir = document.querySelector("#yt-sb-abrir");
   const flujo = document.querySelector("#yt-sb-flujo");
@@ -4214,6 +4214,12 @@ if (ytPatrocinios) {
         lista.appendChild(li);
       });
       if (vacioH) vacioH.hidden = rows.length > 0;
+    }
+    if (Array.isArray(st.online)) {
+      window.__ytSbOnline = st.online;
+      pintarOnlineMovil(st.online, st);
+    } else if (window.__ytSbOnline) {
+      pintarOnlineMovil(window.__ytSbOnline, { revisado: true });
     }
   }
   function pintar(st) {
@@ -4340,7 +4346,7 @@ if (ytPatrocinios) {
       pedirTipo();
       return;
     }
-    // 0.98: refrescar y enseñar título + enlace del vídeo que se va a reportar.
+    // 0.99: refrescar y enseñar título + enlace del vídeo que se va a reportar.
     let stAhora = sb.st;
     try { stAhora = await accion({}); } catch (_) {}
     const tit = (stAhora && stAhora.titulo) || "";
@@ -4424,6 +4430,51 @@ if (ytPatrocinios) {
       aviso(err.message || "No se pudo");
     });
   }
+  function pintarOnlineMovil(filas, st) {
+    const caja = $("#yt-sb-online-caja");
+    const lista = $("#yt-sb-online");
+    const vacio = $("#yt-sb-online-vacio");
+    const nota = $("#yt-sb-online-nota");
+    if (!caja || !lista) return;
+    const rows = Array.isArray(filas) ? filas : [];
+    const visto = st && (st.revisado || rows.length);
+    caja.hidden = !visto;
+    lista.textContent = "";
+    rows.forEach((e) => {
+      const li = document.createElement("li");
+      const tipo = document.createElement("span");
+      tipo.className = "tipo";
+      tipo.textContent = e.tipo || e.categoria || "Tramo";
+      const vid = document.createElement("span");
+      vid.className = "vid";
+      vid.textContent = (e.titulo || e.video || "Vídeo") + " · " + (e.rango || "")
+        + (e.votos != null ? (" · votos " + e.votos) : "");
+      const filaEst = document.createElement("div");
+      filaEst.className = "estado-fila";
+      const estado = document.createElement("span");
+      estado.className = "estado" + (e.activo ? " en_base" : " ya_retirado");
+      estado.textContent = e.estado_texto || (e.activo ? "En la base" : "Ya retirado");
+      filaEst.appendChild(estado);
+      if (e.puede_quitar) {
+        const qx = document.createElement("button");
+        qx.type = "button";
+        qx.className = "sb-quitar";
+        qx.textContent = "✕";
+        qx.title = "Quitar este tramo de la base de SponsorBlock";
+        qx.setAttribute("aria-label", "Quitar de la base");
+        qx.addEventListener("click", () => quitarReporte(e));
+        filaEst.appendChild(qx);
+      }
+      li.append(tipo, vid, filaEst);
+      lista.appendChild(li);
+    });
+    if (vacio) vacio.hidden = !visto || rows.length > 0;
+    if (nota) {
+      const txt = (st && st.aviso_online) || "";
+      nota.textContent = txt;
+      nota.hidden = !txt;
+    }
+  }
   async function quitarReporte(e) {
     if (!e || !e.puede_quitar) return;
     const ok = await askConfirm(
@@ -4432,9 +4483,43 @@ if (ytPatrocinios) {
       "Quitar"
     );
     if (!ok) return;
-    const body = { accion: "quitar", confirmar: true, t: e.t, video: e.video, inicio: e.inicio, fin: e.fin, categoria: e.categoria };
+    const body = { accion: "quitar", confirmar: true };
+    if (e.t != null) body.t = e.t;
+    if (e.video) body.video = e.video;
+    if (e.inicio != null) body.inicio = e.inicio;
+    if (e.fin != null) body.fin = e.fin;
+    if (e.categoria) body.categoria = e.categoria;
     if (e.uuid) body.uuid = e.uuid;
-    accion(body);
+    accion(body).then((res) => {
+      if (res && Array.isArray(res.online)) {
+        window.__ytSbOnline = res.online;
+        pintarOnlineMovil(res.online, res);
+      } else if (res && res.quitado && e.uuid && Array.isArray(window.__ytSbOnline)) {
+        window.__ytSbOnline = window.__ytSbOnline.map((x) => {
+          if (x.uuid !== e.uuid) return x;
+          return Object.assign({}, x, { activo: false, puede_quitar: false, estado_texto: "Ya retirado", estado: "quitado" });
+        });
+        pintarOnlineMovil(window.__ytSbOnline, { revisado: true });
+      }
+    });
+  }
+  const btnRevisar = $("#yt-sb-revisar");
+  if (btnRevisar) {
+    btnRevisar.addEventListener("click", () => {
+      btnRevisar.disabled = true;
+      btnRevisar.textContent = "Revisando…";
+      accion({ accion: "revisar_online" }).then((res) => {
+        btnRevisar.disabled = false;
+        btnRevisar.textContent = "Revisar base online";
+        if (res && Array.isArray(res.online)) {
+          window.__ytSbOnline = res.online;
+          pintarOnlineMovil(res.online, res);
+        }
+      }).catch(() => {
+        btnRevisar.disabled = false;
+        btnRevisar.textContent = "Revisar base online";
+      });
+    });
   }
   async function votar(uuid, tipo) {
     const titulo = tipo === 1 ? "¿Votar a favor de este reporte?" : "¿Votar en contra de este reporte?";

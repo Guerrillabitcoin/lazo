@@ -190,8 +190,8 @@ class ScriptsReales(unittest.TestCase):
 class Version(unittest.TestCase):
     def test_version(self):
         import lazo
-        self.assertEqual(lazo.VERSION, "0.98")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.98")
+        self.assertEqual(lazo.VERSION, "0.99")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.99")
         apk = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionCode="67"', apk)
         self.assertIn('android:versionName="4"', apk)

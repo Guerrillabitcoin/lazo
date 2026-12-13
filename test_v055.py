@@ -106,9 +106,9 @@ class Web(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.98")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.98")
-        self.assertIn("<title>LaZoo 0.98</title>", HTML)
+        self.assertEqual(lazo.VERSION, "0.99")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.99")
+        self.assertIn("<title>LaZoo 0.99</title>", HTML)
         self.assertIn("0.98", MESA)
         self.assertIn('android:versionName="4"', APK)
         self.assertIn('android:versionCode="67"', APK)

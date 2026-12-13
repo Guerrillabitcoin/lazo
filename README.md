@@ -1,4 +1,4 @@
-# LaZoo 0.98
+# LaZoo 0.99
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.99:** en «Tus reportes» puedes pulsar «Revisar base online»: LaZoo consulta la API oficial de SponsorBlock en los vídeos que este PC conoce (historial de reportes y de saltos) y lista tus tramos que siguen ahí, aunque no estén en el historial local. Los activos llevan ✕ para quitarlos; los ya retirados (votos ≤ -2 u ocultos) se marcan «Ya retirado» (la web pública puede seguir listándolos). Al comprobar o tras ✕, un tramo que segmentInfo sigue devolviendo pero con votos bajos también se oculta. Límite: solo los vídeos de este PC; no es la lista completa de sb.ltn.fi. Incluye lo de la 0.98. La App no cambia (sigue siendo la App 4).
 
 **Novedad 0.98:** el reporte a SponsorBlock usa el vídeo que está sonando ahora (no uno visto antes ni el de otra ventana). Si el Panel o el móvil tenían otro id, no se envía ese: se comprueba otra vez al mandar. La confirmación enseña el título y el enlace del vídeo. La comparación de títulos ya no basta con una sola palabra compartida. Incluye lo de la 0.97 (quitar con ✕) y la 0.96. La App no cambia (sigue siendo la App 4).
 
