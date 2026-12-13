@@ -234,7 +234,7 @@ class Interfaz(unittest.TestCase):
         import lazo
 
         self.assertEqual(lazo.VERSION, "0.99")
-        self.assertIn("0.98", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("0.99", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
         self.assertIn("Novedad 0.79", (ROOT / "README.md").read_text(encoding="utf-8"))
 
 

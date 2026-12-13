@@ -354,7 +354,7 @@ class Version(unittest.TestCase):
         self.assertIn("<title>LaZoo 0.99</title>", HTML)
         self.assertIn('<p class="ver">0.99', MESA)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("# LaZoo 0.98", readme)
+        self.assertIn("# LaZoo 0.99", readme)
         self.assertIn("**Novedad 0.65:**", readme)
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("mando.py", agents)

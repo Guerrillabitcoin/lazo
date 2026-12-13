@@ -433,7 +433,7 @@ class Version(unittest.TestCase):
         self.assertEqual(lazo.VERSION, "0.99")
         self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.99")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("# LaZoo 0.98", readme)
+        self.assertIn("# LaZoo 0.99", readme)
         self.assertIn("**Novedad 0.67 (Linux):**", readme)
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         for txt in ("linux_yt.py", "bandeja_linux.py", "test_v067.py"):

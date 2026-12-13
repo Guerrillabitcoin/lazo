@@ -119,7 +119,7 @@ class Fuente(unittest.TestCase):
         self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.99")
         apk = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionCode="67"', apk)
-        self.assertIn("# LaZoo 0.98", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("# LaZoo 0.99", (ROOT / "README.md").read_text(encoding="utf-8"))
 
 
 def _ip():

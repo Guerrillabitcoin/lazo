@@ -204,7 +204,7 @@ class Version(unittest.TestCase):
         self.assertIn('android:versionName="4"', apk)
         self.assertIn('const PAGE_VERSION = "0.99"', JS)
         self.assertIn("<title>LaZoo 0.99</title>", HTML)
-        self.assertIn("# LaZoo 0.98", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("# LaZoo 0.99", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("## Estado (0.61)", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 
 

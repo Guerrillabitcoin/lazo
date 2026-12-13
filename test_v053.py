@@ -82,8 +82,8 @@ class Version(unittest.TestCase):
         self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.99")
         self.assertIn('android:versionName="4"', APK)
         self.assertIn('android:versionCode="67"', APK)
-        self.assertIn("0.98", (ROOT / "static" / "mesa.html").read_text(encoding="utf-8"))
-        self.assertIn("LaZoo 0.98", HTML)
+        self.assertIn("0.99", (ROOT / "static" / "mesa.html").read_text(encoding="utf-8"))
+        self.assertIn("LaZoo 0.99", HTML)
 
 
 class CorreccionSuave(unittest.TestCase):

@@ -283,7 +283,8 @@ class RetiradoYRevisar(unittest.TestCase):
             return {}
 
         r.get = get_fn
-        out = r.revisar_online({})
+        with mock.patch.object(r, "_videos_conocidos", return_value={VIDEO: "Vídeo de prueba"}):
+            out = r.revisar_online({})
         self.assertTrue(out.get("revisado"))
         online = out["online"]
         uuids = {f["uuid"] for f in online}
