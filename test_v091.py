@@ -142,7 +142,7 @@ class ColaDiferida(unittest.TestCase):
         self.assertNotIn("video=", q.lower())
         self.assertNotIn("publicUserID", q)
         ua = req.get_header("User-agent") or req.headers.get("User-Agent")
-        self.assertEqual(ua, "LaZoo/0.100")
+        self.assertEqual(ua, "LaZoo/0.101")
 
     def test_status_no_devuelve_uuids(self):
         self.a.set_on(True)
@@ -214,15 +214,15 @@ class PanelYPrivacidad(unittest.TestCase):
         self.assertNotIn("yt-sb-avisar", HTML + JS + CSS)
 
     def test_version_apk_y_privacidad(self):
-        self.assertEqual(lazo.VERSION, "0.100")
-        self.assertEqual(pcapc.VERSION, "0.100")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.100")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.100")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.100")
+        self.assertEqual(lazo.VERSION, "0.101")
+        self.assertEqual(pcapc.VERSION, "0.101")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.101")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.101")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.101")
         self.assertIn("Novedad 0.91", README)
-        self.assertTrue(README.startswith("# LaZoo 0.100"))
-        self.assertIn('const PAGE_VERSION = "0.100"', JS)
-        self.assertIn('<p class="ver">0.100', MESA)
+        self.assertTrue(README.startswith("# LaZoo 0.101"))
+        self.assertIn('const PAGE_VERSION = "0.101"', JS)
+        self.assertIn('<p class="ver">0.101', MESA)
         mani = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionName="4"', mani)
         self.assertIn('android:versionCode="67"', mani)

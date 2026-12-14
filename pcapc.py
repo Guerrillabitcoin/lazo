@@ -117,7 +117,7 @@ EMERGENCIA = "Ctrl+Alt+Esc"
 UA_PREFIJO = "LaZoo-PC/"
 ARCHIVO_PCS = "otros-pcs.json"
 MAX_PCS = 20
-VERSION = "0.100"
+VERSION = "0.101"
 
 MOVER, BOTON, RUEDA, TECLA, SOLTAR, LATIDO_EV, RESPUESTA, PIDE_PORTA = 1, 2, 3, 4, 5, 6, 7, 8
 PORTA = 9  # solo en tramas P1
@@ -452,7 +452,17 @@ class Ajustes:
         """0.79: solo se enciende si hay al menos un PC colocado en el esquema."""
         import borde
 
-        puede = bool(borde.limpiar_mapa(self.mapa)["pcs"])
+        # 0.101: solo cuentan los colocados que siguen en otros-pcs.
+        mapa = borde.limpiar_mapa(self.mapa)
+        try:
+            podado = borde.podar_mapa(mapa, borde.ids_de_pcs(PCS.listar()))
+            if podado != mapa:
+                self.mapa = podado
+                mapa = podado
+                self._guardar(otro_pc_mapa=self.mapa)
+        except Exception:  # noqa: BLE001
+            pass
+        puede = bool(mapa["pcs"])
         self.borde = on is True and puede
         self._guardar(otro_pc_borde=self.borde)
         try:
@@ -471,7 +481,12 @@ class Ajustes:
     def set_mapa(self, mapa: Any) -> dict:
         import borde
 
-        self.mapa = borde.limpiar_mapa(mapa)
+        limpio = borde.limpiar_mapa(mapa)
+        try:
+            limpio = borde.podar_mapa(limpio, borde.ids_de_pcs(PCS.listar()))
+        except Exception:  # noqa: BLE001
+            pass
+        self.mapa = limpio
         if not self.mapa["pcs"]:
             self.borde = False
         self._guardar(otro_pc_mapa=self.mapa, otro_pc_borde=self.borde)

@@ -1,4 +1,4 @@
-"""Pruebas de la 0.100: el menu del icono de Linux no se libera al reconstruir (SIGSEGV g_list_last)."""
+"""Pruebas de la 0.101: el menu del icono de Linux no se libera al reconstruir (SIGSEGV g_list_last)."""
 from __future__ import annotations
 
 import unittest
@@ -116,19 +116,19 @@ class CodigoFuente(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version_apk_y_novedad(self):
-        self.assertEqual(lazo.VERSION, "0.100")
-        self.assertEqual(pcapc.VERSION, "0.100")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.100")
+        self.assertEqual(lazo.VERSION, "0.101")
+        self.assertEqual(pcapc.VERSION, "0.101")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.101")
         README = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertTrue(README.startswith("# LaZoo 0.100"))
-        self.assertIn("Novedad 0.100", README)
+        self.assertTrue(README.startswith("# LaZoo 0.101"))
+        self.assertIn("Novedad 0.101", README)
         self.assertIn("g_list_last", README)
         JS = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         MESA = (ROOT / "static" / "mesa.html").read_text(encoding="utf-8")
         HTML = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        self.assertIn('const PAGE_VERSION = "0.100"', JS)
-        self.assertIn('<p class="ver">0.100', MESA)
-        self.assertIn("<title>LaZoo 0.100</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.101"', JS)
+        self.assertIn('<p class="ver">0.101', MESA)
+        self.assertIn("<title>LaZoo 0.101</title>", HTML)
         man = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionName="4"', man)
         self.assertIn('android:versionCode="67"', man)

@@ -6,6 +6,9 @@ hacia el PC que hayas colocado en el esquema de Dispositivos. El portapapeles
 
 El esquema se edita en el Panel (Dispositivos). La opción está apagada hasta que
 colocas el otro PC a un lado. Se puede apagar después sin perder la colocación.
+
+0.101: el vigilante solo salta a ids que siguen en «otros PCs». Ids viejos de
+re-emparejes en el mapa hacían que el salto fallara siempre (pedía un id inexistente).
 """
 
 from __future__ import annotations
@@ -265,6 +268,30 @@ def limpiar_mapa(raw: Any) -> dict[str, Any]:
         except ValueError:
             continue
         out["pcs"][ident] = {"lado": lado, "pantallas": limpiar_pantallas(fila.get("pantallas"))}
+    return out
+
+
+def podar_mapa(mapa: Any, conocidos: Any) -> dict[str, Any]:
+    """0.101: quita del esquema los ids que ya no están en «otros PCs» (emparejes viejos).
+
+    Si la lista de conocidos viene vacía (aún no hay otros PCs, o pruebas), no se toca
+    el mapa: vaciarlo borraría colocaciones válidas en tests y al emparejar el primero.
+    """
+    limpio = limpiar_mapa(mapa)
+    if not conocidos:
+        return limpio
+    ids = {str(x) for x in conocidos}
+    return {"pcs": {pid: fila for pid, fila in limpio["pcs"].items() if pid in ids}}
+
+
+def ids_de_pcs(lista: Any) -> set[str]:
+    """Ids de la lista de PCs controlables (otros-pcs.json)."""
+    out: set[str] = set()
+    for p in lista or []:
+        if isinstance(p, dict) and p.get("id"):
+            out.add(str(p["id"])[:40])
+        elif isinstance(p, str) and p:
+            out.add(str(p)[:40])
     return out
 
 
@@ -698,12 +725,23 @@ def aplicar_suyo(aj: Any, de_quien: str, data: Any) -> None:
     mapa = limpiar_mapa(getattr(aj, "mapa", None) or mapa_vacio())
     fila = mapa["pcs"].get(de_quien) or {}
     cambiado = False
+    # 0.101: no crear entradas nuevas con un id que no esté en otros-pcs (re-emparejes).
+    conocidos = None
+    try:
+        import pcapc
+        conocidos = ids_de_pcs(pcapc.PCS.listar())
+    except Exception:  # noqa: BLE001
+        conocidos = None
+
+    def _puede_alta() -> bool:
+        return not conocidos or de_quien in conocidos
+
     if pantallas and fila.get("pantallas") != pantallas:
         if de_quien not in mapa["pcs"] and not data.get("lado"):
             # Solo pantallas: se recuerdan para cuando lo coloquen.
             pass
         else:
-            if de_quien not in mapa["pcs"] and data.get("lado"):
+            if de_quien not in mapa["pcs"] and data.get("lado") and _puede_alta():
                 try:
                     mapa["pcs"][de_quien] = {"lado": invertir(str(data.get("lado"))), "pantallas": pantallas}
                     cambiado = True
@@ -712,7 +750,7 @@ def aplicar_suyo(aj: Any, de_quien: str, data: Any) -> None:
             elif de_quien in mapa["pcs"]:
                 mapa["pcs"][de_quien]["pantallas"] = pantallas
                 cambiado = True
-    if data.get("lado") and de_quien not in mapa["pcs"]:
+    if data.get("lado") and de_quien not in mapa["pcs"] and _puede_alta():
         try:
             mapa["pcs"][de_quien] = {"lado": invertir(str(data["lado"])), "pantallas": pantallas}
             cambiado = True
@@ -812,8 +850,17 @@ class Vigilante:
             return False
         cerca = cerca_del_contorno(pos[0], pos[1], c)
         mapa = limpiar_mapa(pcapc.AJUSTES.mapa)
+        # 0.101: solo PCs de otros-pcs.json. Ids viejos de re-emparejes en el mapa
+        # hacían que el vigilante pidiera un id inexistente y el salto fallara siempre.
+        try:
+            pcs_fn = getattr(getattr(ctl, "pcs", None), "listar", None)
+            conocidos = ids_de_pcs(pcs_fn() if callable(pcs_fn) else pcapc.PCS.listar())
+        except Exception:  # noqa: BLE001
+            conocidos = set()
         toca = None
         for pid, fila in mapa["pcs"].items():
+            if conocidos and pid not in conocidos:
+                continue
             if punto_en_borde(pos[0], pos[1], c, fila["lado"]):
                 if self.empuje.tocar(True, self.reloj(), fila["lado"], movio=movio):
                     toca = (pid, fila["lado"], pos)
@@ -837,8 +884,16 @@ def instalar(control: Any = None) -> None:
     import pcapc
 
     VIGILANTE.control = control if control is not None else pcapc.CONTROL
-    if getattr(pcapc.AJUSTES, "borde", False) and limpiar_mapa(getattr(pcapc.AJUSTES, "mapa", None))["pcs"]:
-        VIGILANTE.arrancar()
-    # Si está apagada, el hilo sigue vivo pero _tick no hace nada (así encender no tarda).
-    else:
-        VIGILANTE.arrancar()  # el hilo mira el flag; si está apagado, no cambia de PC
+    # 0.101: al arrancar, limpia del mapa los ids que ya no están en otros-pcs.
+    try:
+        conocidos = ids_de_pcs(pcapc.PCS.listar())
+        mapa = limpiar_mapa(getattr(pcapc.AJUSTES, "mapa", None))
+        podado = podar_mapa(mapa, conocidos)
+        if podado != mapa:
+            pcapc.AJUSTES.mapa = podado
+            if not podado["pcs"]:
+                pcapc.AJUSTES.borde = False
+            pcapc.AJUSTES._guardar(otro_pc_mapa=podado, otro_pc_borde=pcapc.AJUSTES.borde)
+    except Exception:  # noqa: BLE001
+        pass
+    VIGILANTE.arrancar()  # si el borde está apagado, _tick no cambia de PC
