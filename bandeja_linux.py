@@ -1,4 +1,9 @@
-"""LaZoo 0.67: el icono de la bandeja en Linux (fase 3), con el mismo menú que en Windows.
+"""LaZoo 0.100: el icono de la bandeja en Linux (fase 3), con el mismo menú que en Windows.
+
+0.100: al pulsar el icono ya no debe caerse con SIGSEGV en g_list_last. Causa: al
+reconstruir el Gtk.Menu (refresco o tras una orden) se soltaba el menú viejo mientras
+dbusmenu/AppIndicator aún recorría su GList. Ahora se retienen los menús sustituidos
+un rato y el refresco tras una orden del menú va en idle, no dentro de activate.
 
 Usa el indicador estándar de los escritorios de Linux (AppIndicator / StatusNotifierItem) por
 PyGObject, que viene con el sistema (paquetes `python3-gi`, `gir1.2-gtk-3.0` y
@@ -31,6 +36,8 @@ import bandeja
 ROOT = Path(__file__).resolve().parent
 ESPERA = 60  # s para aceptar un móvil, como en Windows
 REFRESCO_MS = 1500
+# Menús Gtk/Gio ya sustituidos: dbusmenu puede seguir usándolos un rato (0.100).
+MENUS_VIVOS = 8
 
 
 # --- piezas sin GTK (se prueban en cualquier Linux) ----------------------------------------
@@ -277,6 +284,9 @@ class LinuxTray:
         self.status_icon: Any = None
         self.last_sig: tuple = ()
         self.last_icon = ""
+        self.menu: Any = None
+        self._menus_vivos: list[Any] = []  # 0.100: no liberar el menú que dbusmenu aún mira
+        self._refresco_pendiente = False
 
     # bandeja.Tray.run_command usa estos nombres
     run_command = bandeja.Tray.run_command
@@ -370,11 +380,39 @@ class LinuxTray:
                 set_autostart(not autostart_enabled())
             except OSError:
                 self.info("No pude cambiar el inicio con el sistema.")
-            self.refresh(force=True)
+            self._pedir_refresco()
             return "autorun"
         action = self.run_command(ident)
-        self.refresh(force=True)
+        self._pedir_refresco()
         return action
+
+    def _pedir_refresco(self) -> None:
+        """Tras una orden del menú: refrescar en el siguiente idle, no durante activate.
+
+        Si se reconstruye el Gtk.Menu mientras dbusmenu/AppIndicator aún recorre su
+        GList (p. ej. g_list_last al pulsar el icono), en Ubuntu 26.04 revienta con SIGSEGV.
+        """
+        if self._refresco_pendiente:
+            return
+        self._refresco_pendiente = True
+
+        def luego() -> bool:
+            self._refresco_pendiente = False
+            try:
+                self.refresh(force=True)
+            except Exception:  # noqa: BLE001
+                pass
+            return False
+
+        self.GLib.idle_add(luego)
+
+    def _retener_menu(self, menu: Any) -> None:
+        """Guarda una referencia fuerte al menú/acciones que acabamos de sustituir."""
+        if menu is None:
+            return
+        self._menus_vivos.append(menu)
+        if len(self._menus_vivos) > MENUS_VIVOS:
+            del self._menus_vivos[:-MENUS_VIVOS]
 
     # --- menú ---------------------------------------------------------------------
     def _build(self, items: list[tuple]) -> Any:
@@ -461,9 +499,11 @@ class LinuxTray:
                 # Si el menú Gio no encaja, se vuelve al indicador GTK3 (acepta Gtk.Menu).
                 if not self._caer_a_indicador_gtk3():
                     raise
+        viejo = getattr(self, "menu", None)
         menu = self._build(items)
         if self.indicator is not None:
             self.indicator.set_menu(menu)
+        self._retener_menu(viejo)
         self.menu = menu
 
     def _poner_menu_gio(self, items: list[tuple]) -> None:
@@ -484,8 +524,12 @@ class LinuxTray:
             self.indicator.set_menu_model(modelo)
         else:
             self.indicator.set_menu(modelo)
+        viejo = getattr(self, "menu", None)
+        viejo_a = getattr(self, "_acciones", None)
         self.menu = modelo
         self._acciones = grupo
+        self._retener_menu(viejo)
+        self._retener_menu(viejo_a)
 
     def _caer_a_indicador_gtk3(self) -> bool:
         """Si Glib está pero no podemos montar el menú Gio, se usa el indicador antiguo."""
@@ -554,12 +598,20 @@ class LinuxTray:
         if self._gio is not None and elegir_tipo_menu(self.ind_nombre, self.indicator) == "gio":
             self._poner_menu_gio(items)
         else:
+            viejo = getattr(self, "menu", None)
             menu = self._build(items)
             self.indicator.set_menu(menu)
+            self._retener_menu(viejo)
             self.menu = menu
         self.indicator.set_status(self.ind_mod.IndicatorStatus.ACTIVE)
         if hasattr(self.indicator, "set_title"):
             self.indicator.set_title(text)
+
+    def _popup_status(self, _icon: Any, button: int, when: int) -> None:
+        """Abre el menú del StatusIcon sin tocar un menú Gio ni uno ya liberado."""
+        m = getattr(self, "menu", None)
+        if m is not None and hasattr(m, "popup"):
+            m.popup(None, None, None, None, button, when)
 
     def _nuevo_indicador(self) -> None:
         """Crea el icono antes de arrancar el servidor (así no choca con el hilo X del borde)."""
@@ -581,7 +633,7 @@ class LinuxTray:
             self.status_icon = Gtk.StatusIcon.new_from_file(str(ico))
             self.status_icon.set_tooltip_text(text)
             self.status_icon.connect("activate", lambda *_a: self.command(bandeja.ID_OPEN))
-            self.status_icon.connect("popup-menu", lambda _i, b, t: self.menu.popup(None, None, None, None, b, t))
+            self.status_icon.connect("popup-menu", self._popup_status)
 
     def create(self) -> None:
         if self.indicator is None and self.status_icon is None:
