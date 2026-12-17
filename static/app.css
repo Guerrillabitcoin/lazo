@@ -545,6 +545,14 @@ button[data-cursor] { min-height: 44px; }
 .about-links a { display: inline-block; padding: 13px 0; }
 
 
+/* Pastilla de Milkilla VJ: botones grandes, para acertar a oscuras */
+.mk-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.mk-botones button { min-height: 60px; padding: 6px 8px; font-weight: 600; }
+.mk-botones .mk-si, .mk-botones .mk-no { min-height: 92px; font-size: 20px; }
+.mk-botones .mk-si { background: var(--copper); color: var(--ink); }
+.mk-botones .mk-no { background: #8c2f2f; color: #fff; }
+.mk-botones button:disabled { opacity: 0.45; }
+
 /* 0.40: reproductores con iconos, título en una línea fija que no mueve el mando */
 /* 0.54: hasta 2 líneas con ajuste por palabras; la elipsis solo al final, nunca a media palabra.
    Alto fijo de 2 líneas para que el mando no se mueva al cambiar de vídeo. */

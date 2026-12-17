@@ -335,6 +335,28 @@
           </article>
         </div>
 
+        <div id="view-milkilla" class="view" hidden>
+          <article class="deck">
+            <p id="mk-cancion" class="now now-line">Milkilla</p>
+            <p id="mk-visuales" class="hint" aria-live="polite">Buscando Milkilla en el PC…</p>
+            <div class="mk-botones">
+              <button type="button" data-mk="gusta" class="mk-si">Me gusta</button>
+              <button type="button" data-mk="no" class="mk-no">Eso no</button>
+              <button type="button" data-mk="mas_mov">Más movimiento</button>
+              <button type="button" data-mk="menos_mov">Menos movimiento</button>
+              <button type="button" data-mk="mas_distorsion">Más distorsión</button>
+              <button type="button" data-mk="menos_parpadeo">Menos parpadeo</button>
+              <button type="button" data-mk="no_pega">No pega con la música</button>
+              <button type="button" data-mk="otro">Otro visual</button>
+            </div>
+            <form id="mk-nota" class="phrase">
+              <input id="mk-texto" maxlength="500" placeholder="Nota: qué falta o qué sobra" aria-label="Nota para Milkilla" />
+              <button type="submit">Guardar</button>
+            </form>
+            <p id="mk-dicho" class="hint" role="status"></p>
+          </article>
+        </div>
+
         <div id="view-bridge" class="view" hidden>
           <article class="deck">
             <p class="pasar-title">Portapapeles Wifi</p>

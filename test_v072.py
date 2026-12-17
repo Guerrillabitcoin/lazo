@@ -93,7 +93,7 @@ class Cabecera(unittest.TestCase):
 class Pestanas(unittest.TestCase):
     def test_no_se_pierde_ninguna(self):
         ids = [t.split('"')[0] for t in JS[JS.index("const TOOLS = ["):JS.index("const PINNED")].split('id: "')[1:]]
-        self.assertEqual(ids, ["mouse", "bridge", "windows", "youtube", "spotify", "system", "lab", "about"])
+        self.assertEqual(ids, ["mouse", "bridge", "windows", "youtube", "spotify", "milkilla", "system", "lab", "about"])
         for nombre in ("Ratón", "Portapapeles Wifi", "Ventanas", "YouTube", "Spotify", "Sistema"):
             self.assertIn(f'name: "{nombre}"', JS)
         self.assertIn(".dock-scroll { -webkit-mask-image", CSS)  # se ve que la barra sigue
