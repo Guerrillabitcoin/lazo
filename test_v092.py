@@ -76,7 +76,7 @@ class FotoYEnvio(unittest.TestCase):
         inst.direccion.side_effect = (
             lambda h: "https://www.youtube.com/watch?v=" + VIDEO if str(h) == "99" else ""
         )
-        with mock.patch("mando.Mando", return_value=inst), mock.patch("control._lock"), mock.patch(
+        with mock.patch.object(reportar, "_lector", return_value=inst), mock.patch("control._lock"), mock.patch(
             "control._find_youtube_unlocked", return_value={"id": "99", "title": "Un vídeo - YouTube"}
         ), mock.patch.object(P.PATROCINIOS, "_recuerda", mock.Mock()):
             vid = reportar._leer_id("Un vídeo", "12")
@@ -112,17 +112,17 @@ class FotoYEnvio(unittest.TestCase):
 
 class InterfazMovil(unittest.TestCase):
     def test_version_apk_y_novedad(self):
-        self.assertEqual(lazo.VERSION, "0.101")
-        self.assertEqual(pcapc.VERSION, "0.101")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.101")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.101")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.101")
-        self.assertTrue(README.startswith("# LaZoo 0.101"))
+        self.assertEqual(lazo.VERSION, "0.102")
+        self.assertEqual(pcapc.VERSION, "0.102")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.102")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.102")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.102")
+        self.assertTrue(README.startswith("# LaZoo 0.102"))
         self.assertIn("Novedad 0.92", README)
         self.assertIn("Novedad 0.91", README)
-        self.assertIn('const PAGE_VERSION = "0.101"', JS)
-        self.assertIn('<p class="ver">0.101', MESA)
-        self.assertIn("<title>LaZoo 0.101</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.102"', JS)
+        self.assertIn('<p class="ver">0.102', MESA)
+        self.assertIn("<title>LaZoo 0.102</title>", HTML)
         mani = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:versionName="4"', mani)
         self.assertIn('android:versionCode="67"', mani)

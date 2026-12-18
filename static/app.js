@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.101";
+const PAGE_VERSION = "0.102";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -4347,13 +4347,18 @@ if (ytPatrocinios) {
       return;
     }
     // 0.99: refrescar y enseñar título + enlace del vídeo que se va a reportar.
-    let stAhora = sb.st;
-    try { stAhora = await accion({}); } catch (_) {}
+    // 0.102: si la consulta falla, accion() devuelve undefined: no dar por perdido el vídeo.
+    let stAhora = null;
+    try { stAhora = await accion({ accion: "estado", fresco: true }); } catch (_) {}
+    if (!stAhora) {
+      aviso("El PC no contestó al mirar el vídeo. Prueba otra vez.");
+      return;
+    }
     const tit = (stAhora && stAhora.titulo) || "";
     const vid = (stAhora && stAhora.video) || "";
     const url = (stAhora && stAhora.url_yt) || (vid ? ("https://www.youtube.com/watch?v=" + vid) : "");
     if (!vid) {
-      aviso("No pude asegurar qué vídeo es el que suena. Comprueba YouTube en el PC y prueba otra vez.");
+      aviso(stAhora.aviso_video || "No pude asegurar qué vídeo es el que suena. Comprueba YouTube en el PC y prueba otra vez.");
       return;
     }
     const txt = "Vídeo: «" + (tit || vid) + "»\n" + url +

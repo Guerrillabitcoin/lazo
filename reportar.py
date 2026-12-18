@@ -667,8 +667,8 @@ class Reportes:
     def _data(self) -> dict[str, Any]:
         return _leer(self.file)
 
-    def status(self) -> dict[str, Any]:
-        foto = self._foto()
+    def status(self, fresco: bool = False) -> dict[str, Any]:
+        foto = self._foto(fresco)
         vid = str(foto.get("video") or "")
         dur = float(foto.get("duracion") or 0)
         pos = foto.get("pos")
@@ -692,7 +692,16 @@ class Reportes:
         url = url_youtube(vid)
         if url:
             out["url_yt"] = url
+        self._motivo(out, foto, vid)
         return out
+
+    @staticmethod
+    def _motivo(out: dict[str, Any], foto: dict[str, Any], vid: str) -> None:
+        """0.102: si no hay id, decir por qué (el móvil y el Panel enseñan `aviso_video`)."""
+        motivo = str(foto.get("motivo") or "") or motivo_sin_video(vid, str(foto.get("titulo") or ""), foto.get("pos"))
+        if motivo in AVISOS_VIDEO:
+            out["motivo_video"] = motivo
+            out["aviso_video"] = AVISOS_VIDEO[motivo]
 
     def resumen(self) -> dict[str, Any]:
         """Para el panel: minutos y vídeo actual, sin consultar SponsorBlock otra vez."""
@@ -710,6 +719,7 @@ class Reportes:
         url = url_youtube(vid)
         if url:
             out["url_yt"] = url
+        self._motivo(out, foto, vid)
         return out
 
     def _pregunta(self) -> dict[str, Any] | None:
@@ -739,10 +749,10 @@ class Reportes:
         except Exception:
             return []
 
-    def _foto(self) -> dict[str, Any]:
+    def _foto(self, fresco: bool = False) -> dict[str, Any]:
         if self.foto_fn:
             return self.foto_fn() or {}
-        return _foto_video()
+        return _foto_video(fresco=fresco)
 
     def atras(self, segundos: float = REBOBINAR) -> dict[str, Any]:
         s = REBOBINAR if segundos is None else max(1.0, min(30.0, float(segundos)))
@@ -753,7 +763,7 @@ class Reportes:
         return st
 
     def enviar(self, body: dict[str, Any]) -> dict[str, Any]:
-        foto = self._foto()
+        foto = self._foto(fresco=True)  # al enviar siempre se lee la barra, sin esperar
         foto_vid = str(foto.get("video") or "")
         body_vid = str(body.get("video") or "")
         # 0.98: el id del Panel/móvil puede ser de un vídeo anterior (sondeo cada 3 s
@@ -1548,7 +1558,7 @@ def _leer_id_linux(titulo: str) -> str:
         return ""
 
 
-def _foto_video() -> dict[str, Any]:
+def _foto_video(fresco: bool = False) -> dict[str, Any]:
     """Posición y título del reproductor; el id, del MISMO vídeo (0.96).
 
     Antes se mezclaba el título de control.youtube (a menudo el que suena) con
@@ -1579,20 +1589,62 @@ def _foto_video() -> dict[str, Any]:
         vid = vid or ""
     if not vid:
         # Preferimos la ventana de YouTube que está ahora, no un hwnd viejo de patrocinios.
-        vid = _leer_id(titulo, None) or _leer_id(titulo, v.get("hwnd"))
-    if not vid:
-        vid = _leer_id_linux(titulo)
-    return {"video": vid, "titulo": titulo, "pos": pos, "duracion": dur}
+        # 0.102: una sola llamada (ya prueba la ventana actual y después ese hwnd).
+        vid = _leer_id(titulo, v.get("hwnd"), fresco)
+    if not vid and platform.system() == "Linux":
+        clave = "linux|" + P._limpio(titulo)
+        ahora = time.monotonic()
+        if fresco or ahora - _sin_barra.get(clave, -1e9) >= REINTENTO_BARRA:
+            vid = _leer_id_linux(titulo)
+            if vid:
+                _sin_barra.pop(clave, None)
+            else:
+                _sin_barra[clave] = ahora
+    return {"video": vid, "titulo": titulo, "pos": pos, "duracion": dur,
+            "motivo": motivo_sin_video(vid, titulo, pos)}
 
 
-def _leer_id(titulo: str, hwnd: Any) -> str:
+def motivo_sin_video(vid: str, titulo: str, pos: Any) -> str:
+    """Por qué no hay id (0.102): "" si lo hay, "sin_youtube" si este PC no ve ningún
+    YouTube, "sin_direccion" si lo ve pero no pudo leer su dirección en el navegador."""
+    if vid:
+        return ""
+    return "sin_direccion" if (titulo or pos is not None) else "sin_youtube"
+
+
+AVISOS_VIDEO = {
+    "sin_youtube": "Este PC no ve ningún YouTube abierto en el navegador. Ábrelo ahí y prueba otra vez.",
+    "sin_direccion": (
+        "Veo el vídeo, pero no pude leer su dirección en la barra del navegador. "
+        "Sal de pantalla completa un momento (o deja la pestaña de YouTube a la vista) y prueba otra vez."
+    ),
+}
+
+# 0.102: si la barra no se pudo leer, no se vuelve a recorrer la ventana en cada sondeo
+# (Panel y móvil preguntan cada 3 s): se espera este rato. Al enviar se lee siempre.
+REINTENTO_BARRA = 4.0
+_sin_barra: dict[str, float] = {}
+
+
+def _lector() -> Any:
+    """El lector de la barra de direcciones: el MISMO para todos (mando.MANDO).
+
+    Hasta la 0.101 se creaba un mando.Mando() nuevo en cada lectura. En Windows eso
+    arrancaba un PowerShell nuevo cada vez (y se quedaba 2 min abierto): con el sondeo
+    de cada 3 s se juntaban decenas, cada uno recorría la ventana entera sin la caché
+    de la barra y muchas veces no contestaba en el plazo: «no pude asegurar qué vídeo».
+    """
+    import mando
+    return mando.MANDO
+
+
+def _leer_id(titulo: str, hwnd: Any, fresco: bool = False) -> str:
     """Lee el id en la barra del navegador, sin traer la ventana delante.
 
     Si el hwnd no sirve (pantalla completa, ventana distinta), prueba la
     ventana de YouTube que control.py ve ahora, igual que «Seguir en el móvil».
     """
     try:
-        import mando
         candidatos: list[str] = []
         h0 = str(hwnd or "")
         if h0.isdigit():
@@ -1609,9 +1661,14 @@ def _leer_id(titulo: str, hwnd: Any) -> str:
                 titulo = titulo or str(row.get("title") or "")
         except Exception:
             pass
+        clave = "|".join(candidatos) + "|" + P._limpio(titulo)
+        ahora = time.monotonic()
+        if not fresco and ahora - _sin_barra.get(clave, -1e9) < REINTENTO_BARRA:
+            return ""
+        lector = _lector()
         for h in candidatos:
             try:
-                url = mando.Mando().direccion(h)
+                url = lector.direccion(h)
             except Exception:
                 url = ""
             vid = P.video_id(url or "") or ""
@@ -1621,7 +1678,12 @@ def _leer_id(titulo: str, hwnd: Any) -> str:
                         P.PATROCINIOS._recuerda(P._limpio(titulo), vid)
                     except Exception:
                         pass
+                _sin_barra.pop(clave, None)
                 return vid
+        if candidatos:
+            if len(_sin_barra) > 50:
+                _sin_barra.clear()
+            _sin_barra[clave] = ahora
         return ""
     except Exception:
         return ""
@@ -1682,7 +1744,7 @@ def ficha() -> dict[str, Any]:
 def hacer(body: dict[str, Any]) -> dict[str, Any]:
     acc = str(body.get("accion") or "estado")
     if acc in ("estado", "status", ""):
-        return REPORTES.status()
+        return REPORTES.status(fresco=body.get("fresco") is True)
     if acc == "atras":
         return REPORTES.atras(body.get("s") if body.get("s") is not None else REBOBINAR)
     if acc == "enviar":
