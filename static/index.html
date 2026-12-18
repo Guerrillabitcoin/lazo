@@ -3,13 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>LaZoo 0.67</title>
-    <link rel="stylesheet" href="/app.css?v=0.67" />
+    <title>LaZoo 0.102</title>
+    <link rel="stylesheet" href="/app.css?v=0.102" />
     <link rel="icon" type="image/svg+xml" href="/img/infinito-naranja.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/img/icono-192.png" />
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#000000" />
+    <!-- iPhone (Safari, «Añadir a pantalla de inicio»): pantalla completa, nombre corto, barra negra
+         y sin convertir el PIN ni las IP en enlaces de teléfono. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="LaZoo" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="format-detection" content="telephone=no" />
   </head>
   <body>
     <div id="wait-banner" class="wait-banner" role="alert" hidden>
@@ -20,7 +27,7 @@
       <header id="status" class="top" data-link="off">
         <div class="brand-col">
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.67</p>
+          <p class="ver">0.102</p>
         </div>
         <div class="status-copy">
           <p id="link-label">Sin conexión</p>
@@ -28,6 +35,9 @@
         </div>
         <button id="qr-top" type="button" class="qr-top" aria-label="Escanear el QR del PC">QR</button>
       </header>
+      <!-- 0.72: una sola forma de elegir PC: esta fila de pastillas (se desliza de lado). La del
+           PC actual abre la hoja «Este PC» (salir, quitar, añadir). -->
+      <nav id="pc-bar" class="pc-bar" aria-label="Elegir PC"></nav>
 
       <section id="pin" class="panel pin" hidden>
         <span class="lz-logo grande" data-estado="desconectado" title="LaZoo"></span>
@@ -83,10 +93,10 @@
             <div id="diag-extra" hidden>
               <label class="diag-smooth"><input id="diag-autofreeze" type="checkbox" /> Congelar al soltar el dedo</label>
               <label class="diag-smooth"><input id="aim-continuo" type="checkbox" checked /> Movimiento continuo (el PC reparte las ráfagas de la red en pasos suaves)</label>
-              <label class="diag-smooth"><input id="aim-pred" type="checkbox" checked /> Predicción de movimiento (si la red se retrasa, el PC sigue el gesto un instante y luego corrige, sin desviarse)</label>
+              <label class="diag-smooth"><input id="aim-pred" type="checkbox" /> Predicción de movimiento (apagada de serie; si la red se retrasa, el PC sigue el gesto un instante y luego corrige)</label>
               <label class="diag-smooth"><input id="aim-inercia" type="checkbox" /> Inercia al soltar (desliza un poco como el touchpad de un portátil)
                 <select id="aim-inercia-nivel" aria-label="Intensidad de la inercia"><option value="poca">poca</option><option value="media" selected>media</option><option value="mucha">mucha</option></select></label>
-              <label class="diag-smooth"><input id="aim-smooth" type="checkbox" /> Suavizado en el PC (reparte cada movimiento en pasos pequeños)</label>
+              <label class="diag-smooth"><input id="aim-smooth" type="checkbox" checked /> Suavizado en el PC (reparte cada movimiento en pasos pequeños)</label>
               <section id="fino" class="fino" aria-label="Ajuste fino del ratón">
                 <p class="mini-label">Ajuste fino (se guarda en este móvil y se aplica en el PC)</p>
                 <div class="cursor-row fino-presets" role="group" aria-label="Presets">
@@ -196,12 +206,57 @@
             <p id="yt-pos-preview" class="yt-preview" aria-live="polite" hidden></p>
             <div class="yt-barra">
               <span id="yt-pos-now">–:––</span>
-              <input id="yt-pos" type="range" min="0" max="0" step="1" value="0" aria-label="Ir a un minuto del vídeo" disabled />
+              <div class="yt-pos-caja">
+                <input id="yt-pos" type="range" min="0" max="0" step="1" value="0" aria-label="Ir a un minuto del vídeo" disabled />
+                <div id="yt-sb-ticks" class="yt-sb-ticks" hidden></div>
+              </div>
               <span id="yt-pos-len">–:––</span>
             </div>
             <button id="yt-full" type="button" class="yt-full" aria-pressed="false" aria-label="Pantalla completa en el PC"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path class="fs-in" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path class="fs-out" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="yt-full-label">Pantalla completa</span></button>
             <button id="yt-movil" type="button" class="yt-full" aria-label="Seguir viendo este vídeo en el móvil"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.5 18.2h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Seguir viendo en el móvil</span></button>
             <a id="yt-movil-link" class="yt-movil-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir el vídeo en este móvil</a>
+            <div class="yt-sb" id="yt-sb">
+              <div class="yt-sb-resumen">
+                <button type="button" class="primary yt-sb-abrir" id="yt-sb-abrir">Reportar</button>
+                <span id="yt-sb-minutos">Has reportado: 0 min</span>
+              </div>
+              <div class="yt-sb-flujo" id="yt-sb-flujo" hidden>
+                <p class="yt-sb-ahora" id="yt-sb-ahora">El vídeo se ve en el PC; no hace falta abrir el Panel.</p>
+                <p class="yt-sb-vacio" id="yt-sb-vacio">Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.</p>
+                <div class="split three">
+                  <button type="button" id="yt-sb-atras">Atrás 5 s</button>
+                  <button type="button" id="yt-sb-inicio">Marcar inicio</button>
+                  <button type="button" id="yt-sb-fin">Marcar fin</button>
+                </div>
+                <p class="yt-sb-rango" id="yt-sb-rango">Inicio — · Fin —</p>
+                <p class="mini-label">Tipo de tramo</p>
+                <div class="yt-sb-tipos" id="yt-sb-tipos"></div>
+                <p class="yt-sb-aviso" id="yt-sb-aviso" hidden></p>
+                <div class="yt-sb-cerca" id="yt-sb-cerca" hidden></div>
+                <button type="button" class="primary" id="yt-sb-enviar">Enviar a SponsorBlock</button>
+              </div>
+              <p class="yt-sb-pregunta" id="yt-sb-pregunta" hidden></p>
+              <div class="yt-sb-ficha" id="yt-sb-ficha">
+                <p class="yt-sb-ficha-aviso" id="yt-sb-ficha-aviso">Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.</p>
+                <p class="yt-sb-ficha-visto" id="yt-sb-ficha-visto" hidden></p>
+                <div class="yt-sb-ficha-fila">
+                  <input id="yt-sb-nombre" type="text" maxlength="32" spellcheck="false" autocomplete="off" placeholder="Un nombre corto" aria-label="Nombre público" />
+                  <button type="button" id="yt-sb-nombre-ok">Guardar nombre</button>
+                </div>
+                <a class="yt-sb-ver" id="yt-sb-ver" href="#" target="_blank" rel="noopener noreferrer">Ver mi usuario</a>
+                <p class="yt-sb-extra" id="yt-sb-extra" hidden></p>
+                <p class="mini-label">Tus reportes</p>
+                <ul id="yt-sb-hist" class="yt-sb-hist"></ul>
+                <p class="yt-sb-hist-vacio" id="yt-sb-hist-vacio">Aún no has reportado ningún tramo.</p>
+                <button type="button" class="chip" id="yt-sb-revisar">Revisar base online</button>
+                <div id="yt-sb-online-caja" hidden>
+                  <p class="mini-label">En la base online</p>
+                  <ul id="yt-sb-online" class="yt-sb-hist"></ul>
+                  <p class="yt-sb-hist-vacio" id="yt-sb-online-vacio" hidden>No hay tramos tuyos en los vídeos que este PC conoce.</p>
+                  <p class="yt-sb-extra" id="yt-sb-online-nota" hidden></p>
+                </div>
+              </div>
+            </div>
             <p class="mini-label">Saltar en el vídeo</p>
             <div class="split">
               <button type="button" data-yt="back">−10 s</button>
@@ -233,8 +288,22 @@
             </div>
             <label class="diag-smooth yt-sigues"><input id="yt-sigues" type="checkbox" checked /> Evitar el aviso «¿Sigues ahí?»</label>
             <label class="diag-smooth yt-sigues"><input id="yt-anuncios" type="checkbox" checked /> Saltar anuncios (también con ⏭)</label>
-            <label class="diag-smooth yt-sigues"><input id="yt-patrocinios" type="checkbox" /> Saltar patrocinios del vídeo (SponsorBlock)</label>
+            <label class="diag-smooth yt-sigues"><input id="yt-patrocinios" type="checkbox" /> Saltar patrocinios y autobombo (SponsorBlock)</label>
             <p class="mini-label yt-aviso">Sale a internet: sponsor.ajay.app ve tu IP, no qué vídeo ves. Más en «Sobre».</p>
+            <details class="yt-cats" id="yt-cats">
+              <summary>Qué saltar</summary>
+              <div class="yt-cats-lista">
+                <label class="diag-smooth"><input type="checkbox" data-cat="sponsor" checked /> Patrocinios <span class="n"></span></label>
+                <label class="diag-smooth"><input type="checkbox" data-cat="selfpromo" checked /> Autobombo / promo del canal <span class="n"></span></label>
+                <label class="diag-smooth"><input type="checkbox" data-cat="interaction" checked /> Recordatorios de suscribirse y like <span class="n"></span></label>
+                <label class="diag-smooth"><input type="checkbox" data-cat="intro" /> Intros <span class="n"></span></label>
+                <label class="diag-smooth"><input type="checkbox" data-cat="outro" /> Outros / créditos <span class="n"></span></label>
+                <label class="diag-smooth"><input type="checkbox" data-cat="preview" /> Avances / resúmenes <span class="n"></span></label>
+                <label class="diag-smooth"><input type="checkbox" data-cat="filler" /> Relleno / desvíos <span class="n"></span></label>
+                <label class="diag-smooth"><input type="checkbox" data-cat="music_offtopic" /> Partes sin música en vídeos musicales <span class="n"></span></label>
+              </div>
+              <p class="mini-label yt-ultimo" id="yt-ultimo" hidden></p>
+            </details>
             <form id="yt-search" class="phrase">
               <input id="yt-q" maxlength="120" placeholder="Buscar" />
               <button type="submit">Buscar</button>
@@ -268,8 +337,8 @@
 
         <div id="view-bridge" class="view" hidden>
           <article class="deck">
-            <p class="pasar-title">Pasar por wifi</p>
-            <p class="notes-info pasar-privado"><b>No pasa por internet.</b> Va cifrado (LZ2) por tu Wi-Fi con la clave de este móvil. Las notas se guardan cifradas en el PC y puedes borrarlas.</p>
+            <p class="pasar-title">Portapapeles Wifi</p>
+            <p class="notes-info pasar-privado"><b>No pasa por internet.</b> Todo lo que mandas entre este móvil y el PC (notas, portapapeles y archivos) va encriptado y viaja solo por tu Wi-Fi, nunca por internet. Las notas se guardan cifradas en el PC y puedes borrarlas.</p>
             <p class="sys-title">Notas y portapapeles</p>
             <form id="clip-form" class="phrase">
               <textarea id="clip-input" rows="3" maxlength="8000" placeholder="Nota"></textarea>
@@ -389,7 +458,7 @@
             <div class="about-head">
               <span class="lz-logo about-logo" data-estado="conectado" data-fijo="conectado" title="LaZoo"></span>
               <div>
-                <p class="about-name">LaZoo <span id="about-version">0.67</span></p>
+                <p class="about-name">LaZoo <span id="about-version">0.74</span></p>
                 <p class="hint">Hecho por GUERRILLA · <span id="about-license">MIT</span> · código abierto</p>
               </div>
             </div>
@@ -415,7 +484,9 @@
               <h3>Cuándo sale algo a internet</h3>
               <p>Entre el móvil y el PC nada sale de tu Wi-Fi. El PC solo sale a internet para:</p>
               <ul class="about-facts">
-                <li><b>Saltar patrocinios</b> (activado de serie): pregunta a SponsorBlock con 4 letras del hash del vídeo, no cuál es. Sí ve la IP de tu casa y cuándo cambias de vídeo.</li>
+                <li><b>Saltar patrocinios y autobombo</b> (se enciende en la pestaña YouTube): pregunta a SponsorBlock con 4 letras del hash del vídeo, no cuál es, y pide siempre todas las categorías, así tampoco sabe cuáles saltas. Sí ve la IP de tu casa y cuándo cambias de vídeo.</li>
+                <li><b>Reportar un tramo a SponsorBlock</b> (botón «Reportar» en YouTube y pastilla del Panel): al enviarlo o votarlo, SponsorBlock ve el vídeo, el tramo y la IP de tu casa. El identificador se queda en este PC.</li>
+                <li><b>Tu usuario en SponsorBlock</b> (nombre público y «Ver mi usuario» en el Panel y en YouTube): al guardar el nombre, SponsorBlock lo asocia a tu identificador y ve la IP de tu casa. «Ver mi usuario» abre tu ficha pública en sb.ltn.fi. Hasta que envíes un tramo, la ficha puede no existir o salir vacía, y la web puede tardar en enterarse. El identificador privado no se enseña.</li>
                 <li><b>Buscar en YouTube</b> desde el móvil: va a youtube.com.</li>
                 <li><b>Buscar actualización</b>: consulta GitHub, solo al pulsarlo.</li>
                 <li>«Saltar anuncios» y «¿Sigues ahí?» no salen: leen YouTube en el propio PC.</li>
@@ -444,6 +515,35 @@
         </div>
         <nav id="dock" class="dock" hidden aria-label="Herramientas"></nav>
         <div id="dock-banner" class="dock-banner" hidden>Reordena: arrastra la pastilla</div>
+        <div id="pcs" class="confirm pcs" hidden role="dialog" aria-modal="true" aria-labelledby="pcs-title">
+          <div class="confirm-box">
+            <p id="pcs-title" class="confirm-title">Este PC</p>
+            <div class="pcs-fila"><p id="pcs-este" class="hint"></p>
+              <button id="pcs-este-lapiz" class="lapiz" type="button" aria-label="Renombrar este PC" title="Renombrar este PC (para todos tus dispositivos)">✎</button></div>
+            <div class="pcs-fila"><p id="pcs-movil" class="hint">Este móvil</p>
+              <button id="pcs-movil-lapiz" class="lapiz" type="button" aria-label="Renombrar este móvil" title="Renombrar este móvil (para todos tus PCs)">✎</button></div>
+            <div id="pcs-otros-box" hidden>
+              <p class="pcs-sub">Otros PC</p>
+              <ul id="pcs-otros" class="pcs-lista"></ul>
+            </div>
+            <button id="pcs-anadir" type="button" hidden>Añadir otro PC (escanear su QR)</button>
+            <p id="pcs-solo-app" class="hint" hidden>Para tener varios PC en la lista hace falta la app LaZoo. En el navegador, abre la dirección del otro PC.</p>
+            <button id="pcs-salir" type="button" class="lock-red">Salir de este PC</button>
+            <button id="pcs-cerrar" type="button">Cerrar</button>
+          </div>
+        </div>
+        <div id="nombre-dlg" class="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="nombre-dlg-title">
+          <div class="confirm-box nombre-box">
+            <p id="nombre-dlg-title" class="confirm-title">Renombrar</p>
+            <p class="hint">Lo verán así todos tus PCs y móviles. Vacío = el de siempre.</p>
+            <input id="nombre-dlg-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" enterkeyhint="done" />
+            <p id="nombre-dlg-error" class="hint nombre-error" hidden></p>
+            <div class="split">
+              <button id="nombre-dlg-no" type="button">Cancelar</button>
+              <button id="nombre-dlg-ok" type="button" class="nombre-ok">Guardar</button>
+            </div>
+          </div>
+        </div>
         <div id="confirm" class="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
           <div class="confirm-box">
             <p id="confirm-title" class="confirm-title"></p>
@@ -456,8 +556,8 @@
         </div>
       </section>
     </main>
-    <script src="/logo.js?v=0.67"></script>
-    <script src="/seal.js?v=0.67"></script>
-    <script src="/app.js?v=0.67"></script>
+    <script src="/logo.js?v=0.102"></script>
+    <script src="/seal.js?v=0.102"></script>
+    <script src="/app.js?v=0.102"></script>
   </body>
 </html>

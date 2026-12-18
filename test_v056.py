@@ -153,6 +153,8 @@ class Navegador(Base):
         super().setUp()
         import socket
 
+        antes = list(aprobacion.EXTRA_NETS)  # 0.77: sin esto, 0.0.0.0/0 se quedaba para las demás pruebas
+        self.addCleanup(lambda: aprobacion.EXTRA_NETS.__setitem__(slice(None), antes))
         aprobacion.add_allowed("0.0.0.0/0")
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
@@ -291,13 +293,13 @@ class Logo(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.67")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.67")
-        self.assertIn("<title>LaZoo 0.67</title>", HTML)
-        self.assertIn("/logo.js?v=0.67", MESA)
-        self.assertIn('android:versionName="2"', APK)
-        self.assertIn('android:versionCode="65"', APK)
-        self.assertIn("# LaZoo 0.67", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertEqual(lazo.VERSION, "0.102")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.102")
+        self.assertIn("<title>LaZoo 0.102</title>", HTML)
+        self.assertIn("/logo.js?v=0.102", MESA)
+        self.assertIn('android:versionName="4"', APK)
+        self.assertIn('android:versionCode="67"', APK)
+        self.assertIn("# LaZoo 0.102", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("## Estado (0.61)", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 
 

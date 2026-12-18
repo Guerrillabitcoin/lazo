@@ -266,17 +266,17 @@ class Panel(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_066(self):
-        self.assertEqual(lazo.VERSION, "0.67")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.67")
-        self.assertIn('<p class="ver">0.67', MESA)
+        self.assertEqual(lazo.VERSION, "0.102")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.102")
+        self.assertIn('<p class="ver">0.102', MESA)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("# LaZoo 0.67", readme)
+        self.assertIn("# LaZoo 0.102", readme)
         self.assertIn("**Novedad 0.66:**", readme)
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("historial.py", agents)
         self.assertIn("test_v066.py", agents)
         apk = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
-        self.assertIn('android:versionName="2"', apk)  # la APK no cambia
+        self.assertIn('android:versionName="4"', apk)  # la APK no cambia
 
 
 if __name__ == "__main__":
