@@ -33,12 +33,21 @@ import sigues
 import anuncios
 import patrocinios
 import despierto
+import llamada
+import avisar
+import reportar
 import sobre
+import fluidez
+import nombres
+import sincro
+import pcapc
+import redes
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IMG_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
-VERSION = "0.67"
+VERSION = "0.101"
+pcapc.VERSION = VERSION  # 0.70: el User-Agent de «Controlar otro PC» lleva la versión
 PROTO = 2  # 0.57: versión del emparejamiento (saludo X25519 de 0.54). El móvil la compara.
 PAIRING = protocol.Pairing()
 APPROVALS = aprobacion.Approvals()
@@ -108,50 +117,15 @@ def _rank(ip: str) -> tuple[int, str]:
     return (2, ip)
 
 
-SKIP_ADAPTER = (
-    "virtual", "vmware", "vbox", "virtualbox", "hyper-v", "vethernet",
-    "wsl", "docker", "bluetooth", "loopback", "tap-windows", "tailscale",
-    "zerotier", "hamachi", "vpn", "wan miniport", "pseudo", "tun",
-    "npcap", "radmin", "virtual",
-)
+# 0.77: la lista de direcciones sale de redes.py (interfaz, tipo y puerta de enlace). Antes se
+# ponía primera «la IP con la que salgo a internet» (socket UDP a 8.8.8.8): con una VPN era la
+# de la VPN (p. ej. 10.2.0.2) y el móvil no llegaba. Ese truco ya no se usa.
+_IPS_CACHE: tuple[float, list] = (0.0, [])
+IPS_TTL = 30.0  # 0.45: la ventana del PC pregunta cada 1,5 s; el sistema solo cada 30 s
+_IP_QR: list[str] = []  # 0.77: IP elegida en el Panel para el QR (cacheada; "" = automática)
 
 
-def _adapter_label(name: str) -> str:
-    low = name.lower()
-    if any(word in low for word in ("wi-fi", "wifi", "wlan", "wireless", "inalámbrica", "inalambrica")):
-        return "Wi-Fi"
-    if "ethernet" in low or "lan" in low:
-        return "Cable"
-    return name[:28] or "Red"
-
-
-def _adapters_from_ipconfig(text: str) -> list[tuple[str, str]]:
-    found: list[tuple[str, str]] = []
-    blocks = re.split(r"\r?\n(?=\S)", text)
-    for block in blocks:
-        lines = [line for line in block.splitlines() if line.strip()]
-        if not lines:
-            continue
-        name = lines[0].strip().rstrip(":")
-        low = name.lower()
-        if any(word in low for word in SKIP_ADAPTER):
-            continue
-        ips: list[str] = []
-        for line in lines[1:]:
-            low_line = line.lower()
-            if "ipv4" not in low_line:
-                continue
-            ips.extend(ip for ip in IP_RE.findall(line) if _private(ip))
-        for ip in ips:
-            found.append((_adapter_label(name), ip))
-    return found
-
-
-_IPS_CACHE: tuple[float, list[tuple[str, str]]] = (0.0, [])
-IPS_TTL = 30.0  # 0.45: la ventana del PC pregunta cada 1,5 s; ipconfig solo cada 30 s
-
-
-def _ips_from_system() -> list[tuple[str, str]]:
+def _ips_from_system() -> list:
     global _IPS_CACHE
     now = time.monotonic()
     if _IPS_CACHE[1] and now - _IPS_CACHE[0] < IPS_TTL:
@@ -161,63 +135,57 @@ def _ips_from_system() -> list[tuple[str, str]]:
     return list(found)
 
 
-def _ips_from_system_now() -> list[tuple[str, str]]:
-    if sys.platform == "win32":
-        commands = [["ipconfig"]]
-    else:
-        commands = [["ip", "-4", "-o", "addr"], ["ifconfig"]]
-    for cmd in commands:
-        try:
-            out = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=3, text=True,
-                                          errors="replace", creationflags=sinventana.flags())
-        except (OSError, subprocess.SubprocessError):
-            continue
-        if sys.platform == "win32":
-            parsed = _adapters_from_ipconfig(out)
-            if parsed:
-                return parsed
-        else:
-            ips = [ip for ip in IP_RE.findall(out) if _private(ip)]
-            if ips:
-                return [("Red", ip) for ip in ips]
-    return []
+def _ips_from_system_now() -> list[dict]:
+    return redes.del_sistema()
+
+
+def _como_interfaz(item) -> dict:
+    if isinstance(item, dict):
+        return item
+    label, ip = item
+    tipo, marca = redes.clasificar(label, "", None, ip)
+    return redes.interfaz(ip, label, tipo, marca, True)
+
+
+def ip_elegida() -> str:
+    if not _IP_QR:
+        _IP_QR.append(redes.elegida())
+    return _IP_QR[0]
+
+
+def elegir_ip(ip: str) -> dict:
+    try:
+        saved = redes.guardar_elegida(str(ip or ""))
+    except ValueError as exc:
+        raise control.ControlError(f"IP no válida: {exc}") from exc
+    _IP_QR[:] = [saved]
+    _QR_CACHE.clear()
+    return {"ok": True, "elegida": saved, "redes": redes_lan()}
+
+
+def redes_lan() -> list[dict]:
+    """Todas las IPv4 de la red local, ordenadas (la primera va al QR), con su interfaz."""
+    return redes.ordenar([_como_interfaz(x) for x in _ips_from_system()], ip_elegida())
 
 
 def lan_ips() -> list[str]:
-    ordered: list[str] = []
-    for _label, ip in _ips_from_system():
-        if ip not in ordered:
-            ordered.append(ip)
-    primary = ""
-    try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.connect(("8.8.8.8", 80))
-        primary = sock.getsockname()[0]
-        sock.close()
-    except OSError:
-        pass
-    if primary and _private(primary) and primary not in ordered:
-        ordered.append(primary)
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ip = info[4][0]
-            if _private(ip) and ip not in ordered:
-                ordered.append(ip)
-    except OSError:
-        pass
-    wifi = [ip for ip in ordered if any(label == "Wi-Fi" and other == ip for label, other in _ips_from_system())]
-    rest = [ip for ip in ordered if ip not in wifi]
-    rest.sort(key=_rank)
-    if primary in rest and _rank(primary)[0] <= 1:
-        rest.remove(primary)
-        rest.insert(0, primary)
-    ordered = wifi + rest
-    return ordered or ["127.0.0.1"]
+    return [ip for _label, ip in lan_targets()] or ["127.0.0.1"]
 
 
 def lan_targets() -> list[tuple[str, str]]:
-    labels = {ip: label for label, ip in _ips_from_system()}
-    return [(labels.get(ip, "Red"), ip) for ip in lan_ips()]
+    """(etiqueta, ip) para QR, Panel, bandeja y PC a PC. Sin VPN ni virtuales salvo que no haya otra
+    cosa o que se haya elegido una a mano en el Panel."""
+    todas = redes_lan()
+    fisicas = [it for it in todas if it["tipo"] not in ("vpn", "virtual") or it.get("elegida")]
+    return [(it["label"], it["ip"]) for it in (fisicas or todas)]
+
+
+def vpn_activa(lista: list[dict] | None = None) -> str:
+    """Nombre de la VPN encendida («ProtonVPN», «VPN»...) o ""."""
+    for it in (redes_lan() if lista is None else lista):
+        if it["tipo"] == "vpn":
+            return it["marca"] or "VPN"
+    return ""
 
 
 def phone_url(ip: str) -> str:
@@ -256,6 +224,7 @@ def connection_info() -> dict:
     aprobados que han dado señal en los últimos protocol.ALIVE_SECONDS segundos
     (cualquier petición firmada o el WebSocket del ratón). Con 0, la ventana enseña QR y PIN."""
     targets = lan_targets()[:3]
+    todas = redes_lan()
     qr = ""
     if targets:
         url = phone_url(targets[0][1])
@@ -269,10 +238,16 @@ def connection_info() -> dict:
             _QR_CACHE[url] = qr
     return {
         "connected": PAIRING.phone_count(),
+        "otro_pc": PAIRING.away_count(),  # 0.69: móviles que se fueron a otro PC (naranja)
         "alive_seconds": protocol.ALIVE_SECONDS,
         "pin": PAIRING.pin,
         "qr": qr,
         "targets": [{"label": label, "ip": ip, "url": plain_url(ip)} for label, ip in targets],
+        "redes": [{**{k: it[k] for k in ("label", "ip", "nombre", "tipo", "puerta", "vpn", "qr", "elegida")},
+                   "url": plain_url(it["ip"])} for it in todas],  # 0.77: todas, con su interfaz
+        "elegida": ip_elegida(),
+        "vpn": vpn_activa(todas),
+        "aviso_vpn": redes.AVISO_VPN if vpn_activa(todas) else "",
         "pending": len([d for d in APPROVALS.listing() if d["state"] == "pendiente"]),
         "waiting": [{"label": d["label"], "ip": d["ip"], "short": d["short"], "left": d["left"], "fp": d.get("fp", "")}
                     for d in APPROVALS.listing() if d["state"] == "pendiente"],
@@ -283,9 +258,14 @@ def connection_info() -> dict:
         "anuncios_info": {k: anuncios.ANUNCIOS.status()[k] for k in ("total", "hoy", "sesion", "ultimo")},
         "patrocinios": patrocinios.PATROCINIOS.status()["on"],
         "patrocinios_info": {k: v for k, v in patrocinios.PATROCINIOS.status().items()
-                             if k in ("total", "hoy", "sesion", "ultimo", "ahorrado", "ahorrado_hoy")},
+                             if k in ("total", "hoy", "sesion", "ultimo", "ahorrado", "ahorrado_hoy",
+                                      "categorias", "todas", "por_categoria", "ultimo_salto", "entero")},
         "despierto": despierto.DESPIERTO.status()["on"],
         "despierto_activo": despierto.DESPIERTO.status()["activo"],
+        "silencio_llamada": llamada.SILENCIO.status()["on"],
+        "silencio_llamada_activo": llamada.SILENCIO.status()["activo"],
+        "reportar": reportar.resumen(),
+        "avisar_salto": avisar.status()["avisar"],
         "approve_where": approve_where(),
         "version": VERSION,
         "diag": conn_diag(),
@@ -318,7 +298,7 @@ def conn_diag() -> str:
     head = [f"LaZoo PC {VERSION} · protocolo {PROTO} · {sys.platform}",
             f"Recordar dispositivos: {'sí' if STORE.enabled() else 'no'} · conectados: {PAIRING.phone_count()}",
             "Dispositivos: " + (", ".join(f"{d['short']}={d['state']}" for d in rows) or "ninguno"),
-            "IPs: " + (", ".join(ip for _l, ip in lan_targets()) or "sin red"), "--- últimos pasos ---"]
+            "IPs: " + (", ".join(f"{it['ip']} ({it['label']}{', QR' if it['qr'] else ''})" for it in redes_lan()) or "sin red"), "--- últimos pasos ---"]
     return "\n".join(head + list(CONN_LOG))
 
 
@@ -379,7 +359,10 @@ def kick_device(who: str) -> bool:
     done = APPROVALS.kick(who)
     if done:
         KICKED.add(who)
+    pcapc.RECEPCION.cortar(who)  # 0.70: si era un PC que controlaba este, se corta ya (y suelta las teclas)
     PAIRING.phone_gone(who)
+    PAIRING.away_gone(who)
+    llamada.SILENCIO.aviso_desconexion(who)
     conn_log(f"{who[:4]} expulsado" if done else f"{who[:4]} expulsar: no estaba")
     return done
 
@@ -387,6 +370,7 @@ def kick_device(who: str) -> bool:
 def kick_everyone() -> int:
     KICKED.update(d["id"] for d in APPROVALS.listing() if d["state"] == "aprobado")
     count = APPROVALS.kick_all()
+    pcapc.RECEPCION.cortar()
     PAIRING.forget_phones()
     conn_log(f"expulsados todos ({count})")
     return count
@@ -521,9 +505,10 @@ def connect_page() -> bytes:
         const data = await fetch("/api/seen").then((res) => res.json());
         const bar = document.querySelector("#status");
         const on = data.paired === true;
+        const otro = !on && data.otro > 0;  // 0.69: el móvil está en otro PC (naranja)
         document.body.classList.toggle("on", on);
-        bar.dataset.link = on ? "on" : "off";
-        document.querySelector("#link-label").textContent = on ? "Móvil conectado" : "Sin conexión";
+        bar.dataset.link = on ? "on" : otro ? "otro" : "off";
+        document.querySelector("#link-label").textContent = on ? "Móvil conectado" : otro ? "Móvil en otro PC" : "Sin conexión";
         document.querySelector("#pending").hidden = !(data.pending || []).length;
       }} catch (_err) {{}}
     }}
@@ -694,6 +679,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/ws":
             self._pointer_socket()
             return
+        if path == pcapc.RUTA:
+            self._kvm_socket()  # 0.70: otro PC controla este (pcapc.py)
+            return
+        if path == "/api/pcapc":
+            self._local_only(lambda _body: self._pcapc_estado())
+            return
         if path in ("/", "/index.html"):
             self._file(STATIC / "index.html", "text/html; charset=utf-8")
             return
@@ -765,7 +756,7 @@ class Handler(BaseHTTPRequestHandler):
             if not (_local_pc(self.client_address[0]) and self._host_ok()):
                 self._send(404, {"error": "no está"})
                 return
-            self._send(200, {"visits": list(VISITS), "paired": PAIRING.phone_online(), "pending": [d for d in APPROVALS.listing() if d["state"] == "pendiente"]})
+            self._send(200, {"visits": list(VISITS), "paired": PAIRING.phone_online(), "otro": PAIRING.away_count(), "pending": [d for d in APPROVALS.listing() if d["state"] == "pendiente"]})
             return
         if path == "/api/windows":
             self._guard(lambda _body: control.windows_with_icons())
@@ -814,11 +805,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/patrocinios":
             self._guard(lambda _body: patrocinios.PATROCINIOS.status())
             return
+        if path == "/api/avisar":
+            self._guard(lambda _body: avisar.status())
+        if path == "/api/reportar":
+            self._guard(lambda _body: reportar.status())
+            return
         if path == "/api/despierto":
             self._guard(lambda _body: despierto.DESPIERTO.status())
             return
+        if path == "/api/llamada":
+            self._guard(lambda _body: llamada.SILENCIO.status())
+            return
         if path == "/api/status":
-            self._guard(lambda _body: {**control.status(), "version": VERSION})
+            self._guard(lambda _body: {**control.status(), **pcapc.para_movil(), "version": VERSION,
+                                       "movil_nombre": aprobacion.APODOS.get(self.peer or "", es_pc=False)})
             return
         if path == "/api/about":
             self._guard(lambda _body: sobre.about(ROOT, VERSION, qr_svg))
@@ -869,6 +869,234 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 pass
 
+    def _kvm_socket(self) -> None:
+        """0.70: canal de «Controlar otro PC». Siempre firmado con la clave de ESE dispositivo
+        (también desde 127.0.0.1), solo aprobados y solo si este PC lo permite. Ver pcapc.py."""
+        self.remote = True
+        self.peer = None
+        if self.headers.get("Upgrade", "").lower() != "websocket":
+            self._send(426, {"error": "hace falta websocket"}, seal=False)
+            return
+        if not pcapc.AJUSTES.permitir:
+            self._send(403, {"error": "Este PC no deja que otro PC lo controle", "apagado": True}, seal=False)
+            return
+        query = self._ws_query()
+        who = self._who(ws=True)
+        if who == self.client_address[0] or not query.get("s"):
+            self._send(401, {"error": "Falta la firma"}, seal=False)
+            return
+        self.denied = PAIRING.verify("GET", pcapc.RUTA, 0, query.get("t", ""), query.get("n", ""), query.get("s", ""), who=who)
+        if self.denied == "ok" and who in KICKED:
+            self.denied = "expulsado"
+        if self.denied == "ok":
+            state = APPROVALS.check(who, self.headers.get("User-Agent", ""), self.client_address[0])
+            self.denied = "ok" if state == "ok" else state
+        if self.denied != "ok":
+            _deny_note(who, self.denied)
+            self._unauth()
+            return
+        try:
+            pcapc.RECEPCION.inyector()
+        except pcapc.ErrorPC as exc:
+            self._send(503, {"error": str(exc)}, seal=False)
+            return
+        nombre = next((d["label"] for d in APPROVALS.listing() if d["id"] == who), "otro PC").removeprefix("PC · ")
+        self.send_response(101, "Switching Protocols")
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", protocol.ws_accept(self.headers.get("Sec-WebSocket-Key", "")))
+        self.send_header("X-LaZoo-KVM", str(pcapc.KVM_VERSION))  # 0.74: 2; 0.76: 3 imágenes; 0.79: 4 borde
+        self.end_headers()
+        sock = self.connection
+        try:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+        last_touch = [0.0]
+
+        def touch() -> None:
+            PAIRING.note_phone(who)
+            now = time.monotonic()
+            if now - last_touch[0] > 5:
+                last_touch[0] = now
+                despierto.DESPIERTO.touch()
+
+        conn_log(f"{who[:4]} controla este PC desde otro PC (LaZoo {VERSION})")
+        try:
+            why = pcapc.RECEPCION.atender(
+                sock, who, nombre,
+                abrir=lambda blob: PAIRING.open(blob, who),
+                sellar=lambda data: PAIRING.seal(data, who),
+                vivo=lambda: pcapc.AJUSTES.permitir and who not in KICKED and APPROVALS.is_ok(who),
+                tocar=touch, marcar=control._mark_injected)
+            conn_log(f"{who[:4]} deja de controlar este PC ({why}) (LaZoo {VERSION})")
+        finally:
+            PAIRING.phone_gone(who)
+            llamada.SILENCIO.aviso_desconexion(who)
+            self.close_connection = True
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def _renombrar(self, body: dict) -> dict:
+        who = str(body.get("id", ""))[:40]
+        fila = next((d for d in APPROVALS.listing() if d["id"] == who), None)
+        if fila is None:
+            raise control.ControlError("Ese dispositivo ya no está")
+        try:  # 0.76: es el nombre común (nombres.py): lo verán igual los demás PCs y móviles
+            apodo = aprobacion.APODOS.poner(who, str(body.get("nombre", ""))[:200], es_pc=bool(fila.get("es_pc")))
+        except ValueError as exc:
+            raise control.ControlError(str(exc)) from exc
+        return {"ok": True, "apodo": apodo}
+
+    def _nombre(self, body: dict) -> dict:
+        """0.76: renombrar desde el Panel o desde el móvil, con el nombre común (nombres.py).
+        Panel: {"id": dispositivo} | {"pc": PC de la lista} | {"este": true}. Móvil (firmado):
+        {"yo": true} (el propio móvil) | {"este": true} (este PC) | {"host": "IP:puerto"} (otro PC
+        que este conoce)."""
+        texto = str(body.get("nombre", ""))[:200]
+        movil = self.peer if self.remote else None
+        try:
+            if body.get("este") is True:
+                n = pcapc.AJUSTES.set_nombre(texto)
+            elif movil and body.get("yo") is True:
+                n = aprobacion.APODOS.poner(movil, texto, es_pc=False)
+            elif body.get("host"):
+                host = str(body.get("host"))[:120]
+                clave = nombres.NOMBRES.clave_de_host(host)
+                if not clave:
+                    pc = next((r for r in pcapc.PCS.listar() if f"{r['host']}:{r['puerto']}" == host), None)
+                    if pc is None:
+                        raise control.ControlError("Este PC no conoce ese PC: renómbralo desde él")
+                    n = pcapc.PCS.renombrar(pc["id"], texto)["apodo"]
+                else:
+                    n = nombres.NOMBRES.poner(clave, texto)
+            elif not self.remote and body.get("pc"):
+                n = pcapc.PCS.renombrar(str(body.get("pc"))[:40], texto)["apodo"]
+            elif not self.remote and body.get("id"):
+                n = self._renombrar({"id": body.get("id"), "nombre": texto})["apodo"]
+            else:
+                raise control.ControlError("¿A quién renombro?")
+        except pcapc.ErrorPC as exc:
+            raise control.ControlError(str(exc)) from exc
+        except ValueError as exc:
+            raise control.ControlError(str(exc)) from exc
+        return {"ok": True, "nombre": n}
+
+    def _pc_sync(self) -> None:
+        """0.76: otro PC (aprobado aquí, «PC · …») sincroniza notas y nombres. Firmado con la clave
+        de ESE dispositivo y sellado, también desde 127.0.0.1; no cuenta como móvil conectado."""
+        self.remote = True
+        self.peer = None
+        self.close_connection = True
+        who = self._who()
+        got = tuple(self.headers.get(name, "") for name in (protocol.H_T, protocol.H_N, protocol.H_S))
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            length = -1
+        if who == self.client_address[0] or not got[2]:
+            self._drain()
+            self._send(401, {"error": "Falta la firma"}, seal=False)
+            return
+        if not 0 < length <= sincro.MAX_CUERPO:
+            self._send(413, {"error": "Demasiado grande"}, seal=False)
+            return
+        self.denied = PAIRING.verify("POST", sincro.RUTA, length, *got, who=who)
+        if self.denied == "ok" and who in KICKED:
+            self.denied = "expulsado"
+        fila = None
+        if self.denied == "ok":
+            fila = next((d for d in APPROVALS.listing() if d["id"] == who), None)
+            if fila is None:
+                self.denied = "firma"
+            elif fila["state"] != "aprobado":
+                self.denied = "pendiente" if fila["state"] == "pendiente" else "rechazado"
+        if self.denied != "ok":
+            _deny_note(who, self.denied)
+            self._unauth()
+            return
+        self.peer = who
+        if not fila.get("es_pc"):
+            self._drain()
+            self._send(403, {"error": "Solo para otro PC con LaZoo"})
+            return
+        raw = self.rfile.read(length)
+        try:
+            body = sincro.leer_cuerpo(PAIRING.open(raw, who)) if raw.startswith(protocol.MAGIC) else None
+        except (protocol.ProtocolError, ValueError, UnicodeError):
+            body = None
+        if not isinstance(body, dict):
+            self._send(400, {"error": "Hace falta cifrado"})
+            return
+        try:
+            code, resp = sincro.atender(who, self.client_address[0], body)
+        except Exception:  # noqa: BLE001
+            code, resp = 500, {"error": "El PC no pudo sincronizar"}
+        self._send(code, resp)
+
+    def _pcapc_estado(self) -> dict:
+        data = pcapc.estado()
+        if data["permitir"]:  # para emparejar desde el otro PC (aunque haya un móvil conectado)
+            data["pin"] = PAIRING.pin
+            data["direcciones"] = [f"{ip}:{PORT}" for _label, ip in lan_targets()[:3]]
+        return data
+
+    def _pcapc(self, step: str, body: dict) -> dict:
+        try:
+            if step == "permitir":
+                on = pcapc.AJUSTES.set_permitir(body.get("on") is True)
+                if not on:
+                    pcapc.RECEPCION.cortar()
+            elif step == "tecla":
+                pcapc.AJUSTES.set_tecla(str(body.get("tecla", ""))[:40])
+                pcapc.CONTROL.armar()
+            elif step == "anadir":
+                pcapc.EMPAREJAR.empezar(str(body.get("destino", ""))[:120], str(body.get("pin", ""))[:12])
+            elif step == "controlar":
+                pcapc.CONTROL.iniciar(str(body.get("id", ""))[:40] or None)
+            elif step == "soltar":
+                pcapc.CONTROL.parar("Has vuelto a este PC.")
+            elif step == "olvidar":
+                pcapc.olvidar(str(body.get("id", ""))[:40])
+            elif step == "renombrar":  # 0.71: nombre propio de un PC de la lista
+                pcapc.PCS.renombrar(str(body.get("id", ""))[:40], str(body.get("nombre", ""))[:200])
+                pcapc.CONTROL.armar()
+            elif step == "nombre":  # 0.72: nombre de este PC para los móviles
+                pcapc.AJUSTES.set_nombre(str(body.get("nombre", ""))[:200])
+            elif step == "portapapeles":  # 0.71: «Compartir portapapeles al cambiar de PC»
+                pcapc.AJUSTES.set_portapapeles(body.get("on") is True)
+            elif step == "compartir":  # 0.76: «Compartir historial y notas entre mis dispositivos»
+                pcapc.AJUSTES.set_compartir_notas(body.get("on") is True)
+                sincro.SINCRO.avisar()
+            elif step == "suavizar":  # 0.74: «Suavizar ratón entre PCs» (desde la próxima conexión)
+                pcapc.AJUSTES.set_suavizar(body.get("on") is True)
+            elif step == "borde":  # 0.79: cambiar de PC con el ratón en el borde
+                pcapc.AJUSTES.set_borde(body.get("on") is True)
+            elif step == "avisos":  # 0.85: notificación al cambiar de PC (apagada de serie)
+                pcapc.AJUSTES.set_avisos_salto(body.get("on") is True)
+            elif step == "mapa":  # 0.79: colocar un PC a un lado en el esquema
+                pcapc.AJUSTES.colocar(str(body.get("id", ""))[:40], str(body.get("lado", ""))[:12])
+            elif step == "fluidez":  # 0.74: «Probar fluidez» (el resultado sale en /api/pcapc)
+                pcapc.PRUEBA.empezar()
+            elif step == "arreglar":  # 0.71: Linux: permisos en un paso (pkexec)
+                if not sys.platform.startswith("linux"):
+                    raise control.ControlError("Solo en Linux")
+                import linux_kvm
+
+                data = self._pcapc_estado()
+                data["arreglo"] = linux_kvm.arreglar()
+                return data
+            elif step == "diagnostico":
+                if sys.platform.startswith("linux"):
+                    pcapc.diagnostico_linux(forzar=True)
+            else:
+                raise control.ControlError("no está")
+        except pcapc.ErrorPC as exc:
+            raise control.ControlError(str(exc)) from exc
+        return self._pcapc_estado()
+
     def do_POST(self) -> None:  # noqa: N802
         note_visit(self.client_address[0])
         path = self.path.split("?", 1)[0]
@@ -881,6 +1109,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/recordar":
             self._local_only(lambda body: set_remember(bool(body.get("on"))))
             return
+        if path == "/api/red":
+            # 0.77: IP del QR elegida en el Panel ("" = automática). Solo desde este PC.
+            self._local_only(lambda body: elegir_ip(str(body.get("ip", ""))))
+            return
         if path == "/api/sigues":
             # 0.59: el Panel (local) y el móvil (sellado) pueden encenderlo o apagarlo.
             self._guard(lambda body: sigues.SIGUES.set_on(body.get("on"), bool(body.get("reset")) and not self.remote))
@@ -889,13 +1121,49 @@ class Handler(BaseHTTPRequestHandler):
             # 0.63: saltar anuncios de YouTube. Igual que /api/sigues.
             self._guard(lambda body: anuncios.ANUNCIOS.set_on(body.get("on"), bool(body.get("reset")) and not self.remote))
             return
+        if path == "/api/avisar":
+            # 0.91: avisar a SponsorBlock de un salto, horas después. Solo desde este PC.
+            def _avisar(body: dict) -> dict:
+                if self.remote:
+                    raise control.ControlError("Eso solo se cambia en el Panel de este PC")
+                return avisar.set_on(body.get("on"))
+            self._guard(_avisar)
+            return
+        if path == "/api/reportar":
+            # 0.81: reportar o votar un tramo en SponsorBlock (hace falta confirmar).
+            def _reportar(body: dict) -> dict:
+                try:
+                    return reportar.hacer(body)
+                except ValueError as exc:
+                    raise control.ControlError(str(exc)) from exc
+            self._guard(_reportar)
+            return
         if path == "/api/patrocinios":
             # 0.64: saltar los patrocinios dentro del vídeo (SponsorBlock). Igual que /api/anuncios.
-            self._guard(lambda body: patrocinios.PATROCINIOS.set_on(body.get("on"), bool(body.get("reset")) and not self.remote))
+            # 0.73: {"categorias": [...] o {cat: bool}} elige qué se salta (Panel y móvil).
+            def _patro(body: dict) -> dict:
+                if "categorias" in body:
+                    patrocinios.PATROCINIOS.set_categorias(body["categorias"])
+                return patrocinios.PATROCINIOS.set_on(body.get("on"), bool(body.get("reset")) and not self.remote)
+
+            self._guard(_patro)
             return
         if path == "/api/despierto":
             # 0.63: mantener el PC despierto mientras se usa desde el móvil (despierto.py).
             self._guard(lambda body: despierto.DESPIERTO.set_on(body.get("on")))
+            return
+        if path == "/api/llamada":
+            # 0.80: el Panel enciende o apaga el silencio; el móvil avisa de una llamada.
+            def _llamada(body: dict) -> dict:
+                if body.get("desde") == "movil":
+                    return llamada.SILENCIO.aviso_movil(self._who(), body.get("on"))
+                if "on" in body:
+                    return llamada.SILENCIO.set_on(body.get("on"))
+                return llamada.SILENCIO.status()
+            self._guard(_llamada)
+            return
+        if path.startswith("/api/pcapc/"):
+            self._local_only(lambda body: self._pcapc(path.rsplit("/", 1)[-1], body))  # 0.70: solo el Panel de este PC
             return
         if path == "/api/historial/borrar":
             # 0.66: {id} una entrada, {all} la lista, {acumulado} lo ahorrado de siempre. Solo el Panel.
@@ -957,14 +1225,32 @@ class Handler(BaseHTTPRequestHandler):
             self._local_only(lambda _body: control.choose_photos_dir())
             return
         if path == "/api/bye":
-            PAIRING.phone_gone(parse_qs(urlsplit(self.path).query).get("i", [self._who()])[0])
+            who = parse_qs(urlsplit(self.path).query).get("i", [self._who()])[0]
+            PAIRING.phone_gone(who)
+            llamada.SILENCIO.aviso_desconexion(who)
             self._send(200, {"ok": True})
+            return
+        if path == "/api/dispositivos/renombrar":  # 0.71: nombre propio, solo desde este PC
+            self._local_only(self._renombrar)
+            return
+        if path == sincro.RUTA:  # 0.76: notas y nombres comunes con otro PC
+            self._pc_sync()
+            return
+        if path == "/api/nombre":  # 0.76: renombrar (Panel o móvil), nombre común
+            if self._loopback() and self.headers.get(protocol.H_S) is None:
+                self._local_only(self._nombre)
+            else:
+                self._guard(self._nombre)
             return
         if path == "/api/dispositivos/decidir":
             self._local_only(lambda body: {"ok": APPROVALS.decide(str(body.get("id", "")), bool(body.get("ok")))})
             return
         if path == "/api/dispositivos/expulsar":
             self._guard(self._kick)
+            return
+        if path == "/api/ausente":
+            # 0.69: el móvil se va a otro PC de su lista: este PC lo enseña en naranja, no en rojo.
+            self._guard(lambda _body: self._ausente())
             return
         if path == "/api/about/check":
             self._guard(lambda _body: sobre.check_update(VERSION))
@@ -1018,6 +1304,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not re.fullmatch(r"[0-9a-f]{8,40}", who):
                     raise protocol.ProtocolError("id no válido")
                 mode = str(body.get("mode", ""))
+                if pcapc.nombre_desde_ua(self.headers.get("User-Agent", "")) and not pcapc.AJUSTES.permitir:
+                    # 0.70: otro PC de LaZoo pide entrar, pero aquí no se deja controlar por otro PC.
+                    self._send(403, {"error": "Ese PC no deja que otro PC lo controle: en su Panel → Configuración, "
+                                              "marca «Permitir que otro PC me controle».", "apagado": True}, seal=False)
+                    return
                 if PAIRING.locked():
                     self._send(429, {"error": "Demasiados intentos. Espera un momento."}, seal=False)
                     return
@@ -1055,7 +1346,10 @@ class Handler(BaseHTTPRequestHandler):
                 box = PAIRING.deliver(sid)
                 APPROVALS.note_meta(row["who"], fp=row["fp"])
                 # 0.57: primero la respuesta al móvil; guardar en disco nunca puede impedirla.
-                self._send(200, {"state": "aprobado", "box": box}, seal=False)
+                answer = {"state": "aprobado", "box": box}
+                if pcapc.nombre_desde_ua(self.headers.get("User-Agent", "")):
+                    answer["nombre"] = pcapc.nombre_de_este_pc()  # 0.70: para la lista del otro PC
+                self._send(200, answer, seal=False)
                 if first:
                     conn_log(f"{row['who'][:4]} aceptado: clave entregada")
                     persist_devices()
@@ -1068,6 +1362,13 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # 0.57: nunca cortar sin respuesta
             conn_log(f"emparejamiento ({step}): fallo del PC {type(exc).__name__}")
             self._send(500, {"error": f"Fallo del PC al emparejar ({step}). Copia el diagnóstico del Panel."}, seal=False)
+
+    def _ausente(self) -> dict:
+        if not self.remote or not self.peer:
+            raise control.ControlError("Solo un móvil puede decir que se va a otro PC")
+        PAIRING.phone_away(self.peer)
+        conn_log(f"{self.peer[:4]} se va a otro PC")
+        return {"ok": True}
 
     def _guard(self, fn) -> None:
         if not self._authed():
@@ -1462,6 +1763,8 @@ def start(argv: list[str] | None = None, console: bool = True):
                         help="No contesta el aviso «¿Sigues ahí?» de YouTube (igual que LAZO_SIN_SIGUES=1)")
     parser.add_argument("--sin-despierto", action="store_true",
                         help="Deja que Windows bloquee o suspenda el PC aunque se use desde el móvil (igual que LAZO_SIN_DESPIERTO=1)")
+    parser.add_argument("--sin-llamada", action="store_true",
+                        help="No pausa YouTube ni la música al recibir una llamada (igual que LAZO_SIN_LLAMADA=1)")
     parser.add_argument("--sin-anuncios", action="store_true",
                         help="No salta los anuncios de YouTube (igual que LAZO_SIN_ANUNCIOS=1)")
     parser.add_argument("--sin-patrocinios", action="store_true",
@@ -1494,6 +1797,8 @@ def start(argv: list[str] | None = None, console: bool = True):
         patrocinios.PATROCINIOS.on = True  # 0.65: solo esta sesión (viene apagado de serie)
     if args.sin_despierto:
         despierto.DESPIERTO.disabled = True
+    if args.sin_llamada:
+        llamada.SILENCIO.disabled = True
     if args.sin_portapapeles:
         control.CLIP_WATCH.enabled = False
     APPROVALS.auto = args.auto_aprobar or os.environ.get("LAZO_AUTOAPPROVE") == "1"
@@ -1511,6 +1816,9 @@ def start(argv: list[str] | None = None, console: bool = True):
     except OSError:
         pass
     PAIRING.pin = protocol.Pairing(args.pin).pin
+    pcapc.AJUSTES.cargar()  # 0.70: «Permitir que otro PC me controle» y la tecla rápida
+    aprobacion.APODOS.es_pc = lambda who: any(d["id"] == who and d.get("es_pc") for d in APPROVALS.listing())
+    fluidez.no_frenar_proceso()  # 0.74: Windows 11 no mete a LaZoo en «modo eficiencia» (ratón a tirones)
     remembered = load_remembered()
     if "unittest" not in sys.modules and "pytest" not in sys.modules:
         try:
@@ -1540,6 +1848,8 @@ def start(argv: list[str] | None = None, console: bool = True):
     print("  Misma Wi-Fi de casa. No hace falta VPN.")
     for label, ip in lan_targets():
         print(f"  {label}: {plain_url(ip)}")
+    if vpn_activa():
+        print(f"  {redes.AVISO_VPN}")
     print("  Al entrar el móvil se abre el puente Wi-Fi. No pasa por internet.")
     print("  No abras este puerto en el router. Solo acepta conexiones de tu red local.")
     print("  Cada móvil nuevo hay que aceptarlo en este PC la primera vez.")
@@ -1564,10 +1874,15 @@ def start(argv: list[str] | None = None, console: bool = True):
     except Exception:
         pass
     try:
+        sincro.PUERTO = PORT  # 0.76: va en «yo» al sincronizar con otro PC
+        sincro.instalar()  # 0.76: notas y nombres comunes con los PCs de «Controlar otro PC»
+    except Exception:
+        pass
+    try:
         import linux_yt  # 0.67: en Linux, lo de YouTube por accesibilidad (AT-SPI), si está
 
         if linux_yt.instalar():
-            print("  Linux: YouTube por accesibilidad activado (python3 linux_yt.py --diagnostico).", flush=True)
+            print(f"  Linux: YouTube por accesibilidad activado (LaZoo {VERSION}; python3 linux_yt.py --diagnostico).", flush=True)
     except Exception:
         pass
     try:
@@ -1583,7 +1898,25 @@ def start(argv: list[str] | None = None, console: bool = True):
     except Exception:
         pass
     try:
+        avisar.vigilar()
+    except Exception:
+        pass
+    try:
         despierto.watch()
+    except Exception:
+        pass
+    try:
+        llamada.watch()
+    except Exception:
+        pass
+    try:
+        pcapc.CONTROL.armar()  # 0.70: la tecla rápida, solo si hay algún PC en la lista (Windows)
+        try:
+            import borde
+
+            borde.instalar(pcapc.CONTROL)
+        except Exception:
+            pass
     except Exception:
         pass
     if not args.no_browser:
