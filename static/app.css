@@ -683,3 +683,124 @@ button[data-cursor] { min-height: 44px; }
 .yt-barra input[type="range"] { height: 34px; }
 .yt-preview { text-align: center; font-size: 22px; font-weight: 700; color: #e07a3d; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
 .yt-movil-link { display: block; text-align: center; margin-top: 8px; color: #e07a3d; font-weight: 600; }
+
+/* 0.69: varios PC: la hoja «Este PC». (0.72: sin botón arriba; se abre desde la pastilla.) */
+.pcs .confirm-box { border-color: #5a4a3a; display: grid; gap: 10px; }
+.pcs .confirm-box > button { width: 100%; min-height: 46px; }
+.pcs-sub { margin: 4px 0 0; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #e07a3d; }
+.pcs-lista { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.pcs-lista li { display: flex; gap: 6px; }
+.pcs-lista li button { min-height: 44px; }
+.pcs-lista li .ir { flex: 1; text-align: left; padding: 0 12px; }
+.pcs-lista li .ir small { display: block; color: #c4b8aa; font-weight: 400; }
+.pcs-lista li .ir.fuera { opacity: 0.6; }
+.pcs-lista li .quitar { flex: none; width: 44px; }
+/* 0.76: lápiz para renombrar (nombre común en todos los PCs y móviles) */
+.pcs-fila { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pcs-fila .hint { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+button.lapiz { flex: none; width: 44px; min-height: 44px; padding: 0; font-size: 18px; }
+.pcs-lista li .lapiz { width: 44px; }
+.nombre-box { display: grid; gap: 10px; border-color: #5a4a3a; }
+.nombre-box input { width: 100%; min-height: 46px; font-size: 16px; padding: 0 12px; border-radius: 10px; border: 1px solid #5a4a3a; background: #141210; color: #fff; box-sizing: border-box; }
+.nombre-error { color: #ff8a80; }
+.nombre-ok { background: #e07a3d; color: #1a1410; font-weight: 650; }
+/* 0.69: con el teclado abierto la vista se queda baja; si tiene varias cajas («Pasar por wifi»,
+   Sistema…) no se encogen (se encimaban y las notas no se veían): la vista hace scroll.
+   Una caja sola (el ratón) sigue ocupando todo el alto. */
+.view > .deck:not(:only-child) { flex: none; }
+/* 0.69: bajo la barra de arriba, a todo lo ancho, el PC al que estás conectado y, si hay más
+   guardados (App 3), los demás para cambiar con un toque. Solo con conexión. */
+.pc-bar { display: none; gap: 6px; margin-top: 6px; overflow-x: auto; scrollbar-width: none; }
+.pc-bar::-webkit-scrollbar { display: none; }
+.top[data-link="on"] + .pc-bar:not(:empty) { display: flex; }
+.pc-chip { flex: none; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid #5a4a3a; background: #241f1a; color: #c4b8aa; font-size: 13px; white-space: nowrap; }
+.pc-chip.activo { border-color: #e07a3d; color: #f3eee6; font-weight: 650; }
+.pc-chip small { color: #c4b8aa; font-weight: 400; margin-left: 4px; }
+
+/* 0.72: cabecera del móvil sin apreturas. Logo y versión | estado en UNA línea (y debajo el
+   último aviso) | QR solo sin conexión. El nombre del PC ya no va arriba: va entero en su
+   pastilla de la fila de debajo, que se desliza de lado si no caben todos. */
+.top { gap: 10px; min-height: 52px; }
+.brand-col { flex: none; }
+.status-copy { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+#link-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.qr-top { flex: none; }
+.pc-bar { scroll-snap-type: x proximity; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); padding-right: 18px; }
+.pc-chip { scroll-snap-align: start; display: inline-flex; align-items: center; max-width: none; }
+.pc-chip.pc-mas { min-width: 40px; justify-content: center; font-size: 18px; font-weight: 700; color: #e07a3d; }
+
+/* 0.72: cada tarjeta crece con lo que lleva dentro (antes medía lo que la pantalla y en
+   YouTube «Vista», los subtítulos y las casillas quedaban fuera del borde). La vista hace scroll. */
+.view > .deck { flex: 1 0 auto; min-height: auto; }
+.view > .deck:not(:only-child) { flex: none; }
+.phrase input, .phrase textarea { min-width: 0; }
+.list { flex: none; overflow: visible; }
+.win-deck .list.win-list { flex: 1; overflow: auto; }
+/* La barra de pestañas de abajo se desliza: el borde derecho se difumina para que se vea que hay más. */
+.dock-scroll { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); padding-right: 22px; }
+.view > .win-deck { flex: 1 1 0; min-height: 0; }
+/* 0.72: el último aviso cabe en dos líneas en vez de cortarse en «En el P…». */
+.visor { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; font-size: 12px; line-height: 1.25; }
+
+/* 0.73: qué tramos de SponsorBlock se saltan (pestaña YouTube) */
+.yt-cats { margin: 0 0 10px; font-size: 13px; }
+.yt-cats summary { cursor: pointer; color: #a89c90; padding: 4px 0 8px; }
+.yt-cats-lista .diag-smooth { margin-bottom: 8px; }
+.yt-cats-lista .n { margin-left: auto; font-size: 12px; opacity: 0.7; }
+.yt-cats.apagado .yt-cats-lista { opacity: 0.55; }
+.yt-ultimo { text-transform: none; letter-spacing: 0; }
+
+
+/* 0.81: reportar a SponsorBlock. Lo primero es el botón Reportar; las marcas solo si hay. */
+.yt-pos-caja { position: relative; min-width: 0; }
+.yt-pos-caja input[type="range"] { width: 100%; height: 34px; }
+.yt-sb-ticks { position: absolute; left: 8px; right: 8px; top: 50%; height: 0; pointer-events: none; }
+.yt-sb-ticks i { position: absolute; top: -5px; width: 6px; height: 10px; margin-left: -3px; border-radius: 99px; background: #e07a3d; opacity: 0.85; }
+.yt-sb { margin: 14px 0 8px; padding: 12px; border: 1px solid #5a4a3a; border-radius: 14px; background: #1a1613; }
+.yt-sb-resumen { display: flex; align-items: center; gap: 12px; }
+.yt-sb-abrir { flex: 1; min-height: 48px; font-size: 17px; font-weight: 700; }
+#yt-sb-minutos { font-size: 13px; color: #c4b8aa; white-space: nowrap; }
+.yt-sb-flujo { margin-top: 12px; display: grid; gap: 8px; }
+.yt-sb-ahora { margin: 0; font-size: 13px; line-height: 1.4; color: #c4b8aa; }
+.yt-sb-vacio { margin: 0; font-size: 14px; line-height: 1.4; color: #f1e7dc; }
+.yt-sb-rango { margin: 0; font-variant-numeric: tabular-nums; font-size: 14px; }
+.yt-sb-tipos { display: flex; flex-wrap: wrap; gap: 6px; }
+.yt-sb-tipos button { min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid #5a4a3a; background: #241f1a; color: #f3eee6; font-size: 13px; }
+.yt-sb-tipos button.elegida { border-color: #e07a3d; color: #e07a3d; }
+.yt-sb-aviso { margin: 0; font-size: 13px; color: #f1e7dc; }
+.yt-sb-cerca { padding: 8px 10px; border-radius: 10px; background: #241f1a; font-size: 13px; display: grid; gap: 6px; }
+.yt-sb-cerca button { min-height: 40px; }
+.yt-sb-pregunta { margin: 10px 0 0; font-size: 13px; color: #f1e7dc; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.yt-sb-pregunta button { min-height: 36px; padding: 0 12px; }
+
+/* 0.88: usuario público de SponsorBlock en el móvil (cabe a 360 px). */
+.yt-sb { min-width: 0; }
+.yt-sb-ficha { margin-top: 12px; display: grid; gap: 8px; min-width: 0; }
+.yt-sb-ficha-aviso, .yt-sb-ficha-visto { margin: 0; font-size: 13px; line-height: 1.4; color: #f1e7dc; white-space: normal; overflow-wrap: anywhere; }
+.yt-sb-ficha-visto { color: #c4b8aa; }
+.yt-sb-ficha-fila { display: grid; gap: 8px; min-width: 0; }
+.yt-sb-ficha input { min-width: 0; width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid #5a4a3a; background: #241f1a; color: #f3eee6; font: inherit; }
+.yt-sb-ficha-fila button { min-height: 44px; width: 100%; box-sizing: border-box; }
+.yt-sb-ver { display: block; text-align: center; min-height: 44px; line-height: 44px; border-radius: 12px; background: #e07a3d; color: #1a1410; font-weight: 700; text-decoration: none; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+
+/* 0.89: cifras e historial de reportes en el móvil, compactos. */
+.yt-sb-extra { margin: 0; font-size: 13px; color: #c4b8aa; overflow-wrap: anywhere; }
+.yt-sb-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 220px; overflow: auto; }
+.yt-sb-hist li { padding: 8px 10px; border-radius: 10px; background: #241f1a; font-size: 13px; min-width: 0; }
+.yt-sb-hist .cuando { color: #c4b8aa; font-variant-numeric: tabular-nums; margin-right: 8px; }
+.yt-sb-hist .tipo { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(224,122,61,0.18); color: #e07a3d; }
+.yt-sb-hist .vid { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.yt-sb-hist-vacio { margin: 0; font-size: 13px; color: #c4b8aa; }
+.yt-sb-hist .estado-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.yt-sb-hist .estado { font-size: 12px; color: #c4b8aa; }
+.yt-sb-hist .estado.en_base { color: #e07a3d; }
+.yt-sb-hist .estado.sin_confirmar { color: #e0a33d; }
+.yt-sb-hist .sb-comprobar { min-height: 32px; padding: 0 10px; font-size: 13px; }
+.yt-sb-hist .sb-quitar { min-height: 32px; min-width: 32px; padding: 0 8px; font-size: 15px; line-height: 1; }
+.yt-sb-hist .estado.pedido_quitar { color: #e0a33d; }
+.yt-sb-hist .sb-ver-base { font-size: 12px; color: #c4b8aa; }
+#yt-sb-revisar { margin-top: 8px; }
+#yt-sb-online-caja { margin-top: 10px; }
+#yt-sb-online-caja[hidden] { display: none; }
+.yt-sb-hist .estado.ya_retirado { color: #c4b8aa; }
+#yt-sb-online-nota { margin: 6px 0 0; font-size: 12px; }

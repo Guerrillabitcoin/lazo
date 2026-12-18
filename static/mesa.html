@@ -17,9 +17,10 @@
       .top { display: flex; align-items: center; gap: 18px; margin: 0 -28px 20px; padding: 12px 28px; background: var(--caja); border-bottom: 1px solid var(--borde); flex-wrap: wrap; }
       .ver { margin: 2px 0 0; font-size: 11px; letter-spacing: 0.12em; color: var(--suave); }
       .title { margin: 0; font-size: 1.25rem; font-weight: 600; color: var(--texto); }
-      #link-label { margin: 0; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; }
+      #link-label { margin: 0; font-size: 13px; letter-spacing: 0.02em; }
       .top[data-link="on"] #link-label { color: #3dbe6e; }
       .top[data-link="off"] #link-label { color: #e23b3b; }
+      .top[data-link="otro"] #link-label { color: #e07a3d; }
       .top .grow { flex: 1; min-width: 8px; }
       .chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; background: var(--hondo); border: 1px solid var(--borde); color: var(--suave); font-size: 13px; }
       .chip input { accent-color: var(--naranja); width: 18px; height: 18px; margin: 0; }
@@ -38,30 +39,34 @@
       .waiting b { color: var(--naranja); }
       @keyframes late { 50% { opacity: 0.35; } }
       /* 0.61: Conectar a la izquierda (QR pequeño); se oculta con móvil conectado. */
-      .board { display: grid; grid-template-columns: 280px 280px minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "conn side pasar pasar"; gap: 18px; align-items: start; }
-      body.connected .board { grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "side pasar pasar"; }
-      .board > * { min-width: 0; }
-      #conexion { grid-area: conn; }
-      .side { grid-area: side; display: grid; gap: 18px; }
-      /* 0.63: «Pasar por wifi» junta portapapeles/notas y archivos en una sola caja. */
-      #pasar { grid-area: pasar; }
+      /* 0.69: primera columna = Conectar (sin móvil) y debajo Configuración e historial;
+         al conectar se oculta Conectar y Configuración sube a su sitio. */
+      /* 0.82: columnas fluidas. A 1366 px las fijas de 300+280 se comían y Estado
+         se solapaba con Conectar (el margen de las categorías sumaba 18 px de más). */
+      .board { display: grid; grid-template-columns: minmax(18rem, 0.9fr) minmax(17rem, 0.87fr) minmax(20rem, 1.4fr); grid-template-areas: "cola side pasar"; gap: 14px; align-items: start; }
+      .board > * { min-width: 0; max-width: 100%; }
+      .col-a { grid-area: cola; display: grid; gap: 14px; align-content: start; min-width: 0; max-width: 100%; }
+      .col-a > *, .side > *, .col-c > * { min-width: 0; max-width: 100%; }
+      .side { grid-area: side; display: grid; gap: 14px; min-width: 0; }
+      /* 0.89: columna derecha = Portapapeles Wifi y, debajo, SponsorBlock. */
+      .col-c { grid-area: pasar; display: grid; gap: 14px; align-content: start; min-width: 0; max-width: 100%; }
       #pasar > h2 { margin: 0 0 4px; }
       .privado { margin: 0 0 14px; padding: 8px 12px; border-left: 3px solid var(--naranja); background: rgba(224,122,61,0.08); border-radius: 8px; font-size: 13px; line-height: 1.45; color: var(--suave); }
       .privado b { color: var(--texto); }
-      .pasar-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-      .pasar-cols > section { min-width: 0; min-height: 380px; }
+      .pasar-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+      .pasar-cols > section { min-width: 0; min-height: 0; }
       .pasar-cols h3 { margin: 0 0 10px; font-size: 1rem; }
-      .conn { display: grid; gap: 12px; justify-items: center; text-align: center; padding: 16px; border-radius: 18px; background: #1d1915; border: 2px solid var(--naranja); }
+      .conn { display: grid; gap: 12px; justify-items: center; text-align: center; padding: 16px; border-radius: 18px; background: #1d1915; border: 2px solid var(--naranja); max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
       .conn[hidden] { display: none !important; }
       body.connected #conexion { display: none !important; }
       .conn .qr { width: 140px; height: 140px; background: #fff; padding: 8px; border-radius: 10px; }
       .conn .qr svg { width: 100%; height: 100%; display: block; }
       .conn h2 { font-size: 1.05rem; margin: 0; }
       .conn .pin { font-size: 1.85rem; letter-spacing: 0.18em; color: #fff; margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
-      .conn .url { font-size: 0.85rem; color: var(--texto); word-break: break-all; margin: 0; }
+      .conn .url { font-size: 0.87rem; color: var(--texto); word-break: break-all; margin: 0; }
       .conn .links { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; }
       .conn .links a, .conn .links button { min-height: 34px; padding: 0 12px; border-radius: 10px; font-size: 12px; background: #3a332b; color: var(--texto); text-decoration: none; border: 0; cursor: pointer; }
-      section.box { background: var(--caja); border-radius: 18px; padding: 16px 18px; border: 1px solid #2f2822; }
+      section.box { background: var(--caja); border-radius: 18px; padding: 16px 18px; border: 1px solid #2f2822; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
       textarea { width: 100%; min-height: 110px; border: 1px solid var(--borde); border-radius: 12px; background: var(--hondo); padding: 10px 12px; resize: vertical; }
       .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
       #save { width: 100%; min-height: 48px; font-size: 1.05rem; }
@@ -74,6 +79,28 @@
       li small { align-self: center; white-space: nowrap; }
       a.file { flex: 1; color: var(--texto); text-decoration: none; background: var(--hondo); border-radius: 12px; padding: 10px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #clips, #files { max-height: 52vh; overflow: auto; }
+      /* 0.89: cada nota es un recuadro tipo post (texto a ancho completo; copiar/hora/borrar en el pie). */
+      #clips { display: grid; gap: 8px; margin-top: 10px; overflow-wrap: normal; }
+      #clips li {
+        display: flex; flex-direction: column; align-items: stretch; gap: 0;
+        margin: 0; max-width: 100%; min-width: 0;
+        background: var(--hondo); border-radius: 12px; overflow: hidden;
+      }
+      #clips li .body {
+        flex: none; width: 100%; box-sizing: border-box; min-width: 0;
+        text-align: left; padding: 10px 12px 8px; margin: 0;
+        background: transparent; border: 0; border-radius: 0; color: inherit;
+        cursor: pointer; font: inherit;
+        white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
+        overflow: visible; text-overflow: unset; line-height: 1.4;
+      }
+      #clips li .pie {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+        padding: 0 8px 8px; min-width: 0;
+      }
+      #clips li .copy { flex: none; width: auto; min-height: 32px; padding: 0 12px; }
+      #clips li small { margin-left: auto; align-self: center; white-space: nowrap; color: var(--suave); font-variant-numeric: tabular-nums; }
+      #clips li .icon { flex: none; }
       .badge { flex: none; align-self: center; font-size: 11px; letter-spacing: 0.04em; padding: 4px 8px; border-radius: 99px; background: #2b241c; color: var(--naranja); border: 1px solid var(--borde); white-space: nowrap; }
       .badge.in { color: #3dbe6e; }
       .path { flex: 1; margin: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--suave); }
@@ -91,31 +118,176 @@
       @keyframes lz-latido { 50% { opacity: 0.45; } }
       @media (prefers-reduced-motion: reduce) { .lz-logo[data-estado="esperando"] .lz-anillo { animation: none; } }
       .top .lz-logo { height: 40px; }
-      @media (max-width: 1280px) {
-        .board { grid-template-columns: 260px minmax(0, 1fr); grid-template-areas: "conn pasar" "side pasar"; }
-        body.connected .board { grid-template-columns: 260px minmax(0, 1fr); grid-template-areas: "side pasar"; }
+      @media (max-width: 1100px) {
+        .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "cola side" "pasar pasar"; }
       }
       @media (max-width: 760px) {
-        .board, body.connected .board { grid-template-columns: 1fr; grid-template-areas: "conn" "side" "pasar"; }
+        .board { grid-template-columns: 1fr; grid-template-areas: "cola" "side" "pasar"; }
         .pasar-cols { grid-template-columns: 1fr; }
       }
       /* 0.66: Configuración (los ajustes que estaban arriba) e historial de saltos */
-      .cfg .chip { display: flex; width: 100%; box-sizing: border-box; margin: 0 0 6px; border-radius: 12px; }
-      .cfg button.chip { width: auto; cursor: pointer; }
+      .cfg .chip { display: flex; flex-wrap: wrap; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; margin: 0 0 6px; border-radius: 12px; white-space: normal; overflow-wrap: anywhere; }
+      .cfg button.chip { width: auto; max-width: 100%; cursor: pointer; }
       .cfg-sub { margin: 12px 0 6px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--naranja); }
       .cfg-sub:first-of-type { margin-top: 0; }
-      .hist { margin-top: 18px; }
+      .hist { margin-top: 0; }
       .hist-total { color: var(--texto); font-size: 15px; }
       .hist-lista { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; max-height: 420px; overflow: auto; }
-      .hist-lista li { display: grid; grid-template-columns: 70px 92px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--hondo); font-size: 13px; }
+      .hist-lista li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--hondo); font-size: 13px; }
       .hist-lista .tipo { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #3a332b; color: var(--suave); text-align: center; }
+      /* 0.73: qué tramos de SponsorBlock se saltan */
+      /* 0.74: prueba de fluidez */
+      .pc-fluidez { margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--hondo); border: 1px solid var(--borde); }
+      .pc-fluidez.bien { border-color: rgba(87,180,120,0.6); }
+      .pc-fluidez.mal { border-color: var(--naranja); }
+      .pc-fluidez-txt { margin: 0 0 6px; font-weight: 600; }
+      .pc-fluidez-lista { margin: 4px 0 0 18px; padding: 0; font-size: 13px; color: var(--suave); }
+      .pc-fluidez details summary { cursor: pointer; font-size: 13px; color: var(--suave); margin-top: 6px; }
+      .cfg-nota { margin: 0 0 6px 18px; font-size: 12px; color: var(--suave); }
+      .cfg .cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 0 8px; margin: 0 0 6px; padding-left: 8px; min-width: 0; }
+      .cfg .cats .chip { margin: 0 0 6px; }
+      .cfg .cats .n { margin-left: auto; font-size: 12px; opacity: 0.75; }
+      .cfg .cats.apagado { opacity: 0.55; }
       .hist-lista .tipo.patrocinio { background: rgba(224,122,61,0.18); color: var(--naranja); }
-      .hist-lista .vid { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .hist-lista .vid { grid-column: 1 / -1; grid-row: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .hist-lista .vid a { color: var(--texto); }
-      .hist-lista .seg { color: var(--suave); font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .hist-lista .seg { justify-self: end; color: var(--suave); font-variant-numeric: tabular-nums; white-space: nowrap; }
       .hist-lista button { min-height: 30px; padding: 0 10px; }
       .hist-vacio { margin-top: 10px; }
-      @media (max-width: 700px) { .hist-lista li { grid-template-columns: 1fr auto; } }
+      /* 0.70: «Controlar otro PC» */
+      .pc-campo { flex: 1; min-width: 0; min-height: 38px; border: 1px solid var(--borde); border-radius: 10px; background: var(--hondo); color: var(--texto); padding: 0 10px; font: inherit; }
+      .chip .pc-campo { flex: 1; min-height: 30px; width: auto; height: auto; }
+      #pc-codigo { flex: 0 0 90px; letter-spacing: 0.12em; }
+      .pc-estado { margin: 0 0 8px; color: var(--texto); }
+      /* 0.76: Dispositivos con nombre común, lápiz y lo de «Controlar otro PC» plegado */
+      .este-pc { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; min-width: 0; }
+      .este-pc .este-k { color: var(--suave); font-size: 12px; flex: none; }
+      .este-pc .este-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
+      button.lapiz { flex: none; min-height: 28px; min-width: 28px; padding: 0 6px; font-size: 14px; line-height: 1; background: transparent; border: 1px solid var(--borde, rgba(255,255,255,0.15)); border-radius: 8px; color: var(--suave); }
+      button.lapiz:hover { color: var(--naranja); }
+      .tarjetas li .t-cabeza { display: flex; align-items: center; gap: 6px; min-width: 0; }
+      .tarjetas li .t-cabeza .t-nombre { flex: 0 1 auto; }
+      .tarjetas li .t-linea.ok { color: var(--verde, #6c6); }
+      .tarjetas li .t-linea.aviso { color: var(--naranja); white-space: normal; }
+      .devs .compartir { margin-top: 10px; display: inline-flex; }
+      details.plegable { margin-top: 10px; }
+      details.plegable > summary { cursor: pointer; color: var(--suave); font-size: 13px; }
+      details.plegable[open] > summary { margin-bottom: 8px; }
+      .devs .row .pc-campo { flex: 1 1 140px; min-width: 0; }
+      .devs .row .pc-pin-campo { flex: 0 1 80px; }
+      .pc-estado.on { color: var(--naranja); font-weight: 650; }
+      .pc-nota { margin: 8px 0 0; color: var(--suave); font-size: 12px; }
+      /* 0.71: cada dispositivo en su tarjeta: nombre arriba, IP y huella en líneas que se cortan
+         con «…» (nunca letra a letra) y los botones a la derecha o, si no caben, debajo. */
+      .tarjetas { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+      .tarjetas li.tarjeta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--hondo); min-width: 0; }
+      .tarjetas li.vacia { display: block; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--hondo); color: var(--suave); }
+      .tarjetas li .t-info { flex: 1 1 170px; min-width: 0; display: grid; gap: 2px; }
+      .tarjetas li .t-nombre, .tarjetas li .t-linea { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+      .tarjetas li .t-nombre { color: var(--texto); font-weight: 650; }
+      .tarjetas li .t-linea { color: var(--suave); font-size: 12px; }
+      .tarjetas li .t-linea.estado-pendiente { color: var(--naranja); }
+      .tarjetas li .t-acciones { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-left: auto; }
+      .tarjetas li .t-acciones button { flex: none; grid-row: auto; grid-column: auto; min-height: 32px; padding: 0 10px; font-size: 13px; }
+      .pc-falta { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--naranja); color: var(--texto); font-size: 13px; }
+      .pc-falta[hidden] { display: none; }
+      .cfg .chip[hidden] { display: none; }  /* 0.74: el chip vacío del último salto (0.73) se veía */
+      /* 0.72: lo que se copia (IP, PIN, huella) se puede seleccionar y tiene su botón «Copiar». */
+      .sel { user-select: text; -webkit-user-select: text; font-family: ui-monospace, Consolas, monospace; color: var(--texto); }
+      .tarjetas li .t-linea, .tarjetas li .t-nombre, .conn .url { user-select: text; -webkit-user-select: text; }
+      .copiar { min-height: 26px; padding: 0 8px; font-size: 12px; border-radius: 8px; }
+      .cfg .chip.pc-pin { flex-wrap: wrap; gap: 6px 8px; }
+      #vpn-aviso, #conn-vpn { color: var(--naranja); font-size: 12px; margin: 8px 0 0; line-height: 1.35; }
+      .redes h3 { font-size: 13px; color: var(--suave); font-weight: 600; margin: 12px 0 6px; }
+      .redes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+      .redes li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+      .redes li .r-nombre { font-weight: 600; min-width: 64px; }
+      .redes li .r-ip { font-variant-numeric: tabular-nums; color: var(--texto); }
+      .redes li.vpn .r-nombre { color: var(--naranja); }
+      .redes li .r-qr { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--naranja); color: #141210; }
+      .redes li button { margin-left: auto; min-height: 26px; padding: 0 8px; border-radius: 8px; font-size: 11px; background: #3a332b; color: var(--texto); border: 0; cursor: pointer; }
+      .redes-nota { font-size: 11px; color: var(--suave); margin: 6px 0 0; }
+      .url-fila { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; }
+      .clip-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+
+      /* 0.80: esquema editable de pantallas y el borde por el que se cambia de PC */
+      .borde-caja { margin: 10px 0 12px; display: grid; gap: 8px; }
+      .borde-caja .chip { width: 100%; flex-wrap: wrap; border-radius: 12px; }
+      .pc-mapa { background: var(--hondo); border: 1px solid var(--borde); border-radius: 12px; padding: 8px; }
+      .pc-mapa svg { width: 100%; height: auto; display: block; touch-action: none; }
+      .pc-mapa .pantalla { fill: #3a332b; stroke: var(--borde); stroke-width: 2; rx: 6; }
+      .pc-mapa .pantalla.este { fill: #3a332b; stroke: #6a5c50; }
+      .pc-mapa .pantalla.este.pri { stroke: var(--naranja); }
+      .pc-mapa .pantalla.otro { fill: #243038; stroke: #4a6570; }
+      .pc-mapa .costura { stroke: var(--naranja); stroke-width: 5; stroke-linecap: round; }
+      .pc-mapa .etiqueta { fill: var(--naranja); font: 600 11px "Segoe UI", system-ui, sans-serif; }
+      .pc-mapa .nombre { fill: var(--texto); font: 600 11px "Segoe UI", system-ui, sans-serif; }
+      .pc-mapa .lado-btn { font-size: 11px; min-height: 28px; padding: 0 8px; border-radius: 8px; }
+      .pc-mapa-lados { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+      .pc-mapa-lados select, .pc-mapa-lados .pc-campo { min-height: 28px; font-size: 12px; flex: 1; min-width: 80px; }
+
+      /* 0.89: SponsorBlock es una caja de la columna derecha, compacta. */
+      #sb-pastilla.box { padding: 14px 16px; }
+      #sb-pastilla h2 { margin: 0 0 8px; }
+      .sb-cifras { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--hondo); }
+      .sb-cifra { margin: 0; font-size: 13px; color: var(--suave); }
+      .sb-cifra b { color: var(--naranja); font-variant-numeric: tabular-nums; font-weight: 650; }
+      .sb-video { margin: 0 0 4px; font-size: 13px; color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .sb-vacio { margin: 0 0 8px; font-size: 13px; line-height: 1.35; color: var(--texto); }
+      .sb-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+      .sb-acciones button.chip { margin: 0; }
+      .sb-marcas-txt { margin: 0 0 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+      .sb-tipos { margin-left: 0; }
+      .sb-tipos .chip { cursor: pointer; }
+      .sb-tipos .chip.elegida { border-color: var(--naranja); color: var(--naranja); }
+      .sb-aviso { margin: 6px 0; font-size: 13px; color: var(--texto); }
+      .sb-cerca { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: #241f1a; font-size: 13px; }
+      .sb-cerca button { margin: 6px 6px 0 0; }
+      button.chip.sb-enviar { background: var(--naranja); color: #1a1410; font-weight: 650; margin-top: 4px; }
+      /* 0.90: la barra guía el marcado de inicio/fin; los ticks ajenos se conservan. */
+      .sb-linea-caja { margin: 4px 0 8px; }
+      .sb-linea-etiq { margin: 0 0 4px; font-size: 12px; color: var(--suave); }
+      .sb-linea { position: relative; height: 10px; margin: 0; border-radius: 99px; background: #2a2420; overflow: visible; }
+      .sb-linea i { position: absolute; top: -3px; width: 8px; height: 16px; margin-left: -4px; border-radius: 99px; background: var(--naranja); opacity: 0.87; z-index: 2; }
+      .sb-linea i.popular { width: 10px; height: 18px; top: -4px; margin-left: -5px; }
+      .sb-linea .sb-tramo { position: absolute; top: 0; height: 100%; border-radius: 99px; background: rgba(224,122,61,0.38); pointer-events: none; z-index: 1; }
+      .sb-linea.registrando .sb-tramo { background: rgba(224,122,61,0.55); animation: sb-pulso 1.2s ease-in-out infinite; }
+      .sb-linea.marcado .sb-tramo { background: #e07a3d; opacity: 0.78; }
+      .sb-linea.enviando .sb-tramo { background: #f0a15c; animation: sb-pulso 0.7s ease-in-out infinite; }
+      .sb-linea .sb-marca-ini, .sb-linea .sb-marca-fin {
+        position: absolute; top: -4px; width: 3px; height: 18px; margin-left: -1.5px;
+        border-radius: 2px; background: #f3eee6; z-index: 3; pointer-events: none;
+      }
+      .sb-linea .sb-marca-fin { background: var(--naranja); }
+      .sb-linea-estado { margin: 4px 0 0; font-size: 12px; color: var(--suave); font-variant-numeric: tabular-nums; }
+      @keyframes sb-pulso { 50% { opacity: 0.4; } }
+      .sb-ficha { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--borde); }
+      .sb-ficha-fila { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; align-items: center; }
+      .sb-ficha-fila .pc-campo { flex: 1; min-width: 140px; }
+      a.chip.sb-ver { display: inline-flex; align-items: center; text-decoration: none; background: var(--naranja); color: #1a1410; font-weight: 650; }
+      a.chip.sb-ver:hover { filter: brightness(1.08); }
+      .sb-ficha-aviso { margin: 0 0 6px; font-size: 13px; line-height: 1.35; color: var(--texto); }
+      .sb-ficha-visto, .sb-ficha-stats { margin: 4px 0 0; font-size: 13px; color: var(--suave); }
+      /* 0.91: aviso diferido de saltos, en la pastilla, compacto. */
+      .sb-avisar { margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--hondo); }
+      .sb-avisar label.chip { margin: 0; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; white-space: normal; }
+      .sb-avisar .cfg-nota { margin: 6px 0 0; margin-left: 0; }
+      #sb-pastilla .cfg-sub { margin: 10px 0 4px; }
+      #sb-hist { max-height: 240px; margin-top: 6px; }
+      #sb-hist-vacio { margin-top: 6px; }
+      #sb-hist .estado-fila { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
+      #sb-hist .estado { font-size: 12px; color: var(--suave); }
+      #sb-hist .estado.en_base { color: var(--naranja); }
+      #sb-hist .estado.sin_confirmar { color: #e0a33d; }
+      #sb-hist .sb-comprobar { min-height: 28px; padding: 0 10px; font-size: 12px; }
+      #sb-hist .sb-quitar { min-height: 28px; min-width: 28px; padding: 0 8px; font-size: 14px; line-height: 1; }
+      #sb-hist .estado.pedido_quitar { color: #e0a33d; }
+      #sb-online-caja { margin-top: 10px; }
+      #sb-online-caja[hidden] { display: none; }
+      #sb-online .estado.ya_retirado { color: #c4b8aa; }
+      #sb-online-nota { margin: 6px 0 0; font-size: 12px; color: var(--suave); }
+      #sb-revisar { margin-top: 8px; }
+      #sb-hist .sb-ver-base { font-size: 12px; color: var(--suave); }
     </style>
   </head>
   <body>
@@ -123,11 +295,11 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.67</p>
+          <p class="ver">0.101</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
-          <p id="link-label">Sin conexión</p>
+          <p id="link-label">Sin móvil</p>
         </div>
         <div class="grow"></div>
       </header>
@@ -136,17 +308,82 @@
         <p id="ask-text">Hay un dispositivo esperando aprobación: acéptalo desde el aviso de Windows o el icono de la bandeja.</p>
       </div>
       <div class="board">
+        <div class="col-a">
         <section id="conexion" class="conn" aria-label="Conectar" hidden>
           <h2>Conectar</h2>
           <div id="conn-qr" class="qr" aria-label="Código QR para conectar"></div>
           <p id="conn-pin" class="pin"></p>
           <div id="conn-urls"></div>
+          <p id="conn-vpn" class="aviso" hidden></p>
           <p class="url" style="color:var(--suave);font-size:12px">Acéptalo <span id="conn-where">en el aviso de Windows o en el icono de la bandeja</span>.</p>
           <div class="links">
             <a class="primary" href="/conectar" target="_blank" rel="noopener">QR a pantalla completa</a>
             <button id="conn-diag" type="button" title="Pasos de conexión sin claves ni PIN">Diagnóstico</button>
           </div>
         </section>
+        <section id="config" class="box cfg">
+          <h2>Configuración</h2>
+          <p class="cfg-sub">Dispositivos</p>
+          <label class="chip" title="Guarda la clave cifrada en este PC para que los móviles aprobados se reconecten solos tras reiniciar">
+          <input id="recordar" type="checkbox" /> Recordar dispositivos
+          </label>
+          <p class="cfg-sub">YouTube</p>
+          <label class="chip" title="Pulsa «Sí» en «¿Quieres seguir viendo?» sin mover el ratón ni traer la ventana delante">
+          <input id="sigues" type="checkbox" /> Evitar el aviso «¿Sigues ahí?» de YouTube
+          </label>
+          <span class="chip" id="sigues-cuenta" title="Solo cuenta cuando el aviso desapareció de verdad tras pulsar «Sí»">Avisos quitados: 0</span>
+          <button type="button" class="chip" id="sigues-cero" title="Poner el contador a cero">Poner a cero</button>
+          <label class="chip" title="Pulsa «Saltar» en cuanto YouTube lo deja, sin mover el ratón ni traer la ventana delante">
+          <input id="anuncios" type="checkbox" /> Saltar anuncios de YouTube
+          </label>
+          <span class="chip" id="anuncios-cuenta" title="Solo cuenta cuando el botón «Saltar» desapareció de verdad">Anuncios saltados: 0</span>
+          <label class="chip" title="Salta el tramo en que el vídeo habla de su patrocinador, sin mover el ratón ni traer la ventana. Sale a internet: SponsorBlock ve tu IP, no qué vídeo ves.">
+          <input id="patrocinios" type="checkbox" /> Saltar patrocinios, autobombo y más dentro del vídeo (se conecta a SponsorBlock)
+          </label>
+          <span class="chip" id="patrocinios-cuenta" title="Solo cuenta cuando la posición del vídeo cambió de verdad">Patrocinios saltados: 0</span>
+          <p class="cfg-nota" id="patrocinios-que">Qué saltar (lo marca la gente en SponsorBlock):</p>
+          <div class="cats" id="patrocinios-cats" title="Se pide todo a SponsorBlock con 4 letras del hash del vídeo y aquí se elige qué se salta. Los «momentos destacados» nunca se saltan.">
+            <label class="chip" data-cat="sponsor"><input type="checkbox" data-cat="sponsor" checked /> Patrocinios <span class="n"></span></label>
+            <label class="chip" data-cat="selfpromo"><input type="checkbox" data-cat="selfpromo" checked /> Autobombo / promo del canal <span class="n"></span></label>
+            <label class="chip" data-cat="interaction"><input type="checkbox" data-cat="interaction" checked /> Recordatorios de suscribirse y like <span class="n"></span></label>
+            <label class="chip" data-cat="intro"><input type="checkbox" data-cat="intro" /> Intros <span class="n"></span></label>
+            <label class="chip" data-cat="outro"><input type="checkbox" data-cat="outro" /> Outros / créditos <span class="n"></span></label>
+            <label class="chip" data-cat="preview"><input type="checkbox" data-cat="preview" /> Avances / resúmenes <span class="n"></span></label>
+            <label class="chip" data-cat="filler"><input type="checkbox" data-cat="filler" /> Relleno / desvíos <span class="n"></span></label>
+            <label class="chip" data-cat="music_offtopic"><input type="checkbox" data-cat="music_offtopic" /> Partes sin música en vídeos musicales <span class="n"></span></label>
+          </div>
+          <span class="chip" id="patrocinios-ultimo" hidden></span>
+          <p class="cfg-sub">Este PC</p>
+          <label class="chip" title="Mientras uses LaZoo desde el móvil, y hasta 1 h 21 min después, Windows no apaga la pantalla ni se bloquea ni se suspende.">
+          <input id="despierto" type="checkbox" /> No bloquear el PC mientras se usa el móvil
+          </label>
+          <label class="chip" title="Si te llaman al móvil o al PC (Telegram, WhatsApp u otras), se pausa YouTube y el resto de la música; al colgar, vuelve como estaba. No se abre ninguna ventana.">
+          <input id="silencio-llamada" type="checkbox" /> Pausar YouTube y la música al recibir una llamada
+          </label>
+          <p class="cfg-sub">Otro PC</p>
+          <label class="chip" title="Otro PC con LaZoo podrá usar el ratón y el teclado de este. Solo en tu red local, y solo después de aceptarlo aquí, como un móvil.">
+          <input id="pc-permitir" type="checkbox" /> Permitir que otro PC me controle
+          </label>
+          <span class="chip pc-pin" id="pc-pin" hidden title="En el otro PC: Controlar otro PC → Añadir, con esta dirección y este PIN"></span>
+          <label class="chip" title="Pulsa esta tecla para pasar al otro PC y otra vez para volver. Ctrl+Alt+Esc suelta siempre.">
+          Tecla rápida <input id="pc-tecla" class="pc-campo" type="text" maxlength="24" spellcheck="false" autocomplete="off" />
+          </label>
+          <button type="button" class="chip" id="pc-tecla-ok">Guardar tecla</button>
+          <label class="chip" title="Al pulsar la tecla rápida, lo copiado (texto, o una imagen como una captura, hasta 20 MB) pasa al otro PC; al volver, lo del otro PC vuelve a este. La imagen no se guarda en disco.">
+          <input id="pc-porta" type="checkbox" /> Compartir portapapeles al cambiar de PC (texto e imágenes)
+          </label>
+        </section>
+        <section id="historial" class="box hist">
+            <h2>Anuncios y patrocinios saltados</h2>
+            <p id="hist-total" class="hist-total">Ahorrado desde siempre: —</p>
+            <div class="row">
+              <button id="hist-borrar" type="button" title="Borra la lista. Lo ahorrado desde siempre se queda.">Borrar historial</button>
+              <button id="hist-cero" class="danger" type="button" title="Pone a cero el tiempo ahorrado desde siempre">Poner a cero lo ahorrado</button>
+            </div>
+            <ul id="hist-lista" class="hist-lista"></ul>
+            <p id="hist-vacio" class="hist-vacio">Aún no se ha saltado nada.</p>
+          </section>
+        </div>
         <div class="side">
           <section class="box">
             <h2>Estado</h2>
@@ -156,49 +393,81 @@
               <dt>Recordar dispositivos</dt><dd id="st-rec">—</dd>
               <dt>Red</dt><dd id="st-net">—</dd>
             </dl>
+            <p id="vpn-aviso" class="aviso" hidden></p>
+            <div id="redes-caja" class="redes">
+              <h3>Direcciones de este PC</h3>
+              <ul id="redes-lista" aria-label="Direcciones de este PC"></ul>
+              <p class="redes-nota">La primera va al QR. Elige otra si el móvil no conecta.</p>
+            </div>
           </section>
           <section id="dispositivos" class="box devs">
             <h2>Dispositivos</h2>
-            <ul id="devs"></ul>
+            <!-- 0.76: una sola lista (móviles y PCs) con el nombre común, el lápiz para renombrar y,
+                 en los PCs, «Controlar». Lo de «Controlar otro PC» vive aquí, simplificado. -->
+            <p id="este-pc" class="este-pc"><span class="este-k">Este PC</span> <b id="nombre-este" class="este-n">—</b>
+              <button type="button" class="lapiz" id="nombre-este-ok" title="Renombrar este PC (lo verán así todos tus PCs y móviles)" aria-label="Renombrar este PC">✎</button></p>
+            <p id="pc-estado" class="pc-estado">Con el ratón y el teclado de este PC, maneja otro PC de tu red.</p>
+
+            <div id="pc-borde-caja" class="borde-caja">
+              <label class="chip" title="Llevas el ratón al borde naranja de todo tu conjunto de pantallas (no entre las de este PC) y, tras un momento o un pequeño empujón, pasas al otro PC. El portapapeles va y vuelve, igual que con la tecla rápida. Apágalo si quieres: el esquema se queda.">
+                <input id="pc-borde" type="checkbox" /> Cambiar de PC con el ratón en el borde
+              </label>
+              <label class="chip" title="Si lo activas, al pasar el ratón a otro PC (o al volver) sale un aviso en este equipo. Va apagado de serie porque molesta en cada salto. Los avisos de error o de un móvil nuevo no se tocan.">
+                <input id="pc-avisos" type="checkbox" /> Avisar al cambiar de PC
+              </label>
+              <div id="pc-mapa" class="pc-mapa" hidden>
+                <svg id="pc-mapa-svg" viewBox="0 0 400 180" role="img" aria-label="Esquema de pantallas de tus PCs"></svg>
+                <div id="pc-mapa-lados" class="pc-mapa-lados"></div>
+                <p id="pc-borde-aviso" class="pc-nota"></p>
+              </div>
+            </div>
+            <ul id="devs" class="tarjetas"></ul>
+            <label class="chip compartir" title="El historial del portapapeles y las notas son los mismos en todos tus PCs emparejados (y en el móvil conectado a cualquiera). Solo por tu red local, cifrado.">
+            <input id="pc-compartir" type="checkbox" checked /> Compartir historial y notas entre mis dispositivos
+            </label>
+            <details id="pc-anadir-caja" class="plegable">
+              <summary>Añadir PC</summary>
+              <div class="row">
+                <input id="pc-destino" class="pc-campo" type="text" placeholder="IP:puerto, p. ej. 192.168.1.20:8787" spellcheck="false" autocomplete="off" />
+                <input id="pc-codigo" class="pc-campo pc-pin-campo" type="text" placeholder="PIN" inputmode="numeric" maxlength="6" autocomplete="off" />
+                <button id="pc-anadir" type="button">Añadir</button>
+              </div>
+              <p class="pc-nota">En el otro PC: Configuración → «Permitir que otro PC me controle». Allí ves su IP y su PIN, y allí lo aceptas.</p>
+            </details>
+            <p id="pc-par" class="pc-nota"></p>
+            <details id="pc-avanzado" class="plegable">
+              <summary>Avanzado</summary>
+              <p id="pc-falta" class="pc-falta" hidden><span id="pc-falta-txt"></span> <button id="pc-arreglar" type="button">Arreglar</button></p>
+              <p id="pc-diag" class="pc-nota" hidden></p>
+              <label class="chip" title="Cuando otro PC controla este: reparte cada movimiento en pasos de 4 ms en el tiempo en que se hizo allí, con un colchón pequeño que se adapta a la red. No predice nada. Vale desde la próxima vez que te controlen.">
+              <input id="pc-suave" type="checkbox" checked /> Suavizar ratón entre PCs
+              </label>
+              <div class="row">
+                <button id="pc-fluidez-ok" type="button" title="Mide el reloj de este PC y, si pasas al otro PC con la tecla rápida, el ratón, la red y el otro PC durante 5 s">Probar fluidez</button>
+              </div>
+              <div id="pc-fluidez" class="pc-fluidez" hidden>
+                <p id="pc-fluidez-txt" class="pc-fluidez-txt"></p>
+                <ul id="pc-fluidez-consejos" class="pc-fluidez-lista"></ul>
+                <details id="pc-fluidez-mas"><summary>Medidas</summary><ul id="pc-fluidez-datos" class="pc-fluidez-lista"></ul></details>
+              </div>
+              <p class="pc-nota">Se mandan Win y Alt+Tab; Ctrl+Alt+Supr y la pantalla de bloqueo o de administrador (UAC) no. Si va a tirones también el ratón del móvil en este PC, la prueba sin pasar al otro PC ya dice si es el reloj de este PC.</p>
+            </details>
             <div class="row">
               <button id="kick-all" type="button">Expulsar a todos</button>
               <button id="forget-all" class="danger" type="button">Olvidar todos</button>
             </div>
           </section>
-          <section id="config" class="box cfg">
-            <h2>Configuración</h2>
-            <p class="cfg-sub">Dispositivos</p>
-            <label class="chip" title="Guarda la clave cifrada en este PC para que los móviles aprobados se reconecten solos tras reiniciar">
-            <input id="recordar" type="checkbox" /> Recordar dispositivos
-            </label>
-            <p class="cfg-sub">YouTube</p>
-            <label class="chip" title="Pulsa «Sí» en «¿Quieres seguir viendo?» sin mover el ratón ni traer la ventana delante">
-            <input id="sigues" type="checkbox" /> Evitar el aviso «¿Sigues ahí?» de YouTube
-            </label>
-            <span class="chip" id="sigues-cuenta" title="Solo cuenta cuando el aviso desapareció de verdad tras pulsar «Sí»">Avisos quitados: 0</span>
-            <button type="button" class="chip" id="sigues-cero" title="Poner el contador a cero">Poner a cero</button>
-            <label class="chip" title="Pulsa «Saltar» en cuanto YouTube lo deja, sin mover el ratón ni traer la ventana delante">
-            <input id="anuncios" type="checkbox" /> Saltar anuncios de YouTube
-            </label>
-            <span class="chip" id="anuncios-cuenta" title="Solo cuenta cuando el botón «Saltar» desapareció de verdad">Anuncios saltados: 0</span>
-            <label class="chip" title="Salta el tramo en que el vídeo habla de su patrocinador, sin mover el ratón ni traer la ventana. Sale a internet: SponsorBlock ve tu IP, no qué vídeo ves.">
-            <input id="patrocinios" type="checkbox" /> Saltar patrocinios dentro del vídeo (se conecta a SponsorBlock)
-            </label>
-            <span class="chip" id="patrocinios-cuenta" title="Solo cuenta cuando la posición del vídeo cambió de verdad">Patrocinios saltados: 0</span>
-            <p class="cfg-sub">Este PC</p>
-            <label class="chip" title="Mientras uses LaZoo desde el móvil, y hasta 1 h 21 min después, Windows no apaga la pantalla ni se bloquea ni se suspende.">
-            <input id="despierto" type="checkbox" /> No bloquear el PC mientras se usa el móvil
-            </label>
-          </section>
         </div>
+        <div class="col-c">
         <section id="pasar" class="box">
-          <h2>Pasar por wifi</h2>
-          <p class="privado"><b>No pasa por internet.</b> Va cifrado (LZ2) por tu Wi-Fi, con una clave por móvil. Las notas se guardan cifradas en este PC.</p>
+          <h2>Portapapeles Wifi</h2>
+          <p class="privado"><b>No pasa por internet.</b> Todo lo que va entre el móvil y este PC (notas, portapapeles y archivos) va encriptado, con una clave por móvil, y viaja solo por tu Wi-Fi, nunca por internet. Las notas se guardan cifradas en este PC.</p>
           <div class="pasar-cols">
         <section id="clip-box">
           <h3>Notas · Portapapeles Móvil ↔ PC</h3>
           <textarea id="paste" placeholder="Pega aquí un texto"></textarea>
-          <div class="row"><button id="save" class="primary" type="button">Guardar en el móvil</button></div>
+          <div class="row clip-acciones"><button id="save" class="primary" type="button">Guardar en el móvil</button>
+            <button id="pegar" type="button" title="Trae aquí lo que tienes copiado en este PC (solo al pulsarlo)">Pegar</button></div>
           <ul id="clips"></ul>
         </section>
         <section id="archivos">
@@ -215,17 +484,64 @@
         </section>
           </div>
         </section>
-      </div>
-      <section id="historial" class="box hist">
-          <h2>Anuncios y patrocinios saltados</h2>
-          <p id="hist-total" class="hist-total">Ahorrado desde siempre: —</p>
-          <div class="row">
-            <button id="hist-borrar" type="button" title="Borra la lista. Lo ahorrado desde siempre se queda.">Borrar historial</button>
-            <button id="hist-cero" class="danger" type="button" title="Pone a cero el tiempo ahorrado desde siempre">Poner a cero lo ahorrado</button>
+        <section class="box" id="sb-pastilla">
+          <h2>SponsorBlock</h2>
+          <div class="sb-cifras" id="sb-cifras">
+            <p class="sb-cifra" id="sb-minutos">Has reportado: 0 min</p>
+            <p class="sb-cifra">Tramos: <b id="sb-n">0</b></p>
+            <p class="sb-cifra" id="sb-ahorro-caja" hidden>Ahorrados a otras personas: <b id="sb-ahorro">0 min</b></p>
+            <p class="sb-cifra" id="sb-vistas-caja" hidden>Veces que se han saltado: <b id="sb-vistas">0</b></p>
           </div>
-          <ul id="hist-lista" class="hist-lista"></ul>
-          <p id="hist-vacio" class="hist-vacio">Aún no se ha saltado nada.</p>
+          <div class="sb-avisar" id="sb-avisar-caja">
+            <label class="chip" title="Si lo enciendes, tras un salto real LaZoo avisa a SponsorBlock horas después, solo con el identificador del corte.">
+              <input id="sb-avisar" type="checkbox" />
+              Avisar a SponsorBlock cuando se salte un tramo
+            </label>
+            <p class="cfg-nota">Suma visitas y tiempo ahorrado a quien lo marcó. Se envía horas después, solo el identificador del corte. Aun así, con ese identificador se puede saber el vídeo, y se ve tu IP. Si la apagas, lo pendiente no se envía.</p>
+          </div>
+          <p class="sb-video" id="sb-video">Ningún vídeo</p>
+          <p class="sb-vacio" id="sb-vacio">Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.</p>
+          <div class="sb-flujo">
+            <div class="sb-acciones">
+              <button type="button" class="chip" id="sb-atras" title="Retrocede 5 segundos sin traer YouTube delante">Atrás 5 s</button>
+              <button type="button" class="chip" id="sb-inicio">Marcar inicio</button>
+              <button type="button" class="chip" id="sb-fin">Marcar fin</button>
+            </div>
+            <p class="sb-marcas-txt" id="sb-rango">Inicio — · Fin —</p>
+            <div class="sb-linea-caja" id="sb-linea-caja" hidden>
+              <p class="sb-linea-etiq">En este vídeo</p>
+              <div class="sb-linea" id="sb-linea" aria-hidden="true"></div>
+              <p class="sb-linea-estado" id="sb-linea-estado" hidden></p>
+            </div>
+            <p class="cfg-nota">Tipo de tramo</p>
+            <div class="cats sb-tipos" id="sb-tipos"></div>
+            <p class="sb-aviso" id="sb-aviso" hidden></p>
+            <div class="sb-cerca" id="sb-cerca" hidden></div>
+            <button type="button" class="chip sb-enviar" id="sb-enviar">Enviar a SponsorBlock</button>
+          </div>
+          <div class="sb-ficha" id="sb-ficha">
+            <p class="cfg-nota">Tu usuario en SponsorBlock</p>
+            <p class="sb-ficha-aviso" id="sb-ficha-aviso">Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.</p>
+            <p class="sb-ficha-visto" id="sb-ficha-visto" hidden></p>
+            <div class="sb-ficha-fila">
+              <input id="sb-nombre" class="pc-campo" type="text" maxlength="32" spellcheck="false" autocomplete="off" placeholder="Un nombre corto" aria-label="Nombre público" />
+              <button type="button" class="chip" id="sb-nombre-ok">Guardar nombre</button>
+              <a class="chip sb-ver" id="sb-ver" href="#" target="_blank" rel="noopener noreferrer">Ver mi usuario</a>
+            </div>
+          </div>
+          <p class="cfg-sub">Tus reportes</p>
+          <ul id="sb-hist" class="hist-lista"></ul>
+          <p id="sb-hist-vacio" class="hist-vacio">Aún no has reportado ningún tramo.</p>
+          <button type="button" class="chip" id="sb-revisar">Revisar base online</button>
+          <div id="sb-online-caja" hidden>
+            <p class="cfg-sub">En la base online</p>
+            <ul id="sb-online" class="hist-lista"></ul>
+            <p id="sb-online-vacio" class="hist-vacio" hidden>No hay tramos tuyos en los vídeos que este PC conoce.</p>
+            <p id="sb-online-nota" hidden></p>
+          </div>
         </section>
+        </div>
+      </div>
     </main>
     <script>
       const nativeFetch = window.fetch.bind(window);
@@ -234,7 +550,6 @@
       const clips = document.querySelector("#clips");
       const files = document.querySelector("#files");
       let seen = "";
-      let primed = false;
 
       const TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2zm1 6h2v9h-2V9zm4 0h2v9h-2V9zM7 9h2v9H7V9zm-1 12h12V7H6v14z"/></svg>';
 
@@ -251,17 +566,87 @@
       }
 
       document.querySelector("#save").addEventListener("click", () => pushText(paste.value, false));
+      /* 0.72: nada de pegado automático. Antes el Panel leía el portapapeles cada 2 s
+         (clipboard.readText: el navegador pedía permiso o pegaba solo, y el campo que
+         estabas escribiendo perdía el foco) y cualquier Ctrl+V, también en la IP, se guardaba
+         como nota. Ahora: Ctrl+V fuera de un campo de texto guarda la nota, y «Pegar» trae lo
+         copiado solo al pulsarlo. Lo que copias en el PC ya lo apunta LaZoo por su cuenta. */
+      function editable(el) {
+        return !!(el && el.closest && el.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']"));
+      }
       document.addEventListener("paste", (event) => {
+        if (editable(event.target)) return;  // pegar en un campo es solo pegar en ese campo
         const text = event.clipboardData && event.clipboardData.getData("text");
         if (text) pushText(text, false);
       });
-
-      async function watchClipboard() {
+      document.querySelector("#pegar").addEventListener("click", async () => {
         try {
           const text = await navigator.clipboard.readText();
-          if (!primed) { primed = true; seen = text || ""; return; }
-          await pushText(text, true);
-        } catch (_err) {}
+          if (text) { paste.value = text; paste.focus(); }
+        } catch (_err) { paste.focus(); }
+      });
+
+      /* 0.72: refresco que no estorba. Cada lista se repinta solo si cambió lo que enseña, y
+         nunca mientras tiene el foco un campo suyo, hay texto seleccionado dentro o el ratón
+         está pulsado encima (empezando a seleccionar). */
+      let pulsado = null;
+      document.addEventListener("pointerdown", (e) => { pulsado = e.target; }, true);
+      document.addEventListener("pointerup", () => { window.setTimeout(() => { pulsado = null; }, 0); }, true);
+      function quieto(el) {
+        const a = document.activeElement;
+        if (a && el.contains(a) && editable(a)) return true;
+        const sel = window.getSelection ? window.getSelection() : null;
+        if (sel && !sel.isCollapsed && sel.rangeCount) {
+          const r = sel.getRangeAt(0);
+          if (el.contains(r.commonAncestorContainer) || r.intersectsNode(el)) return true;
+        }
+        return !!(pulsado && pulsado.nodeType === 1 && el.contains(pulsado) && !pulsado.closest("button"));
+      }
+      function ponTexto(el, texto) {
+        if (el.textContent !== texto && !quieto(el)) el.textContent = texto;
+      }
+      function pintaLista(el, datos, hacer) {
+        const firma = JSON.stringify(datos);
+        if (el.dataset.firma === firma || quieto(el)) return false;
+        el.replaceChildren(...hacer());
+        el.dataset.firma = firma;
+        return true;
+      }
+      async function copiar(texto, boton) {
+        let ok = false;
+        try { await navigator.clipboard.writeText(texto); ok = true; } catch (_err) {
+          const t = document.createElement("textarea");
+          t.value = texto;
+          t.setAttribute("readonly", "");
+          t.style.position = "fixed";
+          t.style.opacity = "0";
+          document.body.append(t);
+          t.select();
+          try { ok = document.execCommand("copy"); } catch (_e) { ok = false; }
+          t.remove();
+        }
+        if (boton) {
+          const antes = boton.dataset.texto || boton.textContent;
+          boton.dataset.texto = antes;
+          boton.textContent = ok ? "Copiado" : "No se pudo";
+          window.setTimeout(() => { boton.textContent = antes; }, 1500);
+        }
+        return ok;
+      }
+      function botonCopiar(texto, titulo) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "copiar";
+        b.textContent = "Copiar";
+        b.title = titulo || "Copiar " + texto;
+        b.addEventListener("click", () => copiar(texto, b));
+        return b;
+      }
+      function trozo(texto) {
+        const s = document.createElement("span");
+        s.className = "sel";
+        s.textContent = texto;
+        return s;
       }
 
       function stamp(at) {
@@ -296,13 +681,14 @@
 
       async function load() {
         const data = await fetch("/api/clipboard").then((res) => res.json());
-        clips.replaceChildren();
+        pintaLista(clips, (data.items || []).map((i) => [i.id, i.text, i.at]), () => {
+        const filas = [];
         for (const item of data.items || []) {
           const row = document.createElement("li");
           const button = document.createElement("button");
           button.type = "button";
           button.className = "body";
-          button.textContent = item.text.slice(0, 180);
+          button.textContent = item.text;
           const copy = document.createElement("button");
           copy.type = "button";
           copy.className = "copy";
@@ -319,16 +705,20 @@
             await fetch("/api/clipboard/" + encodeURIComponent(item.id), { method: "DELETE" });
             load();
           });
-          row.append(button, copy, when, del);
-          clips.append(row);
+          const pie = document.createElement("div");
+          pie.className = "pie";
+          pie.append(copy, when, del);
+          row.append(button, pie);
+          filas.push(row);
         }
+        return filas;
+        });
 
         const listed = await fetch("/api/files").then((res) => res.json());
         const photos = await fetch("/api/photos").then((res) => res.json());
         const pathEl = document.querySelector("#fotos-path");
-        pathEl.textContent = shortPath(photos.folder || "");
         pathEl.title = photos.folder || "";
-        if (photos.count) pathEl.textContent = shortPath(photos.folder) + " · " + photos.count + " · " + size(photos.bytes || 0);
+        ponTexto(pathEl, photos.count ? shortPath(photos.folder) + " · " + photos.count + " · " + size(photos.bytes || 0) : shortPath(photos.folder || ""));
 
         const mixed = [];
         for (const item of listed.files || []) {
@@ -338,7 +728,8 @@
           mixed.push({ kind: "in", at: item.at || 0, item });
         }
         mixed.sort((a, b) => (b.at || 0) - (a.at || 0));
-        files.replaceChildren();
+        pintaLista(files, mixed.map((r) => [r.kind, r.item.id || r.item.name, r.item.name, r.item.size]), () => {
+        const filas = [];
         for (const row of mixed) {
           const li = document.createElement("li");
           const badge = document.createElement("span");
@@ -365,8 +756,10 @@
             });
             li.append(badge, label, remove);
           }
-          files.append(li);
+          filas.push(li);
         }
+        return filas;
+        });
       }
 
       const upQueue = [];
@@ -438,11 +831,31 @@
         const m = Math.round(s / 60);
         return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min";
       }
+      const CAT_CORTO = { sponsor: "Patrocinio", selfpromo: "Autobombo", interaction: "Suscríbete", intro: "Intro",
+        outro: "Créditos", preview: "Avance", filler: "Relleno", music_offtopic: "Sin música" };
       function patrociniosTexto(info) {
         const total = Number(info.total) || 0;
         let txt = "Patrocinios saltados: " + total;
         if (total) txt += " · hoy: " + (Number(info.hoy) || 0) + " · ahorrado: " + ahorradoTexto(info.ahorrado);
         return txt;
+      }
+      /* 0.73: el último salto dice qué era, y avisa si el vídeo entero es patrocinado. */
+      function patrociniosDetalle(info) {
+        const partes = [];
+        const u = info.ultimo_salto || {};
+        if (u.nombre) partes.push("Último salto: " + u.nombre + (u.seg ? " (" + ahorradoTexto(u.seg) + ")" : ""));
+        if (info.entero) partes.push("Este vídeo entero está marcado como " + info.entero + ": no se salta nada");
+        return partes.join(" · ");
+      }
+      function pintaCategorias(info) {
+        const elegidas = Array.isArray(info.categorias) ? info.categorias : null;
+        const cuenta = info.por_categoria || {};
+        document.querySelectorAll("#patrocinios-cats input[data-cat]").forEach((box) => {
+          const cat = box.dataset.cat;
+          if (elegidas && document.activeElement !== box) box.checked = elegidas.includes(cat);
+          const n = Number(cuenta[cat]) || 0;
+          box.parentElement.querySelector(".n").textContent = n ? String(n) : "";
+        });
       }
       function siguesTexto(info, now) {
         const total = Number(info.total) || 0;
@@ -470,8 +883,9 @@
         try {
           const data = await fetch("/api/seen").then((res) => res.json());
           const bar = document.querySelector("#status");
-          bar.dataset.link = data.paired ? "on" : "off";
-          document.querySelector("#link-label").textContent = data.paired ? "Móvil conectado" : "Sin conexión";
+          const otro = !data.paired && data.otro > 0;  // 0.69: el móvil está en otro PC (naranja)
+          bar.dataset.link = data.paired ? "on" : otro ? "otro" : "off";
+          document.querySelector("#link-label").textContent = data.paired ? "Móvil conectado" : otro ? "Móvil en otro PC" : "Sin móvil";
         } catch (_err) {}
       }
 
@@ -483,6 +897,60 @@
         catch (_err) { window.prompt("Copia este diagnóstico:", connDiag); }
         window.setTimeout(() => { btn.textContent = "Diagnóstico"; }, 2500);
       });
+      // 0.77: todas las IPs con su interfaz; la primera va al QR. Se puede elegir otra (se recuerda).
+      function pintaRedes(data) {
+        const redes = data.redes || [];
+        const aviso = data.aviso_vpn || "";
+        const avisoEl = $("#vpn-aviso");
+        if (avisoEl) { avisoEl.hidden = !aviso; ponTexto(avisoEl, aviso); }
+        const connVpn = $("#conn-vpn");
+        if (connVpn) { connVpn.hidden = true; connVpn.textContent = ""; }
+        pintaLista($("#redes-lista"), [redes, data.elegida || ""], () => {
+          if (!redes.length) {
+            const li = document.createElement("li");
+            li.textContent = "Sin red local";
+            return [li];
+          }
+          return redes.map((r) => {
+            const li = document.createElement("li");
+            if (r.vpn) li.classList.add("vpn");
+            const n = document.createElement("span");
+            n.className = "r-nombre";
+            n.textContent = r.label;
+            n.title = r.nombre || r.label;
+            const ip = document.createElement("span");
+            ip.className = "r-ip";
+            ip.textContent = (r.url || r.ip).replace(/^https?:\/\//, "").replace(/\/$/, "");
+            li.append(n, ip);
+            if (r.qr) {
+              const q = document.createElement("span");
+              q.className = "r-qr";
+              q.textContent = r.elegida ? "QR (elegida)" : "QR";
+              li.append(q);
+            }
+            const b = document.createElement("button");
+            b.type = "button";
+            if (r.qr && r.elegida) {
+              b.textContent = "Automática";
+              b.title = "Volver a elegir la dirección sola";
+              b.addEventListener("click", () => elegirRed(""));
+            } else if (!r.qr) {
+              b.textContent = "Usar en el QR";
+              b.title = "Poner esta dirección en el QR y en el enlace";
+              b.addEventListener("click", () => elegirRed(r.ip));
+            } else {
+              return li;
+            }
+            li.append(b);
+            return li;
+          });
+        });
+      }
+      async function elegirRed(ip) {
+        try { await devCall("/api/red", { ip }); } catch (_err) { /* se ve en la lista */ }
+        watchConn();
+      }
+
       async function watchConn() {
         try {
           const data = await fetch("/api/conexion").then((res) => res.json());
@@ -491,14 +959,17 @@
           if (show) {
             const qr = document.querySelector("#conn-qr");
             if (qr.dataset.svg !== data.qr) { qr.innerHTML = data.qr || ""; qr.dataset.svg = data.qr || ""; }
-            document.querySelector("#conn-pin").textContent = data.pin || "";
+            ponTexto(document.querySelector("#conn-pin"), data.pin || "");
             const urls = document.querySelector("#conn-urls");
-            urls.replaceChildren(...(data.targets || []).map((t) => {
+            pintaLista(urls, (data.targets || []).map((t) => [t.url, t.label]), () => (data.targets || []).map((t) => {
+              const fila = document.createElement("div");
+              fila.className = "url-fila";
               const p = document.createElement("p");
               p.className = "url";
               p.textContent = t.url;
               p.title = t.label;
-              return p;
+              fila.append(p, botonCopiar(t.url, "Copiar la dirección"));
+              return fila;
             }));
           }
           connDiag = data.diag || "";
@@ -509,10 +980,12 @@
           if (waiting.length) {
             const d = waiting[0];
             const more = waiting.length > 1 ? ` (y ${waiting.length - 1} más)` : "";
-            $("#ask-text").innerHTML = "";
-            const b = document.createElement("b");
-            b.textContent = "Hay un dispositivo esperando aprobación";
-            $("#ask-text").append(b, document.createTextNode(`: ${d.label} (${d.ip}${d.fp ? ", huella " + d.fp : ""})${more}. Acéptalo ${data.approve_where || "en el aviso de Windows o en el icono de la bandeja"}. Quedan ${d.left} s.`));
+            const resto = `: ${d.label} (${d.ip}${d.fp ? ", huella " + d.fp : ""})${more}. Acéptalo ${data.approve_where || "en el aviso de Windows o en el icono de la bandeja"}. Quedan ${d.left} s.`;
+            pintaLista($("#ask-text"), resto, () => {
+              const b = document.createElement("b");
+              b.textContent = "Hay un dispositivo esperando aprobación";
+              return [b, document.createTextNode(resto)];
+            });
           }
           document.title = waiting.length ? "Esperando aprobación · Panel de LaZoo" : "Panel de LaZoo";
           $("#st-on").textContent = String(data.connected || 0);
@@ -524,38 +997,145 @@
           if (data.sigues_info) $("#sigues-cuenta").textContent = siguesTexto(data.sigues_info, new Date());
           if (document.activeElement !== $("#anuncios")) $("#anuncios").checked = !!data.anuncios;
           if (document.activeElement !== $("#despierto")) $("#despierto").checked = !!data.despierto;
+          if (document.activeElement !== $("#silencio-llamada")) $("#silencio-llamada").checked = data.silencio_llamada !== false;
           if (data.anuncios_info) $("#anuncios-cuenta").textContent = `Anuncios saltados: ${data.anuncios_info.total || 0} · hoy: ${data.anuncios_info.hoy || 0}`;
           if (document.activeElement !== $("#patrocinios")) $("#patrocinios").checked = !!data.patrocinios;
-          if (data.patrocinios_info) $("#patrocinios-cuenta").textContent = patrociniosTexto(data.patrocinios_info);
-          $("#st-net").textContent = (data.targets || []).map((t) => t.label + " " + t.ip).join(" · ") || "sin red";
+          if (document.activeElement !== $("#sb-avisar") && $("#sb-avisar")) $("#sb-avisar").checked = !!data.avisar_salto;
+          if (data.patrocinios_info) {
+            $("#patrocinios-cuenta").textContent = patrociniosTexto(data.patrocinios_info);
+            pintaCategorias(data.patrocinios_info);
+            const det = patrociniosDetalle(data.patrocinios_info);
+            $("#patrocinios-ultimo").textContent = det;
+            $("#patrocinios-ultimo").hidden = !det;
+          }
+          if (data.reportar) pintarSBResumen(data.reportar);
+          $("#patrocinios-cats").classList.toggle("apagado", !data.patrocinios);
+          pintaRedes(data);
+          ponTexto($("#st-net"), (data.targets || []).map((t) => t.label + " " + t.ip).join(" · ") || "sin red");
         } catch (_err) {}
       }
 
+      /* 0.71: tarjeta de un dispositivo. textContent siempre (nunca HTML con nombres). */
+      function tarjeta(nombre, lineas, botones, lapiz) {
+        const li = document.createElement("li");
+        li.className = "tarjeta";
+        const info = document.createElement("div");
+        info.className = "t-info";
+        const n = document.createElement("strong");
+        n.className = "t-nombre";
+        n.textContent = nombre;
+        n.title = nombre;
+        if (lapiz) {  // 0.76: el lápiz junto al nombre (renombra para todos los dispositivos)
+          const cab = document.createElement("div");
+          cab.className = "t-cabeza";
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "lapiz";
+          b.textContent = "✎";
+          b.title = "Renombrar (lo verán así todos tus PCs y móviles)";
+          b.setAttribute("aria-label", "Renombrar " + nombre);
+          b.addEventListener("click", lapiz);
+          cab.append(n, b);
+          info.append(cab);
+        } else info.append(n);
+        for (const texto of lineas.filter(Boolean)) {
+          const l = document.createElement("span");
+          l.className = "t-linea";
+          l.textContent = texto;
+          l.title = texto;
+          info.append(l);
+        }
+        const acc = document.createElement("div");
+        acc.className = "t-acciones";
+        for (const [texto, fn, apagado] of botones) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = texto;
+          b.disabled = !!apagado;
+          b.addEventListener("click", fn);
+          acc.append(b);
+        }
+        li.append(info, acc);
+        return li;
+      }
+      function tarjetaVacia(texto) {
+        const li = document.createElement("li");
+        li.className = "vacia";
+        li.textContent = texto;
+        return li;
+      }
+      function renombrar(actual, apodo, guardar) {
+        const nuevo = window.prompt("Nombre para todos tus dispositivos (máximo 40; vacío = el de siempre):", apodo || actual || "");
+        if (nuevo === null) return;
+        Promise.resolve(guardar(nuevo.trim())).catch((err) => window.alert(err.message || "No se pudo renombrar"));
+      }
+
+      /* 0.76: «Dispositivos» = móviles y PCs en una sola lista, con el nombre común (el mismo en
+         todos los PCs y móviles) y su lápiz. Un PC que este controla y que también está aprobado
+         aquí sale UNA vez (misma «clave»). Se repinta solo si cambia algo (pintaLista). */
+      let devList = [];
+      const vistoDe = (d) => {
+        const ago = Number(d.ago) || 0;  // 0.63: «visto» separa el móvil real de un id viejo
+        return ago < 0 ? "sin ver desde que se abrió LaZoo" : ago < 20 ? "visto ahora" : ago < 3600 ? `visto hace ${Math.max(1, Math.round(ago / 60))} min` : ago < 86400 ? `visto hace ${Math.round(ago / 3600)} h` : `visto hace ${Math.round(ago / 86400)} d`;
+      };
       async function loadDevices() {
-        let list = [];
-        try { list = (await devCall("/api/dispositivos")).devices || []; } catch (_err) { return; }
-        $("#devs").replaceChildren(...(list.length ? list : [null]).map((d) => {
-          const li = document.createElement("li");
-          if (!d) { li.textContent = "Ninguno."; return li; }
-          const t = document.createElement("span");
-          t.textContent = `${d.label} · ${d.duplicado ? "id antiguo (parece el mismo móvil; si vuelve, entra solo)" : STATES[d.state] || d.state}`;
-          if (d.state === "pendiente") t.className = "estado-pendiente";
-          if (d.duplicado) li.style.opacity = "0.6";
-          const s = document.createElement("small");
-          const ago = Number(d.ago) || 0;  // 0.63: «visto» separa el móvil real de un id viejo
-          const visto = ago < 0 ? "sin ver desde que se abrió LaZoo" : ago < 20 ? "visto ahora" : ago < 3600 ? `visto hace ${Math.max(1, Math.round(ago / 60))} min` : ago < 86400 ? `visto hace ${Math.round(ago / 3600)} h` : `visto hace ${Math.round(ago / 86400)} d`;
-          s.textContent = [d.ip, "id " + d.short, d.fp ? "huella " + d.fp : "", visto, d.fecha ? "desde " + d.fecha : "", d.recordado ? "recordado" : ""].filter(Boolean).join(" · ");
-          li.append(t, s);
-          if (d.state === "aprobado") {
-            const b = document.createElement("button");
-            b.type = "button";
-            b.textContent = d.duplicado ? "Quitar" : "Expulsar";
-            b.addEventListener("click", () => devCall("/api/dispositivos/expulsar", { id: d.id }).then(loadDevices).catch(() => {}));
-            li.append(b);
+        try { devList = (await devCall("/api/dispositivos")).devices || []; } catch (_err) { return; }
+        pintaDispositivos();
+      }
+      function sincroTexto(s) {
+        if (!s || !s.estado || s.estado === "nada") return "";
+        if (s.estado === "ok") return "notas y nombres compartidos";
+        return s.mensaje || "";
+      }
+      function pintaDispositivos() {
+        const d = pcData || { pcs: [], control: {}, sincro: {} };
+        const c = d.control || {};
+        const pcs = d.pcs || [];
+        const sincro = d.sincro || {};
+        const clavesPc = new Set(pcs.map((pc) => pc.clave).filter(Boolean));
+        const extra = (pc) => devList.filter((x) => x.clave && x.clave === pc.clave);
+        const sueltos = devList.filter((x) => !(x.clave && clavesPc.has(x.clave)));
+        const firma = [pcs.map((pc) => [pc.id, pc.nombre, pc.apodo, pc.nombre_pc, pc.host, pc.puerto, pc.fp, pc.fecha, pc.ultimo, pc.clave, sincroTexto(sincro[pc.id])]),
+          c.estado, c.id, d.puede_mandar,
+          devList.map((x) => [x.id, x.label, x.apodo, x.tipo, x.state, x.duplicado, x.ip, x.fp, x.fecha, x.recordado, x.clave, vistoDe(x)])];
+        pintaLista($("#devs"), firma, () => {
+          const out = [];
+          for (const pc of pcs) {
+            const activo = c.estado !== "libre" && c.id === pc.id;
+            const nombre = pc.nombre || pc.host;
+            const aqui = extra(pc);
+            const botones = [[activo ? "Dejar de controlar" : "Controlar", () => pcCall(activo ? "soltar" : "controlar", { id: pc.id }), !d.puede_mandar]];
+            for (const x of aqui) if (x.state === "aprobado") botones.push(["Expulsar", () => devCall("/api/dispositivos/expulsar", { id: x.id }).then(loadDevices).catch(() => {})]);
+            botones.push(["Olvidar", () => { if (window.confirm(`¿Olvidar «${nombre}»? Para volver a usarlo habrá que añadirlo otra vez.`)) pcCall("olvidar", { id: pc.id }); }]);
+            const li = tarjeta(nombre, [
+              "PC · " + (activo ? "controlándolo" : pc.ultimo ? `último (${d.tecla || "tecla rápida"})` : "listo para controlar") + (pc.apodo && pc.nombre_pc && pc.apodo !== pc.nombre_pc ? ` · PC «${pc.nombre_pc}»` : ""),
+              aqui.length ? "también puede controlar este · " + aqui.map((x) => x.duplicado ? "id antiguo" : STATES[x.state] || x.state).join(", ") : "",
+              [`${pc.host}:${pc.puerto}`, pc.fp ? "huella " + pc.fp : "", pc.fecha ? "desde " + pc.fecha : ""].filter(Boolean).join(" · "),
+              sincroTexto(sincro[pc.id]),
+            ], botones, () => renombrar(pc.nombre_pc || pc.host, pc.apodo || pc.nombre, (nombre) => devCall("/api/nombre", { pc: pc.id, nombre }).then(() => { watchPc(); loadDevices(); })));
+            if (activo) li.classList.add("activo");
+            const s = sincro[pc.id];
+            const ultima = sincroTexto(s) ? li.querySelector(".t-info > .t-linea:last-child") : null;
+            if (ultima) ultima.classList.add(s.estado === "ok" ? "ok" : "aviso");
+            out.push(li);
           }
-          return li;
-        }));
-        $("#kick-all").disabled = !list.some((d) => d.state === "aprobado");
+          for (const x of sueltos) {
+            const visto = vistoDe(x);
+            const estado = x.duplicado ? "id antiguo (parece el mismo móvil; si vuelve, entra solo)" : STATES[x.state] || x.state;
+            const botones = [];
+            if (x.state === "aprobado") botones.push([x.duplicado ? "Quitar" : "Expulsar", () => devCall("/api/dispositivos/expulsar", { id: x.id }).then(loadDevices).catch(() => {})]);
+            const li = tarjeta(x.label, [
+              (x.apodo ? x.tipo + " · " : "") + estado,
+              [x.ip, "id " + x.short, x.fp ? "huella " + x.fp : ""].filter(Boolean).join(" · "),
+              [visto, x.fecha ? "desde " + x.fecha : "", x.recordado ? "recordado" : ""].filter(Boolean).join(" · "),
+            ], botones, () => renombrar(x.tipo || x.label, x.apodo, (nombre) => devCall("/api/nombre", { id: x.id, nombre }).then(loadDevices)));
+            if (x.state === "pendiente") li.querySelector(".t-linea").classList.add("estado-pendiente");
+            if (x.duplicado) li.style.opacity = "0.6";
+            out.push(li);
+          }
+          return out.length ? out : [tarjetaVacia("Ninguno. Conecta el móvil con el QR o añade otro PC.")];
+        });
+        $("#kick-all").disabled = !devList.some((x) => x.state === "aprobado");
       }
       $("#kick-all").addEventListener("click", () => {
         if (!confirm("¿Expulsar a todos los dispositivos?")) return;
@@ -572,15 +1152,716 @@
       $("#despierto").addEventListener("change", (event) => {
         devCall("/api/despierto", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
       });
+      $("#silencio-llamada").addEventListener("change", (event) => {
+        devCall("/api/llamada", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
+      });
       $("#anuncios").addEventListener("change", (event) => {
         devCall("/api/anuncios", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
       });
       $("#patrocinios").addEventListener("change", (event) => {
         devCall("/api/patrocinios", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
       });
+      $("#sb-avisar").addEventListener("change", (event) => {
+        devCall("/api/avisar", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
+      });
+      document.querySelectorAll("#patrocinios-cats input[data-cat]").forEach((box) => {
+        box.addEventListener("change", () => {
+          devCall("/api/patrocinios", { categorias: { [box.dataset.cat]: box.checked } }).then(watchConn).catch(() => watchConn());
+        });
+      });
+
+      /* 0.81: pastilla SponsorBlock. Reportar es lo primero; las marcas solo si hay. */
+      var sb = { inicio: null, fin: null, cat: "sponsor", st: null, tipos: false, enviando: false };
+      function fmtReloj(s) {
+        if (s == null || s === "") return "—";
+        s = Math.max(0, Math.round(Number(s) || 0));
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      }
+      function fechaCorta(t) {
+        const d = new Date((Number(t) || 0) * 1000);
+        if (!t || isNaN(d.getTime())) return "—";
+        const hoy = d.toDateString() === new Date().toDateString();
+        return (hoy ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " ")
+          + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+      }
+      function pintarCifras(st) {
+        st = st || {};
+        const min = $("#sb-minutos");
+        if (min) min.textContent = "Has reportado: " + (st.minutos_texto || "0 min");
+        const n = $("#sb-n");
+        if (n) n.textContent = String(st.n || 0);
+        const ac = $("#sb-ahorro-caja"), ab = $("#sb-ahorro");
+        if (ac) {
+          const tiene = Object.prototype.hasOwnProperty.call(st, "ahorrado")
+            || Object.prototype.hasOwnProperty.call(st, "ahorrado_texto");
+          const txt = st.ahorrado_texto || "";
+          if (txt) {
+            ac.hidden = false;
+            if (ab) ab.textContent = txt;
+          } else if (tiene) {
+            ac.hidden = true;
+          }
+        }
+        const vc = $("#sb-vistas-caja"), vb = $("#sb-vistas");
+        if (vc) {
+          const tiene = Object.prototype.hasOwnProperty.call(st, "vistas");
+          const hay = st.vistas != null && st.vistas !== "";
+          if (hay) {
+            vc.hidden = false;
+            if (vb) vb.textContent = String(st.vistas);
+          } else if (tiene) {
+            vc.hidden = true;
+          }
+        }
+      }
+      function cuerpoComprobar(e) {
+        const body = { accion: "comprobar", t: e.t, video: e.video, inicio: e.inicio, fin: e.fin, categoria: e.categoria };
+        if (e.uuid) body.uuid = e.uuid;
+        return body;
+      }
+      function comprobarTrasEnvio(st) {
+        if (!st || !st.enviado) return;
+        const fila = (Array.isArray(st.historial) ? st.historial : [])[0];
+        if (!fila || !fila.uuid) return;
+        sbAccion(cuerpoComprobar(fila));
+      }
+      function pintarHistReportes(filas) {
+        const lista = $("#sb-hist");
+        const vacio = $("#sb-hist-vacio");
+        if (!lista) return;
+        const rows = Array.isArray(filas) ? filas : [];
+        lista.textContent = "";
+        rows.forEach((e) => {
+          const li = document.createElement("li");
+          const hora = document.createElement("span");
+          hora.textContent = fechaCorta(e.t);
+          const tipo = document.createElement("span");
+          tipo.className = "tipo patrocinio";
+          tipo.textContent = e.tipo || e.categoria || "Tramo";
+          const vid = document.createElement("span");
+          vid.className = "vid";
+          const nombre = e.titulo || (e.video ? ("Vídeo " + e.video) : "Vídeo de YouTube");
+          if (e.video) {
+            const a = document.createElement("a");
+            a.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(e.video)
+              + (e.inicio != null ? ("&t=" + Math.floor(e.inicio) + "s") : "");
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = nombre;
+            vid.append(a);
+          } else vid.textContent = nombre;
+          vid.append(" · " + (e.rango || (fmtReloj(e.inicio) + "–" + fmtReloj(e.fin))));
+          vid.title = nombre;
+          const seg = document.createElement("span");
+          seg.className = "seg";
+          seg.textContent = e.duracion || fmtReloj(e.seg);
+          const filaEst = document.createElement("div");
+          filaEst.className = "estado-fila";
+          const estado = document.createElement("span");
+          estado.className = "estado" + (e.estado ? (" " + e.estado) : "");
+          estado.textContent = e.estado_texto || "Enviado";
+          estado.title = e.estado === "en_base" ? "Ya aparece en la base de SponsorBlock."
+            : e.estado === "aun_no" ? "Se comprobó y aún no aparece. La web pública puede tardar más."
+            : e.estado === "error" ? "No se pudo comprobar. Prueba otra vez."
+            : e.estado === "sin_confirmar" ? "Se envió, pero SponsorBlock no confirmó el tramo. Pulsa Comprobar."
+            : e.estado === "pedido_quitar" ? "Pedido de quitar enviado. Aún aparece; la web pública puede tardar más."
+            : "LaZoo lo envió y SponsorBlock lo aceptó.";
+          filaEst.appendChild(estado);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "sb-comprobar";
+          btn.textContent = "Comprobar";
+          btn.addEventListener("click", () => {
+            btn.disabled = true;
+            btn.textContent = "Comprobando…";
+            sbAccion(cuerpoComprobar(e));
+          });
+          filaEst.appendChild(btn);
+          if (e.puede_quitar) {
+            const qx = document.createElement("button");
+            qx.type = "button";
+            qx.className = "sb-quitar";
+            qx.textContent = "✕";
+            qx.title = "Quitar este tramo de la base de SponsorBlock";
+            qx.setAttribute("aria-label", "Quitar de la base");
+            qx.addEventListener("click", () => sbQuitar(e));
+            filaEst.appendChild(qx);
+          }
+          if (e.url_sb) {
+            const a = document.createElement("a");
+            a.className = "sb-ver-base";
+            a.href = e.url_sb;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = "Ver en SB Browser";
+            filaEst.appendChild(a);
+          }
+          li.append(hora, tipo, vid, seg, filaEst);
+          lista.appendChild(li);
+        });
+        if (vacio) vacio.hidden = rows.length > 0;
+      }
+      function pintarOnline(filas, st) {
+        const caja = $("#sb-online-caja");
+        const lista = $("#sb-online");
+        const vacio = $("#sb-online-vacio");
+        const nota = $("#sb-online-nota");
+        if (!caja || !lista) return;
+        const rows = Array.isArray(filas) ? filas : [];
+        const visto = st && (st.revisado || rows.length);
+        caja.hidden = !visto;
+        lista.textContent = "";
+        rows.forEach((e) => {
+          const li = document.createElement("li");
+          const tipo = document.createElement("span");
+          tipo.className = "tipo patrocinio";
+          tipo.textContent = e.tipo || e.categoria || "Tramo";
+          const vid = document.createElement("span");
+          vid.className = "vid";
+          const nombre = e.titulo || (e.video ? ("Vídeo " + e.video) : "Vídeo de YouTube");
+          if (e.video) {
+            const a = document.createElement("a");
+            a.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(e.video)
+              + (e.inicio != null ? ("&t=" + Math.floor(e.inicio) + "s") : "");
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = nombre;
+            vid.append(a);
+          } else vid.textContent = nombre;
+          vid.append(" · " + (e.rango || (fmtReloj(e.inicio) + "–" + fmtReloj(e.fin))));
+          if (e.votos != null) vid.append(" · votos " + e.votos);
+          const filaEst = document.createElement("div");
+          filaEst.className = "estado-fila";
+          const estado = document.createElement("span");
+          estado.className = "estado" + (e.activo ? " en_base" : " ya_retirado");
+          estado.textContent = e.estado_texto || (e.activo ? "En la base" : "Ya retirado");
+          filaEst.appendChild(estado);
+          if (e.puede_quitar) {
+            const qx = document.createElement("button");
+            qx.type = "button";
+            qx.className = "sb-quitar";
+            qx.textContent = "✕";
+            qx.title = "Quitar este tramo de la base de SponsorBlock";
+            qx.setAttribute("aria-label", "Quitar de la base");
+            qx.addEventListener("click", () => sbQuitar(e));
+            filaEst.appendChild(qx);
+          }
+          if (e.url_sb) {
+            const a = document.createElement("a");
+            a.className = "sb-ver-base";
+            a.href = e.url_sb;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = "Ver en SB Browser";
+            filaEst.appendChild(a);
+          }
+          li.append(tipo, vid, filaEst);
+          lista.appendChild(li);
+        });
+        if (vacio) {
+          vacio.hidden = !visto || rows.length > 0;
+        }
+        if (nota) {
+          const txt = (st && st.aviso_online) || "";
+          nota.textContent = txt;
+          nota.hidden = !txt;
+        }
+      }
+      function pintarFicha(st) {
+        st = st || {};
+        pintarCifras(st);
+        pintarHistReportes(st.historial);
+        if (Array.isArray(st.online)) { window.__sbOnline = st.online; pintarOnline(st.online, st); }
+        else if (window.__sbOnline) pintarOnline(window.__sbOnline, { revisado: true });
+        const aviso = $("#sb-ficha-aviso");
+        if (aviso) {
+          const txt = st.aviso_ficha || "";
+          aviso.textContent = txt || "Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.";
+          aviso.hidden = !txt;
+        }
+        const ver = $("#sb-ver");
+        if (ver) {
+          const href = st.url_nombre || st.url || "#";
+          ver.setAttribute("href", href);
+        }
+        const inp = $("#sb-nombre");
+        if (inp && document.activeElement !== inp && st.nombre) inp.value = st.nombre;
+        const visto = $("#sb-ficha-visto");
+        if (visto) {
+          if (st.nombre) {
+            visto.hidden = false;
+            visto.textContent = "Nombre público: " + st.nombre;
+          } else {
+            visto.hidden = true;
+            visto.textContent = "";
+          }
+        }
+      }
+      function pintarSBResumen(info) {
+        // 0.99: resumen ya viene de la misma foto que status; pintar título + id.
+        if (info && !sb.st) pintarVideoLinea(info);
+        if (info) pintarFicha(info);
+      }
+      function pintarVideoLinea(st) {
+        st = st || {};
+        const tit = st.titulo || "";
+        const vid = st.video || "";
+        const el = $("#sb-video");
+        if (!tit && !vid) { el.textContent = "Ningún vídeo"; return; }
+        el.textContent = tit ? (vid ? (tit + " · " + vid) : tit) : vid;
+        if (st.url_yt) el.title = st.url_yt;
+        else if (vid) el.title = "https://www.youtube.com/watch?v=" + vid;
+        else el.title = "";
+      }
+      function pintarSB(st) {
+        sb.st = st || {};
+        pintarFicha(st);
+        pintarVideoLinea(st);
+        const vacio = $("#sb-vacio");
+        if (!st.video) vacio.textContent = "Cuando suene un vídeo de YouTube, márcalo aquí: inicio, fin y tipo, y envía.";
+        else if (!st.hay_marcas) vacio.textContent = "Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.";
+        else vacio.textContent = "Si ya hay un reporte cerca, te lo digo para no duplicarlo. Si no, marca el tuyo.";
+        const tipos = $("#sb-tipos");
+        if (!sb.tipos && Array.isArray(st.categorias)) {
+          tipos.innerHTML = "";
+          st.categorias.forEach((c) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "chip";
+            b.dataset.cat = c.id;
+            b.textContent = c.nombre;
+            b.addEventListener("click", () => { sb.cat = c.id; pintarTipos(); });
+            tipos.appendChild(b);
+          });
+          sb.tipos = true;
+        }
+        if (st.categoria && sb.inicio == null) sb.cat = st.categoria;
+        pintarTipos();
+        $("#sb-rango").textContent = "Inicio " + fmtReloj(sb.inicio) + " · Fin " + fmtReloj(sb.fin);
+        const aviso = $("#sb-aviso");
+        aviso.textContent = st.aviso || "";
+        aviso.hidden = !st.aviso;
+        const cercaBox = $("#sb-cerca");
+        const cerca = st.cerca;
+        if (cerca && cerca.uuid) {
+          cercaBox.hidden = false;
+          cercaBox.textContent = "";
+          const p = document.createElement("p");
+          p.style.margin = "0 0 4px";
+          p.textContent = "Ya hay un reporte de «" + (cerca.nombre || "") + "» en " + fmtReloj(cerca.inicio) + ". Puedes votarlo en vez de mandar otro.";
+          cercaBox.appendChild(p);
+          const up = document.createElement("button");
+          up.type = "button"; up.className = "chip"; up.textContent = "Votar a favor";
+          up.addEventListener("click", () => sbVotar(cerca.uuid, 1));
+          const down = document.createElement("button");
+          down.type = "button"; down.className = "chip"; down.textContent = "Votar en contra";
+          down.addEventListener("click", () => sbVotar(cerca.uuid, 0));
+          cercaBox.appendChild(up); cercaBox.appendChild(down);
+        } else {
+          cercaBox.hidden = true;
+          cercaBox.textContent = "";
+        }
+        pintarLinea(st);
+      }
+      function pintarLinea(st) {
+        st = st || sb.st || {};
+        const caja = $("#sb-linea-caja");
+        const linea = $("#sb-linea");
+        const estado = $("#sb-linea-estado");
+        if (!linea) return;
+        const marcas = (st.hay_marcas ? (st.marcas || []) : []) || [];
+        const dur = Number(st.duracion) || 0;
+        const hayPropio = sb.inicio != null || sb.fin != null;
+        const visible = dur > 0 && !!(st.video || hayPropio || marcas.length);
+        if (caja) caja.hidden = !visible;
+        linea.innerHTML = "";
+        linea.classList.toggle("registrando", sb.inicio != null && sb.fin == null && !sb.enviando);
+        linea.classList.toggle("marcado", sb.inicio != null && sb.fin != null && !sb.enviando);
+        linea.classList.toggle("enviando", !!sb.enviando);
+        if (!visible) {
+          if (estado) { estado.textContent = ""; estado.hidden = true; }
+          return;
+        }
+        marcas.forEach((m) => {
+          const i = document.createElement("i");
+          i.style.left = Math.max(0, Math.min(100, (Number(m.inicio) / dur) * 100)) + "%";
+          i.className = m.popular ? "popular" : "";
+          i.title = (m.nombre || "") + " en " + fmtReloj(m.inicio);
+          linea.appendChild(i);
+        });
+        if (sb.inicio != null) {
+          const pct = (v) => Math.max(0, Math.min(100, (Number(v) / dur) * 100));
+          const a = pct(sb.inicio);
+          let b = a;
+          if (sb.fin != null) b = pct(sb.fin);
+          else if (st.pos != null && Number(st.pos) > Number(sb.inicio)) b = pct(st.pos);
+          const lo = Math.min(a, b), hi = Math.max(a, b);
+          const tramo = document.createElement("span");
+          tramo.className = "sb-tramo";
+          tramo.style.left = lo + "%";
+          tramo.style.width = Math.max(1.2, hi - lo) + "%";
+          linea.appendChild(tramo);
+          const ini = document.createElement("b");
+          ini.className = "sb-marca-ini";
+          ini.style.left = a + "%";
+          ini.title = "Inicio " + fmtReloj(sb.inicio);
+          linea.appendChild(ini);
+          if (sb.fin != null) {
+            const fin = document.createElement("b");
+            fin.className = "sb-marca-fin";
+            fin.style.left = b + "%";
+            fin.title = "Fin " + fmtReloj(sb.fin);
+            linea.appendChild(fin);
+          }
+        }
+        if (estado) {
+          if (sb.enviando) estado.textContent = "Enviando el tramo…";
+          else if (sb.inicio != null && sb.fin != null) estado.textContent = "Tramo de " + fmtReloj(sb.inicio) + " a " + fmtReloj(sb.fin);
+          else if (sb.inicio != null) estado.textContent = "Registrando desde " + fmtReloj(sb.inicio);
+          else estado.textContent = "";
+          estado.hidden = !estado.textContent;
+        }
+      }
+      function pintarTipos() {
+        document.querySelectorAll("#sb-tipos [data-cat]").forEach((b) => {
+          b.classList.toggle("elegida", b.dataset.cat === sb.cat);
+        });
+      }
+      function sbCargar() {
+        return devCall("/api/reportar").then(pintarSB).catch(() => {});
+      }
+      function sbAccion(body) {
+        return devCall("/api/reportar", body).then((st) => {
+          pintarSB(st);
+          if (st.pos != null && sb.inicio == null) { /* atras puede mover pos */ }
+          return st;
+        }).catch((err) => {
+          const aviso = $("#sb-aviso");
+          aviso.textContent = err.message || "No se pudo";
+          aviso.hidden = false;
+        });
+      }
+      $("#sb-atras").addEventListener("click", () => sbAccion({ accion: "atras", s: 5 }));
+      $("#sb-inicio").addEventListener("click", () => {
+        const pos = sb.st && sb.st.pos;
+        if (pos == null) { $("#sb-aviso").textContent = "No veo la posición del vídeo."; $("#sb-aviso").hidden = false; return; }
+        sb.inicio = pos; if (sb.fin != null && sb.fin <= sb.inicio) sb.fin = null;
+        $("#sb-rango").textContent = "Inicio " + fmtReloj(sb.inicio) + " · Fin " + fmtReloj(sb.fin);
+        pintarLinea(sb.st);
+      });
+      $("#sb-fin").addEventListener("click", () => {
+        const pos = sb.st && sb.st.pos;
+        if (pos == null) { $("#sb-aviso").textContent = "No veo la posición del vídeo."; $("#sb-aviso").hidden = false; return; }
+        sb.fin = pos;
+        if (sb.inicio == null) sb.inicio = Math.max(0, pos - 1);
+        $("#sb-rango").textContent = "Inicio " + fmtReloj(sb.inicio) + " · Fin " + fmtReloj(sb.fin);
+        pintarLinea(sb.st);
+      });
+      $("#sb-enviar").addEventListener("click", () => {
+        if (sb.inicio == null || sb.fin == null) {
+          $("#sb-aviso").textContent = "Marca el inicio y el fin."; $("#sb-aviso").hidden = false; return;
+        }
+        // 0.99: refrescar el vídeo AHORA y enseñar título + enlace antes de mandar.
+        sbCargar().then((st) => {
+          const nombre = ((st && st.categorias) || (sb.st && sb.st.categorias) || []).find((c) => c.id === sb.cat);
+          const tit = (st && st.titulo) || "";
+          const vid = (st && st.video) || "";
+          const url = (st && st.url_yt) || (vid ? ("https://www.youtube.com/watch?v=" + vid) : "");
+          if (!vid) {
+            $("#sb-aviso").textContent = "No pude asegurar qué vídeo es el que suena. Comprueba YouTube y prueba otra vez.";
+            $("#sb-aviso").hidden = false;
+            return;
+          }
+          const txt = "¿Enviar al vídeo «" + (tit || vid) + "»\n" + url +
+            "\nde " + fmtReloj(sb.inicio) + " a " + fmtReloj(sb.fin) +
+            " como «" + ((nombre && nombre.nombre) || sb.cat) + "» a SponsorBlock?";
+          if (!confirm(txt)) return;
+          const body = { accion: "enviar", inicio: sb.inicio, fin: sb.fin, categoria: sb.cat, confirmar: true };
+          if (st && st.cerca) body.forzar = true;
+          // Mismo id que acabamos de mostrar; el PC lo vuelve a comprobar al enviar.
+          body.video = vid;
+          if (st && st.duracion) body.duracion = st.duracion;
+          sb.enviando = true;
+          pintarLinea(st || sb.st);
+          sbAccion(body).then((res) => {
+            sb.enviando = false;
+            if (res && res.enviado) { sb.inicio = null; sb.fin = null; }
+            if (res) pintarSB(res);
+            else pintarLinea(sb.st);
+            comprobarTrasEnvio(res);
+          }).catch(() => { sb.enviando = false; pintarLinea(sb.st); });
+        });
+      });
+      function sbQuitar(e) {
+        if (!e || !e.puede_quitar) return;
+        if (!confirm("¿Quitar este tramo de la base de SponsorBlock?")) return;
+        const body = { accion: "quitar", confirmar: true };
+        if (e.t != null) body.t = e.t;
+        if (e.video) body.video = e.video;
+        if (e.inicio != null) body.inicio = e.inicio;
+        if (e.fin != null) body.fin = e.fin;
+        if (e.categoria) body.categoria = e.categoria;
+        if (e.uuid) body.uuid = e.uuid;
+        sbAccion(body).then((res) => {
+          if (res && Array.isArray(window.__sbOnline)) {
+            // Tras quitar, refresca la lista online en memoria si la había.
+          }
+          if (res && Array.isArray(res.online)) pintarOnline(res.online, res);
+          else if (res && res.quitado && e.uuid && Array.isArray(window.__sbOnline)) {
+            window.__sbOnline = window.__sbOnline.map((x) => {
+              if (x.uuid !== e.uuid) return x;
+              return Object.assign({}, x, { activo: false, puede_quitar: false, estado_texto: "Ya retirado", estado: "quitado" });
+            });
+            pintarOnline(window.__sbOnline, { revisado: true, aviso_online: res.aviso_online || "" });
+          }
+        });
+      }
+      $("#sb-revisar").addEventListener("click", () => {
+        const btn = $("#sb-revisar");
+        if (btn) { btn.disabled = true; btn.textContent = "Revisando…"; }
+        sbAccion({ accion: "revisar_online" }).then((res) => {
+          if (btn) { btn.disabled = false; btn.textContent = "Revisar base online"; }
+          if (res && Array.isArray(res.online)) {
+            window.__sbOnline = res.online;
+            pintarOnline(res.online, res);
+          }
+        }).catch(() => {
+          if (btn) { btn.disabled = false; btn.textContent = "Revisar base online"; }
+        });
+      });
+      function sbVotar(uuid, tipo) {
+        const ok = tipo === 1 ? "¿Votar a favor de este reporte?" : "¿Votar en contra de este reporte?";
+        if (!confirm(ok)) return;
+        sbAccion({ accion: "votar", uuid, tipo, confirmar: true });
+      }
+      $("#sb-ver").addEventListener("click", (ev) => {
+        const a = ev.currentTarget;
+        const href = a.getAttribute("href") || "";
+        if (href && href !== "#") return;
+        ev.preventDefault();
+        sbAccion({ accion: "ficha" }).then((st) => {
+          const dest = (st && (st.url_nombre || st.url)) || "";
+          if (dest) window.open(dest, "_blank", "noopener,noreferrer");
+        });
+      });
+      $("#sb-nombre-ok").addEventListener("click", () => {
+        const nom = (($("#sb-nombre") && $("#sb-nombre").value) || "").trim();
+        if (!nom) {
+          $("#sb-aviso").textContent = "Escribe un nombre corto.";
+          $("#sb-aviso").hidden = false;
+          return;
+        }
+        sbAccion({ accion: "nombre", nombre: nom });
+      });
+      setInterval(() => { if (document.getElementById("sb-pastilla")) sbCargar(); }, 3000);
+      sbCargar().then(() => sbAccion({ accion: "ficha" }));
+
       $("#sigues").addEventListener("change", (event) => {
         devCall("/api/sigues", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
       });
+      /* 0.70: «Controlar otro PC». Todo por /api/pcapc, solo desde este PC. */
+      let pcData = null;
+      function pcPinta(d) {
+        pcData = d;
+        if (document.activeElement !== $("#pc-permitir")) $("#pc-permitir").checked = !!d.permitir;
+        if (document.activeElement !== $("#pc-tecla") && !quieto($("#pc-tecla").parentElement)) $("#pc-tecla").value = d.tecla || "";
+        const pin = $("#pc-pin");
+        pin.hidden = !d.permitir;
+        // 0.72: IP y PIN seleccionables, cada uno con su «Copiar», y sin repintar si no cambian.
+        pintaLista(pin, d.permitir ? [d.direcciones || [], d.pin || ""] : [], () => {
+          if (!d.permitir) return [];
+          const partes = [document.createTextNode("Para el otro PC:")];
+          const dirs = d.direcciones || [];
+          if (!dirs.length) partes.push(document.createTextNode(" sin red"));
+          dirs.forEach((dir, i) => {
+            if (i) partes.push(document.createTextNode(" o"));
+            partes.push(trozo(dir), botonCopiar(dir, "Copiar la IP:puerto"));
+          });
+          partes.push(document.createTextNode("· PIN"), trozo(d.pin || ""), botonCopiar(d.pin || "", "Copiar el PIN"));
+          return partes;
+        });
+        ponTexto($("#nombre-este"), d.nombre_este || d.nombre_sistema || "—");
+        $("#nombre-este").title = d.nombre_este && d.nombre_sistema ? `PC «${d.nombre_sistema}»` : "";
+        const c = d.control || {};
+        const est = $("#pc-estado");
+        est.classList.toggle("on", c.estado === "controlando");
+        if (c.estado === "controlando") est.textContent = `Controlando «${c.nombre}». ${d.tecla} vuelve a este PC; ${d.emergencia} suelta siempre.`;
+        else if (c.estado === "conectando") est.textContent = "Conectando…";
+        else if (d.recibiendo) est.textContent = `«${d.recibiendo}» está controlando este PC.`;
+        else if (!d.puede_mandar) est.textContent = d.motivo || "Este PC no puede mandar su ratón a otro.";
+        else est.textContent = c.mensaje || (d.pcs.length ? `Pulsa ${d.tecla} para pasar al último PC, o elige uno.` : "Añade otro PC para empezar.");
+        if (d.puede_mandar && d.pcs.length && !d.tecla_ok && c.estado === "libre") est.textContent += ` (Ojo: otro programa usa ${d.tecla}; cámbiala en Configuración.)`;
+        pintaDispositivos();
+        if (document.activeElement !== $("#pc-porta")) $("#pc-porta").checked = d.portapapeles !== false;
+        if (document.activeElement !== $("#pc-suave")) $("#pc-suave").checked = d.suavizar !== false;
+        pintaMapa(d);
+        if (document.activeElement !== $("#pc-compartir")) $("#pc-compartir").checked = d.compartir_notas !== false;
+        pintaFluidez(d.fluidez || {});
+        $("#pc-falta").hidden = !d.falta;
+        ponTexto($("#pc-falta-txt"), d.falta || "");
+        $("#pc-arreglar").hidden = !d.arreglable;
+        $("#pc-diag").hidden = !d.diagnostico;
+        ponTexto($("#pc-diag"), d.diagnostico ? "Método: " + d.diagnostico : "");
+        const par = d.emparejar || {};
+        const parTxt = par.estado && par.estado !== "nada" ? par.mensaje || "" : "";
+        // 0.72: la huella del emparejamiento se puede copiar para compararla en el otro PC.
+        pintaLista($("#pc-par"), [parTxt, par.estado === "esperando" ? par.fp || "" : ""], () => {
+          const out = [document.createTextNode(parTxt)];
+          if (par.estado === "esperando" && par.fp) out.push(document.createTextNode(" "), botonCopiar(par.fp, "Copiar la huella"));
+          return out;
+        });
+      }
+      /* 0.74: «Probar fluidez»: estado y veredicto vienen en /api/pcapc (se repinta cada 1,5 s). */
+      function fluidezTexto(f) {
+        if (!f || !f.estado || f.estado === "nada") return "";
+        return f.texto || "";
+      }
+      function pintaFluidez(f) {
+        const caja = $("#pc-fluidez");
+        const txt = fluidezTexto(f);
+        caja.hidden = !txt;
+        caja.classList.toggle("bien", f.nivel === "bien");
+        caja.classList.toggle("mal", f.nivel === "mal");
+        ponTexto($("#pc-fluidez-txt"), txt + (f.estado === "hecho" && f.hora ? ` (${f.hora})` : ""));
+        const enCurso = ["reloj", "esperando", "midiendo"].includes(f.estado);
+        $("#pc-fluidez-ok").disabled = enCurso;
+        $("#pc-fluidez-ok").textContent = enCurso ? "Midiendo…" : "Probar fluidez";
+        pintaLista($("#pc-fluidez-consejos"), f.consejos || [], () => (f.consejos || []).map((c) => { const li = document.createElement("li"); li.textContent = c; return li; }));
+        pintaLista($("#pc-fluidez-datos"), f.datos || [], () => (f.datos || []).map((c) => { const li = document.createElement("li"); li.textContent = c; return li; }));
+        $("#pc-fluidez-mas").hidden = !(f.datos || []).length;
+      }
+      async function pcCall(paso, body) {
+        try { pcPinta(await devCall("/api/pcapc/" + paso, body || {})); }
+        catch (err) { $("#pc-par").textContent = err.message; $("#pc-par").dataset.firma = ""; }
+      }
+      async function watchPc() {
+        try { pcPinta(await devCall("/api/pcapc")); } catch (_err) {}
+      }
+      $("#pc-permitir").addEventListener("change", (event) => pcCall("permitir", { on: event.target.checked }));
+      $("#pc-tecla-ok").addEventListener("click", () => pcCall("tecla", { tecla: $("#pc-tecla").value }));
+      $("#pc-porta").addEventListener("change", (event) => pcCall("portapapeles", { on: event.target.checked }));
+      $("#pc-suave").addEventListener("change", (event) => pcCall("suavizar", { on: event.target.checked }));
+      $("#pc-borde").addEventListener("change", (event) => pcCall("borde", { on: event.target.checked }));
+      $("#pc-avisos").addEventListener("change", (event) => pcCall("avisos", { on: event.target.checked }));
+
+      const LADOS_TXT = {izquierda: "a la izquierda", derecha: "a la derecha", arriba: "arriba", abajo: "abajo"};
+      function pintaMapa(d) {
+        const b = d.borde || {};
+        const hayPcs = (d.pcs || []).length > 0;
+        const caja = $("#pc-mapa");
+        caja.hidden = !hayPcs;
+        const chk = $("#pc-borde");
+        if (document.activeElement !== chk) {
+          chk.checked = !!b.on;
+          chk.disabled = !b.puede;
+        }
+        const av = $("#pc-avisos");
+        if (av && document.activeElement !== av) av.checked = !!d.avisos_salto;
+        $("#pc-borde-aviso").textContent = b.aviso || "";
+        if (!hayPcs) return;
+        const svg = $("#pc-mapa-svg");
+        const este = (b.este && b.este.pantallas) || [];
+        const otros = b.pcs || [];
+        const sueltos = b.sueltos || [];
+        const todos = este.map((p) => ({...p, _k: "este", _pri: !!p.primary}))
+          .concat(otros.flatMap((pc) => (pc.pantallas || []).map((p) => ({...p, _k: "otro", _n: pc.nombre, _id: pc.id}))));
+        if (!todos.length && !este.length) {
+          svg.innerHTML = "";
+          pintaLados(b, d);
+          return;
+        }
+        const xs = todos.flatMap((p) => [p.x, p.x + p.w]);
+        const ys = todos.flatMap((p) => [p.y, p.y + p.h]);
+        const x1 = Math.min(...xs), y1 = Math.min(...ys), x2 = Math.max(...xs), y2 = Math.max(...ys);
+        const pad = 24;
+        const bw = Math.max(1, x2 - x1), bh = Math.max(1, y2 - y1);
+        const vw = 400, vh = Math.max(140, Math.round(400 * (bh + pad * 2) / (bw + pad * 2)));
+        const sx = (vw - pad * 2) / bw, sy = (vh - pad * 2) / bh;
+        const k = Math.min(sx, sy);
+        const ox = pad + (vw - pad * 2 - bw * k) / 2, oy = pad + (vh - pad * 2 - bh * k) / 2;
+        const tx = (x) => ox + (x - x1) * k, ty = (y) => oy + (y - y1) * k;
+        svg.setAttribute("viewBox", `0 0 ${vw} ${vh}`);
+                const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+        let out = "";
+        for (const p of este) {
+          out += `<rect class="pantalla este${p.primary ? " pri" : ""}" x="${tx(p.x)}" y="${ty(p.y)}" width="${Math.max(8, p.w * k)}" height="${Math.max(8, p.h * k)}" rx="6"/>`;
+        }
+        if (este.length) {
+          out += `<text class="nombre" x="${tx(este[0].x) + 8}" y="${ty(este[0].y) + 16}">${esc((b.este && b.este.nombre) || "Este PC")}</text>`;
+        }
+        for (const pc of otros) {
+          for (const p of (pc.pantallas || [])) {
+            out += `<rect class="pantalla otro" data-id="${esc(pc.id)}" x="${tx(p.x)}" y="${ty(p.y)}" width="${Math.max(8, p.w * k)}" height="${Math.max(8, p.h * k)}" rx="6"/>`;
+          }
+          const p0 = (pc.pantallas || [])[0];
+          if (p0) out += `<text class="nombre" x="${tx(p0.x) + 8}" y="${ty(p0.y) + 16}">${esc(pc.nombre)}</text>`;
+        }
+        for (const c of (b.costuras || [])) {
+          out += `<line class="costura" x1="${tx(c.x1)}" y1="${ty(c.y1)}" x2="${tx(c.x2)}" y2="${ty(c.y2)}" />`;
+          const mx = (tx(c.x1) + tx(c.x2)) / 2, my = (ty(c.y1) + ty(c.y2)) / 2;
+          const etiqueta = "aquí cambia";
+          const dy = c.lado === "abajo" ? 14 : -8;
+          out += `<text class="etiqueta" x="${mx}" y="${my + dy}" text-anchor="middle">${etiqueta}</text>`;
+        }
+        svg.innerHTML = out;
+        pintaLados(b, d);
+      }
+      function pintaLados(b, d) {
+        const caja = $("#pc-mapa-lados");
+        const pcs = d.pcs || [];
+        if (!pcs.length) { caja.innerHTML = ""; return; }
+        caja.innerHTML = "";
+        for (const pc of pcs) {
+          const puesto = (b.pcs || []).find((x) => x.id === pc.id);
+          const lab = document.createElement("span");
+          lab.textContent = (pc.nombre || pc.host) + ":";
+          lab.style.alignSelf = "center";
+          lab.style.fontSize = "12px";
+          const sel = document.createElement("select");
+          sel.className = "pc-campo";
+          sel.setAttribute("aria-label", "Colocar " + (pc.nombre || pc.host));
+          for (const [v, t] of [["", "sin colocar"], ["izquierda", "a la izquierda"], ["derecha", "a la derecha"], ["arriba", "arriba"], ["abajo", "abajo"]]) {
+            const o = document.createElement("option");
+            o.value = v; o.textContent = t;
+            if ((puesto ? puesto.lado : "") === v) o.selected = true;
+            sel.appendChild(o);
+          }
+          sel.addEventListener("change", () => pcCall("mapa", { id: pc.id, lado: sel.value }));
+          caja.appendChild(lab);
+          caja.appendChild(sel);
+        }
+      }
+      $("#pc-compartir").addEventListener("change", (event) => pcCall("compartir", { on: event.target.checked }));
+      $("#pc-fluidez-ok").addEventListener("click", () => pcCall("fluidez", {}));
+      $("#pc-arreglar").addEventListener("click", async () => {
+        try {
+          const r = await devCall("/api/pcapc/arreglar", {});
+          pcPinta(r);
+          $("#pc-par").textContent = (r.arreglo || {}).mensaje || "";
+          $("#pc-par").dataset.firma = "";
+        } catch (err) { $("#pc-par").textContent = err.message; $("#pc-par").dataset.firma = ""; }
+      });
+      $("#nombre-este-ok").addEventListener("click", () => {
+        const d = pcData || {};
+        renombrar(d.nombre_sistema, d.nombre_este, (nombre) => devCall("/api/nombre", { este: true, nombre }).then(watchPc));
+      });
+      $("#pc-anadir").addEventListener("click", () => {
+        $("#pc-par").textContent = "Conectando con el otro PC…";
+        $("#pc-par").dataset.firma = "";
+        pcCall("anadir", { destino: $("#pc-destino").value, pin: $("#pc-codigo").value }).then(() => { $("#pc-codigo").value = ""; });
+      });
+      $("#pc-codigo").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#pc-anadir").click(); });
+      watchPc();
+      setInterval(() => { if (!document.hidden) watchPc(); }, 1500);
+      /* 0.76: el «Añadir otro PC» de la bandeja abre /mesa#pc-anadir-caja: se despliega y va al campo. */
+      function abrirAnadir() {
+        if (location.hash !== "#pc-anadir-caja") return;
+        $("#pc-anadir-caja").open = true;
+        $("#pc-anadir-caja").scrollIntoView({ block: "center" });
+        $("#pc-destino").focus();
+      }
+      window.addEventListener("hashchange", abrirAnadir);
+      abrirAnadir();
       $("#recordar").addEventListener("change", (event) => {
         devCall("/api/recordar", { on: event.target.checked }).then(watchConn).catch(() => watchConn());
       });
@@ -622,7 +1903,7 @@
           + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
         const tipo = document.createElement("span");
         tipo.className = `tipo ${e.tipo}`;
-        tipo.textContent = e.tipo === "patrocinio" ? "Patrocinio" : "Anuncio";
+        tipo.textContent = e.tipo === "patrocinio" ? (CAT_CORTO[e.cat] || "Patrocinio") : "Anuncio";
         const vid = document.createElement("span");
         vid.className = "vid";
         const nombre = e.titulo || (e.video ? `Vídeo ${e.video}` : "Vídeo de YouTube");
@@ -651,7 +1932,7 @@
       function histPinta(data) {
         $("#hist-total").textContent = histTotal(data);
         const lista = $("#hist-lista");
-        lista.replaceChildren(...(data.entradas || []).map(histFila));
+        pintaLista(lista, data.entradas || [], () => (data.entradas || []).map(histFila));
         $("#hist-vacio").hidden = (data.entradas || []).length > 0;
       }
       async function histCarga() {
@@ -670,7 +1951,6 @@
       histCarga();
       setInterval(() => { if (!document.hidden) histCarga(); }, 5000);
       setInterval(() => { if (!document.hidden) watchLink(); }, 2000);
-      setInterval(() => { if (!document.hidden) watchClipboard(); }, 2000);
 
       (() => {
         let want = new URLSearchParams(location.hash.slice(1)).get("pastilla");
@@ -681,6 +1961,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.67"></script>
+    <script src="/logo.js?v=0.101"></script>
   </body>
 </html>

@@ -126,10 +126,10 @@ class Post(Base):
 
 class Ui(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.67")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.67")
-        self.assertIn('android:versionName="2"', APK)
-        self.assertIn('android:versionCode="65"', APK)
+        self.assertEqual(lazo.VERSION, "0.101")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.101")
+        self.assertIn('android:versionName="4"', APK)
+        self.assertIn('android:versionCode="67"', APK)
 
     def test_boton(self):
         self.assertIn('id="clip-to-pc"', HTML)

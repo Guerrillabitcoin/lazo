@@ -12,6 +12,7 @@ import platform
 import secrets
 import shutil
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -34,6 +35,13 @@ _history_loaded = False
 _clip_seq = 0
 _CLIP_LIMIT = 40
 _CLIP_CHARS = 8000
+# 0.76: historial y notas compartidos entre PCs (sincro.py). Borrados que viajan («lápidas»): id →
+# hora del borrado; «vaciado»: todo lo anterior a esa hora está borrado (botón «Borrar todo»).
+_borrados: dict[str, float] = {}
+_vaciado = 0.0
+_MAX_BORRADOS = 500
+_DIAS_BORRADOS = 60
+CLIP_CAMBIO: list[Any] = []  # se llama (sin argumentos, rápido) cuando cambian las notas
 
 
 class ControlError(Exception):
@@ -75,6 +83,15 @@ def _input():
     global _mouse, _keyboard
     if _mouse is not None and _keyboard is not None:
         return _mouse, _keyboard
+    if SYSTEM == "Linux":
+        try:
+            import ydo  # 0.68: Wayland con ydotool (clic, rueda, teclas, texto)
+
+            if ydo.usable():
+                _mouse, _keyboard = ydo.Raton(), ydo.Teclado()
+                return _mouse, _keyboard
+        except Exception:  # noqa: BLE001 (sin ydotool: pynput como siempre)
+            pass
     try:
         from pynput.keyboard import Controller as KeyController
         from pynput.mouse import Controller as MouseController
@@ -88,7 +105,9 @@ def _input():
 
 
 def _button(name: str):
-    _input()
+    mouse, _keyboard = _input()
+    if type(mouse).__module__ == "ydo":  # 0.68: ydotool entiende el nombre
+        return name if name in ("left", "right", "middle") else "left"
     from pynput.mouse import Button
 
     if name == "right":
@@ -130,12 +149,14 @@ def set_move_hook(fn) -> None:
     _move_hook = fn
 
 
-def backend_for(system: str, display: str | None, wayland: str | None) -> str:
+def backend_for(system: str, display: str | None, wayland: str | None, ydotool_ready: bool = False) -> str:
     if system == "Windows":
         return "sendinput"
     if system == "Darwin":
         return "cgevent"
     if system == "Linux":
+        if wayland and ydotool_ready:  # 0.68: en Wayland, XWayland no mueve el ratón de verdad
+            return "ydotool"
         if display:
             return "xtest"
         if wayland:
@@ -783,8 +804,9 @@ _BASE = {"correccion_pasos": 0, "mezcla_ms": 0, "interpolacion": False, "colchon
          "pred_max_ms": 150, "pred_frenado_ms": 90, "subpixel": False, "cola_max_ms": 150,
          "reciente_primero": False, "alta_resolucion": True, "tasa_envio": 60}
 PRESETS: dict[str, dict[str, Any]] = {
+    # 0.72: el de serie ya no predice (lo pidió el dueño); el resto de la fluidez sigue encendida.
     "equilibrado": {**_BASE, "correccion_pasos": 3, "mezcla_ms": 30, "interpolacion": True,
-                    "colchon_min_ms": 15, "colchon_max_ms": 40, "subpixel": True, "prediccion": True},
+                    "colchon_min_ms": 15, "colchon_max_ms": 40, "subpixel": True, "prediccion": False},
     "fluidez": {**_BASE, "correccion_pasos": 4, "mezcla_ms": 50, "interpolacion": True,
                 "colchon_min_ms": 25, "colchon_max_ms": 60, "frecuencia_hz": 250, "subpixel": True, "cola_max_ms": 200, "prediccion": True},
     "retraso": {**_BASE, "correccion_pasos": 2, "colchon_min_ms": 10, "colchon_max_ms": 20,
@@ -868,7 +890,7 @@ def set_smoothing(on) -> dict:
 def _dispatch_move(dx: int, dy: int) -> None:
     import os
 
-    kind = backend_for(SYSTEM, os.environ.get("DISPLAY"), os.environ.get("WAYLAND_DISPLAY"))
+    kind = backend_for(SYSTEM, os.environ.get("DISPLAY"), os.environ.get("WAYLAND_DISPLAY"), _ydotool_ready())
     if kind == "sendinput" and _win_move(dx, dy):
         return
     if kind == "cgevent" and _mac_move(dx, dy):
@@ -939,7 +961,14 @@ def _linux_xtest(dx: int, dy: int) -> bool:
         if _x_bundle is None:
             x11 = ctypes.CDLL("libX11.so.6")
             xtst = ctypes.CDLL("libXtst.so.6")
+            try:
+                import borde
+                borde.asegurar_hilos_x11(x11)
+            except Exception:  # noqa: BLE001
+                pass
             x11.XOpenDisplay.restype = ctypes.c_void_p
+            x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
             disp = x11.XOpenDisplay(None)
             if not disp:
                 _x_failed = True
@@ -1158,6 +1187,29 @@ def _display_ok() -> bool:
     import os
 
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def _wayland() -> bool:
+    import os
+
+    return os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
+
+
+def mando_silencio(vol: dict) -> bool | None:
+    import mando
+
+    return mando.es_silencio(str(vol.get("boton") or ""))
+
+
+def _ydotool_ready() -> bool:
+    if SYSTEM != "Linux":
+        return False
+    try:
+        import ydo
+
+        return ydo.usable()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _ydotool(args: list[str]) -> None:
@@ -2225,31 +2277,173 @@ def _yt_words(title: str) -> set[str]:
     return {w for w in re.findall(r"\w+", clean) if len(w) > 2}
 
 
-def pick_youtube(rows: list[dict[str, str]], memory: dict[str, Any] | None = None) -> dict[str, str] | None:
-    """Elige la ventana de YouTube: primero la recordada (mismo id, aunque haya cambiado
-    de vídeo), luego la de título más parecido al recordado y, si no, la primera."""
+def _yt_tubes(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [r for r in rows if "youtube" in str(r.get("title", "")).lower()
+            and "youtube music" not in str(r.get("title", "")).lower()]
+
+
+def _yt_browser_sessions(sesiones: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    import medios
+
+    return [x for x in (sesiones or []) if isinstance(x, dict)
+            and any(b in str(x.get("app", "")).lower() for b in medios.BROWSERS)]
+
+
+def _yt_norm(text: str) -> str:
+    """Para casar títulos: sin mayúsculas, emojis, «?» ni caracteres rotos (hasta 0.77
+    medios.ps1 no escribía en UTF-8 y «🔴» llegaba como «??»), espacios juntos."""
+    out = "".join(c for c in str(text).lower() if ord(c) <= 0xFFFF and c not in "?\ufffd" and not 0xD800 <= ord(c) <= 0xDFFF)
+    return " ".join(out.split())
+
+
+def _yt_session_of(row: dict[str, Any], sesiones: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """La sesión multimedia (Windows SMTC / Linux MPRIS) cuyo título va en el de la ventana."""
+    low = _yt_norm(str(row.get("title", "")))
+    for x in sesiones:
+        t = _yt_norm(str(x.get("title") or ""))
+        if len(t) >= 3 and t in low:
+            return x
+    return None
+
+
+def _yt_playing(x: dict[str, Any] | None) -> bool:
+    return bool(x) and str(x.get("status") or "").lower() == "playing"
+
+
+def elegir_youtube(rows: list[dict[str, Any]], sesiones: list[dict[str, Any]] | None = None,
+                   memory: dict[str, Any] | None = None) -> tuple[dict[str, Any] | None, str]:
+    """0.78: a qué YouTube van las órdenes del móvil, sin traer nada delante. Devuelve (fila, motivo).
+
+    1. «unica»: si solo hay una ventana de YouTube, esa.
+    2. «sonando»: si una está reproduciendo (sesión multimedia en «Playing»), esa.
+    3. «activa»: la que está delante ahora. «recordada»: la última que estuvo delante o que se
+       mandó (mismo id aunque cambie de vídeo, o el título más parecido). «primera»: como antes.
+       0.96: activa va antes que recordada para no reportar el vídeo de otra ventana.
+    4. «fondo»: ninguna ventana enseña YouTube en el título (pestaña de fondo, otra pestaña
+       delante): la sesión multimedia del navegador que suena o la del último vídeo que se vio.
+       Esa fila no tiene id de ventana: solo vale para lo que va por los controles multimedia.
+    """
     memory = _YT_MEM if memory is None else memory
-    tubes = [r for r in rows if "youtube" in r["title"].lower() and "youtube music" not in r["title"].lower()]
+    ses = _yt_browser_sessions(sesiones)
+    tubes = _yt_tubes(rows)
+    recordada = None
     if memory.get("id"):
         same = next((r for r in rows if str(r.get("id")) == str(memory["id"])), None)
         if same is not None and (same in tubes or memory.get("title") and _yt_words(same["title"]) & _yt_words(memory["title"])):
-            return same
-    if not tubes:
-        return None
-    if memory.get("title") and len(tubes) > 1:
-        want = _yt_words(memory["title"])
-        best = max(tubes, key=lambda r: len(_yt_words(r["title"]) & want))
-        if _yt_words(best["title"]) & want:
-            return best
-    return tubes[0]
+            recordada = same
+    cands = list(tubes)
+    if recordada is not None and recordada not in cands:
+        cands.append(recordada)
+    if len(cands) == 1:
+        return cands[0], "unica"
+    if cands:
+        sonando = [r for r in cands if _yt_playing(_yt_session_of(r, ses))]
+        if len(sonando) == 1:
+            return sonando[0], "sonando"
+        pool = sonando or cands
+        # 0.96: la visible gana a la recordada. Si el Panel está delante ninguna
+        # YouTube está ACTIVE; entonces sigue la recordada / la primera del grupo.
+        # Nunca preferir una ventana en silencio solo por ser la recordada cuando
+        # otra está delante.
+        activa = next((r for r in pool if r.get("active")), None)
+        if activa is not None:
+            return activa, "activa"
+        if recordada is not None and recordada in pool:
+            return recordada, "recordada"
+        if memory.get("title"):
+            want = _yt_words(memory["title"])
+            best = max(pool, key=lambda r: len(_yt_words(r["title"]) & want))
+            if _yt_words(best["title"]) & want:
+                return best, "recordada"
+        return pool[0], "primera"
+    # Sin ventana con YouTube en el título: ¿una pestaña de fondo que sigue en el navegador?
+    libres = [x for x in ses if not any(_yt_session_of(r, [x]) for r in rows) and str(x.get("title") or "").strip()]
+    want = _yt_words(str(memory.get("title") or ""))
+    elegida = next((x for x in libres if want and _yt_words(str(x["title"])) & want), None)
+    if elegida is None:
+        elegida = next((x for x in libres if _yt_playing(x)), None)
+    if elegida is None:
+        return None, ""
+    titulo = str(elegida["title"])[:160]
+    return {"id": "", "title": f"{titulo} - YouTube", "process": str(elegida.get("app", "")), "fondo": True}, "fondo"
+
+
+def pick_youtube(rows: list[dict[str, str]], memory: dict[str, Any] | None = None) -> dict[str, str] | None:
+    """Elige la ventana de YouTube: primero la recordada (mismo id, aunque haya cambiado
+    de vídeo), luego la de título más parecido al recordado y, si no, la primera.
+    0.78: es elegir_youtube sin datos de lo que suena."""
+    row, _why = elegir_youtube(rows, [], memory)
+    return None if row is not None and row.get("fondo") else row
+
+
+# «disco»: en las pruebas no se toca el ajustes.json de verdad (test_v078 lo activa en una carpeta temporal).
+_YT_MEM_GUARDADA = {"cargada": False, "id": "", "title": "",
+                    "disco": "unittest" not in sys.modules and "pytest" not in sys.modules}
+
+
+def _yt_mem_file() -> Any:
+    import recordar
+
+    return recordar.data_dir() / "ajustes.json"
+
+
+def _yt_mem_load() -> None:
+    """0.78: la última ventana de YouTube sobrevive a reiniciar LaZoo (si el navegador sigue
+    abierto, la ventana conserva su id). Se guarda en ajustes.json, clave «youtube_ultima»."""
+    if _YT_MEM_GUARDADA["cargada"] or not _YT_MEM_GUARDADA["disco"]:
+        return
+    _YT_MEM_GUARDADA["cargada"] = True
+    try:
+        data = json.loads(_yt_mem_file().read_text(encoding="utf-8"))
+        last = data.get("youtube_ultima") if isinstance(data, dict) else None
+        if isinstance(last, dict) and not _YT_MEM.get("id") and not _YT_MEM.get("title"):
+            _YT_MEM["id"] = str(last.get("id") or "")[:24]
+            _YT_MEM["title"] = str(last.get("title") or "")[:180]
+            _YT_MEM_GUARDADA.update(id=_YT_MEM["id"], title=_YT_MEM["title"])
+    except (OSError, ValueError):
+        pass
+
+
+def _yt_mem_save() -> None:
+    """Solo escribe si cambió la ventana o el vídeo (no en cada sondeo del móvil)."""
+    if not _YT_MEM_GUARDADA["disco"]:
+        return
+    if (_YT_MEM.get("id"), _YT_MEM.get("title")) == (_YT_MEM_GUARDADA["id"], _YT_MEM_GUARDADA["title"]):
+        return
+    _YT_MEM_GUARDADA.update(id=_YT_MEM.get("id", ""), title=_YT_MEM.get("title", ""))
+    try:
+        import sigues
+
+        path = _yt_mem_file()
+        with sigues._SAVE_LOCK:
+            data: dict[str, Any] = {}
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    data = {}
+            except (OSError, ValueError):
+                data = {}
+            data["youtube_ultima"] = {"id": _YT_MEM.get("id", ""), "title": _YT_MEM.get("title", "")}
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(f"{path.name}.{os.getpid()}.yt.tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, path)
+    except Exception:  # noqa: BLE001 (sin disco: solo en memoria)
+        pass
 
 
 def remember_youtube(row: dict[str, str], speed: float | None = None) -> None:
+    if row.get("fondo"):
+        # Pestaña de fondo: se recuerda el vídeo, no la ventana (no se sabe cuál es).
+        _YT_MEM["title"], _YT_MEM["at"] = row.get("title", ""), time.time()
+        _yt_mem_save()
+        return
     if str(row.get("id")) != str(_YT_MEM.get("id")):
         _YT_MEM["speed"] = None  # otra ventana: su velocidad no la sabemos
     _YT_MEM["id"], _YT_MEM["title"], _YT_MEM["at"] = str(row.get("id", "")), row.get("title", ""), time.time()
     if speed is not None:
         _YT_MEM["speed"] = speed
+    _yt_mem_save()
 
 
 def youtube(action: str, extra: dict | None = None) -> dict[str, Any]:
@@ -2297,10 +2491,11 @@ def youtube(action: str, extra: dict | None = None) -> dict[str, Any]:
             raise ControlError("No veo YouTube. Ábrelo en el navegador de este PC.")
     state = _yt_state(row)
     if action == "status":
-        real = _win_is_fullscreen(row["id"])
+        real = _win_is_fullscreen(row["id"]) if str(row.get("id") or "").isdigit() else None
         if real is not None:
             _yt["full"] = real
-        out = {"detail": "", "title": row["title"], "level": _levels["youtube"], "full": _yt["full"], **state}
+        out = {"detail": "", "title": row["title"], "level": _levels["youtube"], "full": _yt["full"],
+               "motivo": row.get("motivo", ""), "fondo": bool(row.get("fondo")), **state}
         vol = _yt_real_volume(row)
         if vol:
             out.update(level=vol["level"], muted=vol["muted"], vol_real=True)
@@ -2330,11 +2525,26 @@ def youtube(action: str, extra: dict | None = None) -> dict[str, Any]:
             # 0.63: durante un anuncio, la flecha primero intenta «Saltar» (sin teclas ni foco).
             if _skip_ad_now():
                 return {"detail": "Anuncio saltado", "title": row["title"], "level": _levels["youtube"], **state}
-    if not _focus_for_keys(row["id"]):
-        raise ControlError("No pude poner YouTube delante. Toca su ventana en el PC una vez.")
-    time.sleep(0.18)
-    with _lock:
-        _yt_keys(keys)
+    hecho = False
+    via = ""
+    quien = {"Al inicio del vídeo": "restart", "Vídeo anterior": "history_back"}.get(detail, action) if action == "prev" else action
+    if SYSTEM == "Windows":
+        # 0.78: primero sin teclas ni foco (controles multimedia y botones por accesibilidad).
+        via = _youtube_windows_sin_foco(action, quien, row)
+        hecho = bool(via)
+    if SYSTEM == "Linux":
+        hecho = _youtube_linux(action, quien, row)
+        via = "sin foco" if hecho else ""
+        if not hecho and _wayland() and action in ("subs_up", "subs_down"):
+            raise ControlError("En Linux con Wayland el tamaño de los subtítulos aún no va: cámbialo en los ajustes de YouTube.")
+    if not hecho:
+        _yt_need_window(row)
+        if not _focus_for_keys(row["id"]):
+            raise ControlError("No pude poner YouTube delante. Toca su ventana en el PC una vez.")
+        time.sleep(0.18)
+        with _lock:
+            _yt_keys(keys)
+        via = "teclas"
     if action == "play":
         if state.get("playing") is not None:
             state["playing"] = not state["playing"]
@@ -2343,11 +2553,56 @@ def youtube(action: str, extra: dict | None = None) -> dict[str, Any]:
     if action in ("next", "prev") and detail != "Al inicio del vídeo":
         _yt["since"] = time.time()
         _yt["playing"] = True
-    if action == "volup":
+    if via == "volumen":
+        pass  # 0.78: el nivel ya es el real del reproductor
+    elif action == "volup":
         _levels["youtube"] = min(100, _levels["youtube"] + 5)
     elif action == "voldown":
         _levels["youtube"] = max(0, _levels["youtube"] - 5)
-    return {"detail": detail, "title": row["title"], "level": _levels["youtube"], **state}
+    return {"detail": detail, "title": row["title"], "level": _levels["youtube"], "via": via,
+            "motivo": row.get("motivo", ""), "fondo": bool(row.get("fondo")), **state}
+
+
+# 0.78: qué va sin foco en Windows. Controles multimedia del sistema (la sesión del navegador,
+# vale aunque YouTube esté detrás, minimizado o en una pestaña de fondo) y, con la ventana
+# conocida, los botones del reproductor por accesibilidad (sin ratón ni foco).
+YT_SMTC = {"play": ("toggle", 0.0), "next": ("next", 0.0), "restart": ("pos", 0.0),
+           "history_back": ("prev", 0.0), "back": ("rel", -10.0), "forward": ("rel", 10.0)}
+YT_BOTON = {"play": "(k)", "next": "(shift+n)", "mute": "(m)", "captions": "(c)", "theater": "(t)"}
+
+
+def _youtube_windows_sin_foco(action: str, quien: str, row: dict[str, Any]) -> str:
+    """"" si no se pudo (y entonces van las teclas de siempre, trayendo la ventana delante)."""
+    try:
+        import mando
+
+        m = mando.MANDO
+        if not m.available():
+            return ""
+        if quien in YT_SMTC:
+            accion, seg = YT_SMTC[quien]
+            if m.smtc(row["title"], accion, seg):
+                return "multimedia"
+        hwnd = str(row.get("id") or "")
+        if not hwnd.isdigit():
+            return ""
+        if quien in YT_BOTON and m.boton(hwnd, YT_BOTON[quien]):
+            return "accesibilidad"
+        if action in ("volup", "voldown"):
+            actual = (m.volumen(hwnd, fresco=True) or {}).get("level", _levels["youtube"])
+            vol = m.fijar_volumen(hwnd, actual + (5 if action == "volup" else -5))
+            if vol:
+                _levels["youtube"] = vol["level"]
+                return "volumen"
+    except Exception:  # noqa: BLE001 (sin PowerShell/UIA: teclas como antes)
+        return ""
+    return ""
+
+
+def _yt_need_window(row: dict[str, Any]) -> None:
+    """Las teclas necesitan una ventana. Una pestaña de fondo no la tiene: se avisa sin tocar nada."""
+    if row.get("fondo") or not str(row.get("id") or "").strip():
+        raise ControlError("YouTube está en una pestaña de fondo: para esto pon su pestaña delante una vez.")
 
 
 _yt: dict[str, Any] = {"title": "", "since": 0.0, "restart": 0.0, "playing": None, "full": False}
@@ -2408,8 +2663,15 @@ def _youtube_fullscreen() -> dict[str, Any]:
         row = _find_youtube_unlocked()
         if row is None:
             raise ControlError("No veo YouTube. Ábrelo en el navegador de este PC.")
-    real = _win_is_fullscreen(row["id"])
+    real = _win_is_fullscreen(row["id"]) if str(row.get("id") or "").isdigit() else None
     is_full = _yt["full"] if real is None else real
+    lin = _linux_yt() if SYSTEM == "Linux" else None
+    if lin is not None and lin.boton("f"):  # 0.68: el botón del reproductor, sin teclas
+        _yt["full"] = not is_full
+        return {"detail": "Pantalla completa" if _yt["full"] else "Salir de pantalla completa",
+                "title": row["title"], "level": _levels["youtube"], "full": _yt["full"]}
+    # Pantalla completa es de la ventana: aquí sí hace falta traerla delante (siempre fue así).
+    _yt_need_window(row)
     if not _focus_for_keys(row["id"]):
         raise ControlError("No pude poner YouTube delante. Toca su ventana en el PC una vez.")
     time.sleep(0.18)
@@ -2456,6 +2718,8 @@ def _known_speed(row: dict[str, str]) -> float | None:
 def _yt_real_volume(row: dict[str, str], fresh: bool = False) -> dict[str, Any] | None:
     """0.65: volumen y silencio REALES del reproductor de YouTube (mando.py, solo Windows).
     Si se leen, LaZoo los toma como punto de partida para las flechas de volumen."""
+    if row.get("fondo") or not str(row.get("id") or ""):
+        return None  # 0.78: pestaña de fondo: no hay reproductor a la vista
     try:
         import mando
 
@@ -2521,7 +2785,10 @@ def _youtube_speed(raw: object) -> dict[str, Any]:
     if current is None and str(_YT_MEM.get("id")) == str(row["id"]):
         current = _YT_MEM.get("speed")
     taps, reset = youtube_speed_plan(current, rate)
+    if taps and SYSTEM == "Linux" and _wayland():
+        raise ControlError("En Linux con Wayland la velocidad aún no va desde el móvil: cámbiala en los ajustes de YouTube.")
     if taps:
+        _yt_need_window(row)
         if not _focus_for_keys(row["id"]):
             raise ControlError("No pude poner YouTube delante. Toca su ventana en el PC una vez.")
         time.sleep(0.16)
@@ -2597,11 +2864,31 @@ def _youtube_volume(level: int) -> dict[str, Any]:
         row = _find_youtube_unlocked()
         if row is None:
             raise ControlError("No veo YouTube. Ábrelo en el navegador de este PC.")
+    lin = _linux_yt() if SYSTEM == "Linux" else None
+    if lin is not None:  # 0.68: en Linux, el deslizador del reproductor exacto
+        vol = lin.fijar_volumen(level)
+        if vol and vol.get("hay"):
+            _levels["youtube"] = vol["nivel"]
+            return {"detail": "YouTube", "title": row["title"], "level": vol["nivel"], "vol_real": True,
+                    "muted": mando_silencio(vol)}
+    if SYSTEM == "Windows" and str(row.get("id") or "").isdigit():
+        # 0.78: el deslizador del reproductor por accesibilidad, sin teclas ni foco.
+        try:
+            import mando
+
+            vol = mando.MANDO.fijar_volumen(str(row["id"]), level) if mando.MANDO.available() else None
+        except Exception:  # noqa: BLE001
+            vol = None
+        if vol:
+            _levels["youtube"] = vol["level"]
+            return {"detail": "YouTube", "title": row["title"], "level": vol["level"], "vol_real": True,
+                    "muted": vol.get("muted"), "via": "volumen"}
     real = _yt_real_volume(row, fresh=True)  # 0.65: desde el volumen de verdad, si se puede leer
     steps = int(round((level - _levels["youtube"]) / 5))
     steps = max(-20, min(20, steps))
     with _lock:
         if steps:
+            _yt_need_window(row)
             if not _focus_for_keys(row["id"]):
                 raise ControlError("No pude poner YouTube delante. Toca su ventana en el PC una vez.")
     if steps:
@@ -2662,6 +2949,7 @@ def _youtube_seek(raw: object) -> dict[str, Any]:
         keys = mando.teclas(mando.plan_teclas(state.get("pos") if state.get("real") else None, length, to))
         if not keys:
             raise ControlError("No sé cuánto dura el vídeo: usa −10 s y +10 s.")
+        _yt_need_window(row)
         if not _focus_for_keys(row["id"]):
             raise ControlError("No pude poner YouTube delante. Toca su ventana en el PC una vez.")
         time.sleep(0.18)
@@ -2727,6 +3015,7 @@ def _youtube_handoff() -> dict[str, Any]:
             raise ControlError("No veo YouTube. Ábrelo en el navegador de este PC.")
     if SYSTEM != "Windows" and not mando.MANDO.available():
         raise ControlError("«Seguir en el móvil» necesita Windows o, en Linux, la accesibilidad (python3 linux_yt.py --diagnostico).")
+    _yt_need_window(row)
     vid = patrocinios.video_id(mando.MANDO.direccion(str(row["id"])))
     if not vid:
         p = patrocinios.PATROCINIOS
@@ -2818,11 +3107,83 @@ def _find_youtube_unlocked() -> dict[str, str] | None:
     elif SYSTEM == "Darwin":
         rows = _mac_windows()
     else:
-        rows = _linux_windows()
-    row = pick_youtube(rows)
+        try:
+            rows = _linux_windows()
+        except ControlError:
+            rows = []  # 0.68: sin wmctrl (Wayland) se busca por accesibilidad
+    _yt_mem_load()
+    try:
+        import medios
+
+        sesiones = medios.sesiones_ya()
+    except Exception:  # noqa: BLE001
+        sesiones = []
+    # 0.78: la ventana de YouTube que está delante es «la última activa» (regla 3).
+    activa = next((r for r in _yt_tubes(rows) if r.get("active")), None)
+    if activa is not None:
+        remember_youtube(activa)
+    row, why = elegir_youtube(rows, sesiones)
+    if row is not None and row.get("fondo") and SYSTEM == "Linux":
+        lin = _linux_yt()
+        acc = lin.find_row() if lin else None
+        if acc is not None:
+            row, why = acc, "accesibilidad"
+    elif row is None and SYSTEM == "Linux":
+        lin = _linux_yt()
+        row = lin.find_row() if lin else None
+        why = "accesibilidad" if row else ""
     if row is not None:
+        row = dict(row)
+        row["motivo"] = why
         remember_youtube(row)
     return row
+
+
+def _linux_yt() -> Any:
+    """0.68: el YouTube por accesibilidad de Linux (linux_yt.LINUX), si está."""
+    try:
+        import linux_yt
+
+        return linux_yt.LINUX
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _mpris(title: str, *args: str) -> bool:
+    """0.68: una orden de playerctl al reproductor de este YouTube (sin teclas ni foco)."""
+    import medios
+
+    if not _which("playerctl"):
+        return False
+    player = str((medios.browser_session(title) or {}).get("app") or "")
+    if not player or not re.fullmatch(r"[A-Za-z0-9_.\-]{1,120}", player):
+        return False
+    return getattr(_run(["playerctl", "-p", player, *args]), "returncode", 1) == 0
+
+
+# 0.68: en Linux, qué acción va por los controles multimedia y cuál pulsando el botón del reproductor.
+LINUX_MPRIS = {"play": ["play-pause"], "back": ["position", "10-"], "forward": ["position", "10+"],
+               "next": ["next"], "restart": ["position", "0"], "history_back": ["previous"]}
+LINUX_BOTON = {"mute": "m", "captions": "c", "theater": "t", "full": "f"}
+
+
+def _youtube_linux(action: str, keys_action: str, row: dict[str, str]) -> bool:
+    """0.68: YouTube en Linux sin teclas: controles multimedia (MPRIS) y botones del reproductor
+    por accesibilidad. True si se hizo; False = probar con teclas como antes (X11)."""
+    if keys_action in LINUX_MPRIS and _mpris(row["title"], *LINUX_MPRIS[keys_action]):
+        return True
+    lin = _linux_yt()
+    if lin is None:
+        return False
+    if action in LINUX_BOTON:
+        return lin.boton(LINUX_BOTON[action])
+    if action in ("volup", "voldown"):
+        actual = (_yt_real_volume(row, fresh=True) or {}).get("level", _levels["youtube"])
+        vol = lin.fijar_volumen(actual + (5 if action == "volup" else -5))
+        if vol and vol.get("hay"):
+            _levels["youtube"] = vol["nivel"]
+            return True
+    return False
 
 
 def _focus_unlocked(window_id: str) -> None:
@@ -3294,17 +3655,31 @@ def status() -> dict[str, Any]:
         now = ""
     return {
         "platform": SYSTEM,
+        "pc": pc_name(),
         "cursor": _cursor_mode,
         "spotify": now,
     }
 
 
+def pc_name() -> str:
+    """0.69: nombre del PC para la lista de PC del móvil. Solo va en /api/status (firmado y sellado),
+    nunca en /api/time, que contesta sin clave."""
+    try:
+        name = socket.gethostname().split(".")[0]
+    except OSError:
+        name = ""
+    name = "".join(ch for ch in name if ch.isalnum() or ch in "-_ ")[:40].strip()
+    return name or "PC"
+
+
 def set_history_path(path: Path) -> None:
-    global _history_path, _history, _history_loaded, _clip_seq
+    global _history_path, _history, _history_loaded, _clip_seq, _borrados, _vaciado
     _history_path = Path(path)
     _history = []
     _history_loaded = False
     _clip_seq = 0
+    _borrados = {}
+    _vaciado = 0.0
 
 
 
@@ -3314,19 +3689,25 @@ def delete_clipboard(clip_id: str) -> dict[str, Any]:
         raise ControlError("esa nota ya no está")
     with _clip_lock:
         _load_history()
-        before = len(_history)
-        _history[:] = [item for item in _history if str(item.get("id")) != clip_id]
-        if len(_history) == before:
+        gone = [item for item in _history if str(item.get("id")) == clip_id]
+        if not gone:
             raise ControlError("esa nota ya no está")
+        _history[:] = [item for item in _history if str(item.get("id")) != clip_id]
+        # 0.76: el borrado viaja a los demás PCs (lápida con la hora; nunca antes que la nota)
+        _borrados[clip_id] = max(time.time(), max(float(i.get("at") or 0) for i in gone))
+        _save_tombs()
         _save_history()
         return {"ok": True, "items": [dict(item) for item in _history]}
 
 
 def clear_clipboard() -> dict[str, Any]:
     """0.63: borra todas las notas (también del archivo cifrado del PC)."""
+    global _vaciado
     with _clip_lock:
         _load_history()
+        _vaciado = max([time.time(), _vaciado] + [float(i.get("at") or 0) for i in _history])
         _history.clear()
+        _save_tombs()
         _save_history()
         return {"ok": True, "items": []}
 
@@ -3379,6 +3760,7 @@ def _load_history() -> None:
     if _history_loaded:
         return
     _history_loaded = True
+    _load_tombs()
     try:
         raw = json.loads(_open_seal(_history_path.read_bytes()).decode("utf-8"))
     except (OSError, json.JSONDecodeError, UnicodeError):
@@ -3418,10 +3800,142 @@ def _save_history() -> None:
 
         recordar._write_private(_history_path, _seal(raw))  # 0.63: solo legible por este usuario
     except OSError:
+        pass
+    for fn in list(CLIP_CAMBIO):  # 0.76: avisa a la sincronización entre PCs
+        try:
+            fn()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _tombs_path() -> Path:
+    return _history_path.with_name(_history_path.stem + "-borrados.json")
+
+
+def _load_tombs() -> None:
+    global _borrados, _vaciado
+    try:
+        raw = json.loads(_open_seal(_tombs_path().read_bytes()).decode("utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeError, ValueError):
         return
+    if not isinstance(raw, dict):
+        return
+    _borrados = {str(k): float(v) for k, v in (raw.get("borrados") or {}).items()
+                 if re.fullmatch(r"[0-9a-f]{6,32}", str(k)) and isinstance(v, (int, float))} if isinstance(raw.get("borrados"), dict) else {}
+    try:
+        _vaciado = float(raw.get("vaciado") or 0)
+    except (TypeError, ValueError):
+        _vaciado = 0.0
+    _prune_tombs()
 
 
-def _read_clipboard_text() -> str:
+def _prune_tombs() -> None:
+    global _borrados
+    viejo = time.time() - _DIAS_BORRADOS * 86400
+    vivos = sorted(((t, k) for k, t in _borrados.items() if t >= viejo), reverse=True)[:_MAX_BORRADOS]
+    _borrados = {k: t for t, k in vivos}
+
+
+def _save_tombs() -> None:
+    _prune_tombs()
+    try:
+        import recordar
+
+        raw = json.dumps({"borrados": _borrados, "vaciado": _vaciado}).encode("utf-8")
+        recordar._write_private(_tombs_path(), _seal(raw))
+    except OSError:
+        pass
+
+
+# --- 0.76: historial y notas comunes entre PCs (lo usa sincro.py) ------------------------------
+
+def _item_ok(item: Any, limite: float) -> dict[str, Any] | None:
+    if not isinstance(item, dict) or not isinstance(item.get("text"), str):
+        return None
+    ident = str(item.get("id") or "")
+    if not re.fullmatch(r"[0-9a-f]{6,32}", ident):
+        return None
+    clean = _clip_norm(item["text"])
+    try:
+        at = float(item.get("at") or 0)
+        seq = int(item.get("seq") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not clean or not (0 < at <= limite):
+        return None
+    return {"id": ident, "text": clean, "at": at, "seq": max(0, min(seq, 2**31))}
+
+
+def estado_notas() -> dict[str, Any]:
+    """Historial (notas) + lápidas, tal cual se mandan a otro PC."""
+    with _clip_lock:
+        _load_history()
+        return {"items": [dict(i) for i in _history], "borrados": dict(_borrados), "vaciado": _vaciado}
+
+
+def firma_notas(estado: dict[str, Any] | None = None) -> str:
+    """Huella de las notas: dos PCs con la misma huella no tienen nada que mandarse."""
+    e = estado if estado is not None else estado_notas()
+    filas = sorted((str(i["id"]), round(float(i["at"]), 3), hashlib.sha256(i["text"].encode("utf-8")).hexdigest()[:16])
+                   for i in e.get("items", []))
+    borr = sorted((k, round(float(v), 3)) for k, v in (e.get("borrados") or {}).items())
+    texto = json.dumps([filas, borr, round(float(e.get("vaciado") or 0), 3)], separators=(",", ":"))
+    return hashlib.sha256(texto.encode()).hexdigest()
+
+
+def fusionar_notas(remoto: Any) -> bool:
+    """Junta las notas de otro PC con las de este. Gana la versión más reciente de cada id; lo
+    borrado (lápida o «vaciado») no vuelve; dos notas con el mismo texto se quedan en una (la
+    más reciente; la otra recibe lápida, así todos los PCs eligen igual). Como mucho _CLIP_LIMIT.
+    Devuelve True si algo cambió aquí."""
+    global _vaciado, _borrados
+    if not isinstance(remoto, dict):
+        return False
+    limite = time.time() + 86400
+    with _clip_lock:
+        _load_history()
+        antes = firma_notas({"items": _history, "borrados": _borrados, "vaciado": _vaciado})
+        try:
+            vaciado = max(_vaciado, min(float(remoto.get("vaciado") or 0), limite))
+        except (TypeError, ValueError):
+            vaciado = _vaciado
+        borrados = dict(_borrados)
+        rb = remoto.get("borrados")
+        for k, v in (list(rb.items())[: _MAX_BORRADOS * 2] if isinstance(rb, dict) else []):
+            if re.fullmatch(r"[0-9a-f]{6,32}", str(k)) and isinstance(v, (int, float)) and 0 < v <= limite:
+                borrados[str(k)] = max(float(v), borrados.get(str(k), 0.0))
+        por_id: dict[str, dict[str, Any]] = {}
+        ri = remoto.get("items")
+        otros = [x for x in (_item_ok(i, limite) for i in (ri[: _CLIP_LIMIT * 3] if isinstance(ri, list) else [])) if x]
+        for item in [dict(i) for i in _history] + otros:
+            prev = por_id.get(item["id"])
+            if prev is None or (item["at"], item["text"]) > (prev["at"], prev["text"]):
+                por_id[item["id"]] = item
+        vivos = [i for i in por_id.values() if i["at"] > vaciado and i["at"] > borrados.get(i["id"], -1.0)]
+        por_texto: dict[str, dict[str, Any]] = {}
+        for item in sorted(vivos, key=lambda i: (i["at"], i["id"]), reverse=True):
+            if item["text"] in por_texto:
+                borrados[item["id"]] = max(item["at"], borrados.get(item["id"], 0.0))
+                continue
+            por_texto[item["text"]] = item
+        nuevos = sorted(por_texto.values(), key=lambda i: (i["at"], i["seq"], i["id"]), reverse=True)[:_CLIP_LIMIT]
+        _history[:] = nuevos
+        _borrados, _vaciado = borrados, vaciado
+        _prune_tombs()
+        cambio = firma_notas({"items": _history, "borrados": _borrados, "vaciado": _vaciado}) != antes
+        if cambio:
+            _save_tombs()
+            _save_history()
+        return cambio
+
+
+def _read_clipboard_text(sondeo: bool = False) -> str:
+    """Texto del portapapeles. `sondeo=True` es la lectura periódica del vigilante de notas: en
+    Linux NUNCA lanza procesos (wl-paste, xclip, xsel). 0.75: en GNOME Wayland, wl-paste no tiene
+    otra forma de leer que abrir una ventanita para coger el foco; GNOME la pone en el dock con el
+    icono genérico (parece el de Configuración) y, leyendo cada 1,5 s, los iconos «bailaban» sin
+    parar mientras LaZoo estaba abierto. Ahora wl-paste/xclip solo se usan bajo demanda (al
+    cambiar de PC con el portapapeles compartido, o desde el móvil)."""
     try:
         if SYSTEM == "Windows":
             return _windows_clipboard()
@@ -3430,10 +3944,19 @@ def _read_clipboard_text() -> str:
             return result.stdout if result.returncode == 0 else ""
         import os
 
+        if sondeo:  # 0.75: sin procesos; solo GTK en Xorg (dentro de LaZoo, sin ventana)
+            if GTK_CLIP is not None and not os.environ.get("WAYLAND_DISPLAY"):
+                got = GTK_CLIP.leer()
+                return got if isinstance(got, str) else ""
+            return ""
         if os.environ.get("WAYLAND_DISPLAY") and _which("wl-paste"):
             result = _run(["wl-paste", "-n"])
             if result.returncode == 0:
                 return result.stdout
+        if GTK_CLIP is not None:  # 0.69: Xorg con la bandeja
+            got = GTK_CLIP.leer()
+            if got is not None:
+                return got
         if _which("xclip"):
             result = _run(["xclip", "-selection", "clipboard", "-o"])
             if result.returncode == 0:
@@ -3484,7 +4007,7 @@ def _read_clipboard_for_history() -> str:
             return _windows_clipboard(skip_private=True)
         except Exception:  # noqa: BLE001
             return ""
-    return _read_clipboard_text()
+    return _read_clipboard_text(sondeo=True)
 
 
 def _windows_clipboard(skip_private: bool = False) -> str:
@@ -3541,6 +4064,10 @@ def _mark_injected(text: str | None = None) -> None:
     CLIP_WATCH.seen(text)
 
 
+# 0.69: en Linux con Xorg, la bandeja GTK pone aquí su portapapeles (escribir/leer). None = no hay.
+GTK_CLIP: Any = None
+
+
 def _write_clipboard_text(text: str) -> bool:
     """0.52: escribe texto en el portapapeles del sistema. Devuelve si lo consiguió."""
     try:
@@ -3551,6 +4078,8 @@ def _write_clipboard_text(text: str) -> bool:
         if os.environ.get("WAYLAND_DISPLAY") and _which("wl-copy"):
             if _run_input(["wl-copy"], text):
                 return True
+        if GTK_CLIP is not None and GTK_CLIP.escribir(text):  # 0.69: Xorg con la bandeja, sin xclip
+            return True
         if _which("xclip"):
             return _run_input(["xclip", "-selection", "clipboard", "-i"], text)
         if _which("xsel"):
@@ -3655,8 +4184,30 @@ class ClipWatch:
     def seen(self, text: str) -> None:
         self._last = _clip_digest(text)
 
+    @staticmethod
+    def puede_sondear() -> bool:
+        """0.75: ¿se puede mirar el portapapeles cada INTERVAL sin lanzar procesos ni ventanas?
+        Windows y macOS sí. Linux solo en Xorg con la bandeja GTK (lee dentro de LaZoo). En
+        Wayland no: el historial automático se apaga (lo pegado desde el móvil sigue entrando)."""
+        if SYSTEM != "Linux":
+            return True
+        return GTK_CLIP is not None and not os.environ.get("WAYLAND_DISPLAY")
+
+    def estado(self) -> dict[str, Any]:
+        vivo = bool(self._thread and self._thread.is_alive())
+        motivo = ""
+        if not self.enabled:
+            motivo = "apagado (--sin-portapapeles)"
+        elif SYSTEM == "Linux" and os.environ.get("WAYLAND_DISPLAY"):
+            motivo = "apagado en Wayland: leerlo cada poco abriría una ventanita (wl-paste) en el dock"
+        elif not self.puede_sondear():
+            motivo = "esperando a la bandeja GTK (sin procesos)"
+        return {"activo": vivo and self.puede_sondear(), "motivo": motivo, "intervalo": self.INTERVAL}
+
     def poll(self, now: float | None = None) -> bool:
         """Una pasada. Devuelve True si añadió algo al historial."""
+        if self._read is None and not self.puede_sondear():
+            return False  # 0.75: nunca wl-paste/xclip en bucle
         read = self._read or _read_clipboard_for_history
         try:
             text = read() or ""
@@ -3691,6 +4242,8 @@ class ClipWatch:
 
     def _loop(self) -> None:
         while not self._stop.wait(self.INTERVAL):
+            if self._read is None and SYSTEM == "Linux" and os.environ.get("WAYLAND_DISPLAY"):
+                return  # 0.75: en Wayland no hay forma de mirar sin ventana: el hilo se acaba
             self.poll()
 
 

@@ -9,8 +9,12 @@ App mínima: al abrirla sale el escáner de QR. Lee el QR de la ventana de LaZoo
   Vale en GrapheneOS.
 - Solo abre IPs de red local (10/8, 172.16/12, 192.168/16, 169.254/16, 127/8, fc00::/7, fe80::/10).
 - Guarda el último PC («Volver al último PC»). «Atrás» dentro de LaZoo vuelve al escáner.
-- Permisos: cámara (solo para el escáner) e internet (red local). Elegir archivos para el puente
+- Permisos: cámara (solo para el escáner), internet (red local) y notificaciones (aviso de
+  aprobación y, en la App 4, un aviso silencioso si la app vigila llamadas en el bolsillo).
+  No pide teléfono, contactos, SMS ni registro de llamadas. Elegir archivos para el puente
   usa el selector del sistema.
+- App 4: si te llaman, avisa al PC para pausar YouTube y la música. Mira el modo de audio
+  del sistema, no el registro de llamadas.
 
 ## Compilar
 
