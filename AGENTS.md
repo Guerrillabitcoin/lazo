@@ -53,10 +53,15 @@ Después, y solo después: fluidez del ratón, barra de subida del puente, ignor
 
 - **Nunca** generes, guardes ni subas claves privadas, keystores, certificados de revocación ni contraseñas, ni en el repo ni en la box. Solo scripts (`firmas/`) y guías (`docs/FIRMAS.md`) para que el usuario las cree en su PC. La única clave en el repo es la pública `GUERRILLA.asc`.
 - Identidad: `GUERRILLA <guerrilla@users.noreply.github.com>` (PGP) y `CN=GUERRILLA, O=LaZoo` (APK). Sin nombre real ni ciudad.
+- Esa dirección es solo la identidad de la clave PGP (va dentro de `GUERRILLA.asc`; cambiarla exige crear una clave nueva). El autor de los commits es otro: `GUERRILLA <115675632+Guerrillabitcoin@users.noreply.github.com>`, la dirección «noreply» de la cuenta dueña del repo. Con la de PGP, GitHub atribuye los commits a una cuenta ajena (`guerrilla`).
 - Todo paso de firma en `ci/construir.yml` es opcional: sin secretos el build sale como siempre. Secretos: `firmas/preparar_secretos.md`.
 - Los agentes no pueden subir `.github/workflows`: se edita `ci/construir.yml` y se avisa al usuario de copiarlo.
 
 ## Estado (0.61)
+
+- `beta` = 0.101 desde el 18 dic 2026 (rama `claude/beta-0101`: fusión de `lazoo/borde-nunca` @ `04417d0` sobre `beta` 0.67). Entre 0.68 y 0.101 el bot LaZoo trabajó en ramas `lazoo/*` encadenadas sin volcarlas en `beta` ni etiquetarlas; la última etiqueta es `v0.65.0`. La fusión no tuvo conflictos y solo añade a la 0.101 la revisión de 0.67 que se había quedado fuera: `/api/historial/borrar` rechaza `id` true/false.
+- Sin bot del proyecto desde esa fecha (ver `CLAUDE.md`, «Tu papel»): Claude propone en `claude/<tarea>` con pull request a `beta` y el dueño fusiona.
+- Sin integrar: `claude/milkilla-pastilla` (encima de 0.101).
 
 - 0.98 (rama lazoo/video-reporte-seguro, encima de lazoo/quitar-reportes; el dueño: sigue reportando un vídeo anterior o de otra ventana; a veces el nombre no es el que escucha y aun con el nombre correcto el envío va a otro). Causa: enviar prefería body.video del sondeo del Panel; _titulos_mismo_video bastaba con una palabra; resumen/_foto_video podían enseñar PATROCINIOS.v viejo. Arreglo: id solo de la foto al enviar (rechaza body distinto); títulos estrictos; confirmación con título+enlace; resumen = misma foto. APK sin cambios (App 4, versionCode 67). Pruebas: test_v098.py.
 - 0.97 (rama `lazoo/quitar-reportes`, encima de `lazoo/ventana-reporte`; el dueño: poder quitar un reporte de la base con ✕ tras check del usuario). En «Tus reportes», botón ✕ → `voteOnSponsorTime` type=0 (vía `REPORTES.votar`/`_voto_sponsor`) solo si hay UUID, está confirmado y `segmentInfo.userID` es la huella pública local. Sin confirmar → Comprobar antes. Al comprobar/refrescar, si la base ya no lo tiene (y antes estaba en_base o pedido_quitar), se oculta; fallo de red no filtra la lista local. El userID privado no sale. APK sin cambios (App 4, `versionCode` 67). Pruebas: `test_v097.py`.
