@@ -47,6 +47,7 @@ class Falsa(BaseHTTPRequestHandler):
     rutas141 = False          # ¿tiene /respuesta y /preguntas?
     contestadas: set = set()
     falla = 0                 # si no es 0, /respuesta contesta con ese código
+    estados: list = []        # cuándo se pidió /estado
 
     def _di(self, code: int, obj: dict) -> None:
         raw = json.dumps(obj, ensure_ascii=False).encode()
@@ -58,6 +59,7 @@ class Falsa(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         if self.headers.get("X-Milkilla") != "1":
             return self._di(403, {})
+        type(self).estados.append(time.time())
         return self._di(200, type(self).estado)
 
     def do_POST(self) -> None:  # noqa: N802
@@ -74,9 +76,9 @@ class Falsa(BaseHTTPRequestHandler):
             if yo.falla:
                 return self._di(yo.falla, {"error": "Milkilla está ocupado"})
             if body["id"] in yo.contestadas:
-                return self._di(409, {"error": "ya contestada"})
+                return self._di(409, {"ok": False, "motivo": "contestada"})  # los cuerpos de la t141
             if not actual or actual["id"] != body["id"]:
-                return self._di(404, {"error": "caducada"})
+                return self._di(404, {"ok": False, "motivo": "caducada"})
             yo.contestadas.add(body["id"])
             yo.estado = {**yo.estado, "pregunta": None}
             return self._di(200, {"ok": True, "dicho": "gracias"})
@@ -542,6 +544,10 @@ class EnChrome(unittest.TestCase):
             # Sin pregunta: el interruptor sí (con «Sí» marcado), la tarjeta no. Los botones de la v1, como siempre.
             await self._hasta(pg, "!document.querySelector('#mk-preguntas').hidden && document.querySelector('[data-preguntas=si]').classList.contains('on')")
             self.assertTrue(await pg.evaluate(oculta))
+            # Milkilla t141 da la pastilla por abierta con 3 /estado en 5 s: se pide cada segundo.
+            desde = time.time()
+            await asyncio.sleep(5)
+            self.assertGreaterEqual(len([t for t in Falsa.estados if t >= desde]), 4)
             # Llega una: tarjeta negra encima de los botones, doble vibración, etiquetas, barra y «hace X s».
             Falsa.estado = {**T141, "pregunta": EFECTO}
             await self._hasta(pg, "!" + oculta, que="la tarjeta")

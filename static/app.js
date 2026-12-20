@@ -539,14 +539,19 @@ function mkMirar(on) {
   mkDespierta(on);
   if (!on) return;
   mkLeer();
-  mkTimer = window.setInterval(mkLeer, 2500);
+  // 0.104: cada segundo. Milkilla t141 da la pastilla por abierta (y pregunta) con 3 /estado en 5 s.
+  mkTimer = window.setInterval(mkLeer, MK_CADA);
 }
 
+const MK_CADA = 1000;
+let mkLeyendo = false;  // una consulta cada vez: si el PC tarda, no se amontonan
+
 async function mkLeer() {
-  if (document.hidden || app.hidden || tab !== "milkilla") return;
+  if (document.hidden || app.hidden || tab !== "milkilla" || mkLeyendo) return;
   let data;
   const t0 = performance.now();
-  try { data = await api("/api/milkilla", {}); } catch (_err) { return; }
+  mkLeyendo = true;
+  try { data = await api("/api/milkilla", {}); } catch (_err) { return; } finally { mkLeyendo = false; }
   mkRed = (performance.now() - t0) / 2;
   const abierta = !!data.abierta;
   mkBotones.forEach((button) => { button.disabled = !abierta; });
