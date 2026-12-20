@@ -18,7 +18,12 @@ CADA = 8.0            # s: cada cuánto se mira si está abierta
 NOTA_MAX = 500
 HACE_MAX = 10000      # ms
 
-REPORTES = ("gusta", "no", "no_pega", "otro", "mas_mov", "menos_mov", "menos_parpadeo", "mas_distorsion", "nota")
+TEXTO_MAX = 80        # mood y distorsión, tal como los enseña el móvil
+
+REPORTES = ("gusta", "no", "no_pega", "otro", "mas_mov", "menos_mov", "menos_parpadeo", "mas_distorsion", "nota",
+            "oscura", "luminosa", "auto")  # 0.103: el mood (Milkilla t139 o posterior)
+# 0.103: «Mood al revés». No se le manda a Milkilla: LaZoo lee el mood en /estado y manda oscura o luminosa.
+MOOD_REVES = "mood_reves"
 
 # Sin proxy del sistema: esto no puede salir del PC.
 _abridor = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -44,17 +49,51 @@ def _pedir(ruta: str, cuerpo: dict[str, Any] | None = None) -> dict[str, Any]:
     return out
 
 
+def _texto(valor: Any, largo: int = TEXTO_MAX) -> str:
+    return " ".join(valor.split())[:largo] if isinstance(valor, str) else ""
+
+
+def _limpiar(st: dict[str, Any]) -> dict[str, Any]:
+    """0.103: mood, distorsión y «partir» llegan al móvil solo si Milkilla los manda y con la forma esperada
+    (t139 y t140). Lo demás pasa como en la pastilla v1."""
+    out = dict(st)
+    for clave in ("mood", "moodFuente", "distorsion"):
+        if clave in out:
+            out[clave] = _texto(out[clave])
+            if not out[clave]:
+                del out[clave]
+    if "partir" in out:
+        partir = out["partir"]
+        if isinstance(partir, bool) or not isinstance(partir, int) or not 0 <= partir <= 4:
+            del out["partir"]
+    return out
+
+
 def estado() -> dict[str, Any]:
     """Qué suena y qué visuales hay. Con Milkilla cerrada no es un error: {"abierta": False}."""
     try:
-        return {**_pedir("/estado"), "abierta": True}
+        return {**_limpiar(_pedir("/estado")), "abierta": True}
     except (Cerrada, ValueError):
         return {"abierta": False}
+
+
+def mood_contrario(mood: Any) -> str:
+    """Lo que se le pide a Milkilla con «Mood al revés»: si el mood empieza por «oscura», luminosa; si no, oscura."""
+    return "luminosa" if _texto(mood).lower().startswith("oscura") else "oscura"
 
 
 def reportar(body: dict[str, Any]) -> dict[str, Any]:
     """{"que": uno de REPORTES, "hace": ms desde que se pulsó, "nota": texto}."""
     que = body.get("que")
+    if que == MOOD_REVES:
+        # Se lee ahora, no con lo que el móvil vio hace unos segundos: dos toques seguidos van y vuelven.
+        try:
+            ahora = _limpiar(_pedir("/estado"))
+        except Cerrada as exc:
+            raise ValueError(str(exc)) from exc
+        if "mood" not in ahora:
+            raise ValueError("Esta Milkilla no dice el mood (hace falta la t139 o posterior)")
+        que = mood_contrario(ahora["mood"])
     if not isinstance(que, str) or que not in REPORTES:
         raise ValueError("No conozco ese reporte")
     hace = body.get("hace", 0)

@@ -1,0 +1,87 @@
+"""Pruebas de la 0.103: la pastilla de Milkilla VJ sobre la 0.102, con el mood.
+
+Lo que hace la pastilla se prueba en `test_milkilla.py` (Milkilla falsa y la página real en Chrome).
+Aquí: versión, notas, que la App no cambia y que no hay ninguna conexión nueva a internet.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("LAZO_DATOS", tempfile.mkdtemp())
+
+import avisar  # noqa: E402
+import lazo  # noqa: E402
+import milkilla  # noqa: E402
+import pcapc  # noqa: E402
+import reportar  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent
+MESA = (ROOT / "static" / "mesa.html").read_text(encoding="utf-8")
+HTML = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+JS = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+AGENTS = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+MILKILLA = (ROOT / "milkilla.py").read_text(encoding="utf-8")
+
+
+class Version(unittest.TestCase):
+    def test_version(self):
+        self.assertEqual(lazo.VERSION, "0.103")
+        self.assertEqual(pcapc.VERSION, "0.103")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.103")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.103")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.103")
+        self.assertTrue(README.startswith("# LaZoo 0.103"))
+        self.assertIn('const PAGE_VERSION = "0.103"', JS)
+        self.assertIn('<p class="ver">0.103', MESA)
+        self.assertIn("<title>LaZoo 0.103</title>", HTML)
+
+    def test_notas(self):
+        self.assertIn("Novedad 0.103", README)
+        self.assertIn("Mood al revés", README)
+        self.assertIn("- 0.103 (rama `claude/milkilla-mood`", AGENTS)
+
+    def test_la_app_no_cambia(self):
+        man = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertIn('android:versionName="4"', man)
+        self.assertIn('android:versionCode="67"', man)
+
+
+class NadaSaleDelPC(unittest.TestCase):
+    def test_milkilla_solo_habla_con_este_pc(self):
+        urls = re.findall(r"https?://[^\s\"\']+", MILKILLA)
+        self.assertEqual(urls, ["http://127.0.0.1:{PUERTO}{ruta}"])
+        self.assertIn("urllib.request.ProxyHandler({})", MILKILLA)  # ni por el proxy del sistema
+        self.assertEqual(milkilla.PUERTO, 8791)
+
+    def test_sobre_internet_no_cambia(self):
+        caja = HTML[HTML.index('id="about-internet"'):]
+        caja = caja[:caja.index("</section>")]
+        self.assertNotIn("ilkilla", caja)
+        # La lista sigue siendo la de siempre: SponsorBlock, la búsqueda de YouTube y «Buscar actualización».
+        self.assertEqual(len(re.findall(r"<li", caja)), 6)
+
+    def test_el_movil_no_llama_a_milkilla(self):
+        self.assertNotIn("8791", JS)
+        self.assertNotIn("8791", HTML)
+
+
+class Ruta(unittest.TestCase):
+    def test_api_milkilla_va_sellada(self):
+        py = (ROOT / "lazo.py").read_text(encoding="utf-8")
+        self.assertIn('if path == "/api/milkilla":', py)
+        self.assertIn("self._guard(_milkilla)", py)
+
+    def test_reportes(self):
+        for que in ("oscura", "luminosa", "auto"):
+            self.assertIn(que, milkilla.REPORTES)
+        self.assertNotIn("sobra_efecto", milkilla.REPORTES)  # Milkilla lo admite; la pastilla v1 no tiene ese botón
+
+
+if __name__ == "__main__":
+    unittest.main()

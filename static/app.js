@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.102";
+const PAGE_VERSION = "0.103";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -552,8 +552,25 @@ async function mkLeer() {
   document.querySelector("#mk-cancion").textContent = abierta ? data.cancion || "Milkilla" : "Milkilla está cerrada";
   document.querySelector("#mk-visuales").textContent = abierta
     ? [data.crossfade < 107 && data.deck1, data.crossfade > 20 && data.deck2].filter(Boolean).join("  +  ") +
-      (data.grabando ? "" : " · la sesión no se está grabando")
+      (data.grabando === false ? " · la sesión no se está grabando" : "")
     : "Ábrela en el PC (versión t128 o posterior).";
+  mkDetalles(abierta ? data : {});
+}
+
+/* 0.103: mood (Milkilla t139), distorsión y «partir» (t140). Cada cosa sale solo si Milkilla la manda. */
+function mkDetalles(data) {
+  const ver = (id, nombre, valor) => {
+    const el = document.querySelector(id);
+    const hay = typeof valor === "number" || (typeof valor === "string" && valor !== "");
+    el.hidden = !hay;
+    el.textContent = hay ? `${nombre}: ${valor}` : "";
+    return hay;
+  };
+  const mood = ver("#mk-ver-mood", "Mood", data.mood);
+  const dist = ver("#mk-ver-distorsion", "Distorsión", data.distorsion);
+  const partir = ver("#mk-ver-partir", "Partir", data.partir);
+  document.querySelector("#mk-detalles").hidden = !(mood || dist || partir);
+  document.querySelector("#mk-mood").hidden = !mood;  // sin mood no hay «al revés» ni «Auto»
 }
 
 async function mkReporte(que, nota) {
@@ -572,6 +589,12 @@ async function mkReporte(que, nota) {
 }
 
 mkBotones.forEach((button) => button.addEventListener("click", () => mkReporte(button.dataset.mk)));
+/* «Mood al revés»: el PC lee el mood en ese momento y pide el contrario. «Auto» lo deja otra vez en manos de Milkilla. */
+[["#mk-reves", "mood_reves"], ["#mk-auto", "auto"]].forEach(([id, que]) => {
+  document.querySelector(id).addEventListener("click", async () => {
+    if (await mkReporte(que)) mkLeer();
+  });
+});
 document.querySelector("#mk-nota").addEventListener("submit", async (event) => {
   event.preventDefault();
   const caja = document.querySelector("#mk-texto");
