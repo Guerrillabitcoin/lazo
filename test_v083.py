@@ -292,16 +292,16 @@ class ConexionX11Reutilizada(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.101")
-        self.assertEqual(pcapc.VERSION, "0.101")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.101")
+        self.assertEqual(lazo.VERSION, "0.103")
+        self.assertEqual(pcapc.VERSION, "0.103")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.103")
         self.assertIn("Novedad 0.83", (ROOT / "README.md").read_text(encoding="utf-8"))
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         mesa = (ROOT / "static" / "mesa.html").read_text(encoding="utf-8")
-        self.assertIn("0.101", html)
-        self.assertIn('const PAGE_VERSION = "0.101"', js)
-        self.assertIn('<p class="ver">0.101', mesa)
+        self.assertIn("0.103", html)
+        self.assertIn('const PAGE_VERSION = "0.103"', js)
+        self.assertIn('<p class="ver">0.103', mesa)
         self.assertEqual(borde.FRANJA, 8)
 
 

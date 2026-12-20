@@ -295,7 +295,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.101</p>
+          <p class="ver">0.103</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -1527,8 +1527,11 @@
           b.classList.toggle("elegida", b.dataset.cat === sb.cat);
         });
       }
-      function sbCargar() {
-        return devCall("/api/reportar").then(pintarSB).catch(() => {});
+      function sbCargar(fresco) {
+        // 0.102: devuelve el estado. Antes devolvía lo de pintarSB (nada) y «Enviar»
+        // creía siempre que no había vídeo: «No pude asegurar qué vídeo es el que suena».
+        const pide = fresco ? devCall("/api/reportar", { accion: "estado", fresco: true }) : devCall("/api/reportar");
+        return pide.then((st) => { pintarSB(st); return st; }).catch(() => null);
       }
       function sbAccion(body) {
         return devCall("/api/reportar", body).then((st) => {
@@ -1562,13 +1565,18 @@
           $("#sb-aviso").textContent = "Marca el inicio y el fin."; $("#sb-aviso").hidden = false; return;
         }
         // 0.99: refrescar el vídeo AHORA y enseñar título + enlace antes de mandar.
-        sbCargar().then((st) => {
+        sbCargar(true).then((st) => {
+          if (!st) {
+            $("#sb-aviso").textContent = "LaZoo no contestó al mirar el vídeo. Prueba otra vez.";
+            $("#sb-aviso").hidden = false;
+            return;
+          }
           const nombre = ((st && st.categorias) || (sb.st && sb.st.categorias) || []).find((c) => c.id === sb.cat);
           const tit = (st && st.titulo) || "";
           const vid = (st && st.video) || "";
           const url = (st && st.url_yt) || (vid ? ("https://www.youtube.com/watch?v=" + vid) : "");
           if (!vid) {
-            $("#sb-aviso").textContent = "No pude asegurar qué vídeo es el que suena. Comprueba YouTube y prueba otra vez.";
+            $("#sb-aviso").textContent = st.aviso_video || "No pude asegurar qué vídeo es el que suena. Comprueba YouTube y prueba otra vez.";
             $("#sb-aviso").hidden = false;
             return;
           }
@@ -1961,6 +1969,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.101"></script>
+    <script src="/logo.js?v=0.103"></script>
   </body>
 </html>

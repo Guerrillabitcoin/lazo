@@ -93,7 +93,7 @@ class Cabecera(unittest.TestCase):
 class Pestanas(unittest.TestCase):
     def test_no_se_pierde_ninguna(self):
         ids = [t.split('"')[0] for t in JS[JS.index("const TOOLS = ["):JS.index("const PINNED")].split('id: "')[1:]]
-        self.assertEqual(ids, ["mouse", "bridge", "windows", "youtube", "spotify", "system", "lab", "about"])
+        self.assertEqual(ids, ["mouse", "bridge", "windows", "youtube", "spotify", "milkilla", "system", "lab", "about"])
         for nombre in ("Ratón", "Portapapeles Wifi", "Ventanas", "YouTube", "Spotify", "Sistema"):
             self.assertIn(f'name: "{nombre}"', JS)
         self.assertIn(".dock-scroll { -webkit-mask-image", CSS)  # se ve que la barra sigue
@@ -351,12 +351,12 @@ class RatonDeSerieEnChrome(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.101")
-        self.assertEqual(pcapc.VERSION, "0.101")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.101")
-        self.assertIn('<p class="ver">0.101', MESA)
-        self.assertIn("<title>LaZoo 0.101</title>", HTML)
-        self.assertIn('const PAGE_VERSION = "0.101"', JS)
+        self.assertEqual(lazo.VERSION, "0.103")
+        self.assertEqual(pcapc.VERSION, "0.103")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.103")
+        self.assertIn('<p class="ver">0.103', MESA)
+        self.assertIn("<title>LaZoo 0.103</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.103"', JS)
 
     def test_apk_sin_cambios(self):
         apk = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")

@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.101";
+const PAGE_VERSION = "0.103";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -136,6 +136,7 @@ const views = {
   windows: document.querySelector("#view-windows"),
   youtube: document.querySelector("#view-youtube"),
   spotify: document.querySelector("#view-spotify"),
+  milkilla: document.querySelector("#view-milkilla"),
   bridge: document.querySelector("#view-bridge"),
   system: document.querySelector("#view-system"),
   lab: document.querySelector("#view-lab"),
@@ -148,6 +149,7 @@ const TOOLS = [
   { id: "windows", name: "Ventanas" },
   { id: "youtube", name: "YouTube" },
   { id: "spotify", name: "Spotify" },
+  { id: "milkilla", name: "Milkilla" },
   { id: "system", name: "Sistema" },
   { id: "lab", name: "Pruebas" },
   { id: "about", name: "Sobre LaZoo" },
@@ -157,9 +159,20 @@ const PINNED = ["mouse"];
    Wayland no deja traer delante ventanas de otros programas). Se quitan del dock sin borrar
    el orden guardado: con un PC Windows vuelven en su sitio. */
 const hiddenTools = new Set();
+/* La pastilla de Milkilla solo sale si este móvil la ha visto abierta alguna vez en un PC. */
+let milkillaVista = false;
+try { milkillaVista = localStorage.getItem("lazo-milkilla") === "1"; } catch (_err) { /* sin almacenamiento */ }
+if (!milkillaVista) hiddenTools.add("milkilla");
+
+function milkillaAbierta(viva) {
+  if (!viva || milkillaVista) return;
+  milkillaVista = true;
+  try { localStorage.setItem("lazo-milkilla", "1"); } catch (_err) { /* sin almacenamiento */ }
+}
 
 function applyPlatform(platform) {
   const want = platform === "Linux" ? ["windows"] : [];
+  if (!milkillaVista || platform === "Linux") want.push("milkilla");
   const same = want.length === hiddenTools.size && want.every((id) => hiddenTools.has(id));
   if (same) return;
   hiddenTools.clear();
@@ -507,12 +520,87 @@ function openCube(id) {
   if (id === "spotify") refreshStatus();
   if (id === "bridge") syncClipboard();
   if (id === "about") aboutOpen();
+  mkMirar(id === "milkilla");
   mediaWatch(id === "youtube" || id === "spotify");
   if (id === "youtube" || id === "spotify") {
     const el = document.querySelector(id === "youtube" ? "#yt-title" : "#sp-title");
     if (el && el.title) fitWords(el, el.title);  // al estar oculta no se pudo medir
   }
 }
+
+/* ---- Milkilla VJ: votar y reportar lo que se ve, desde el sofá ---- */
+const mkBotones = document.querySelectorAll("[data-mk]");
+let mkTimer = 0;
+let mkRed = 0;  // ms que tarda en llegar un toque (mitad de la última ida y vuelta)
+
+function mkMirar(on) {
+  window.clearInterval(mkTimer);
+  mkTimer = 0;
+  if (!on) return;
+  mkLeer();
+  mkTimer = window.setInterval(mkLeer, 2500);
+}
+
+async function mkLeer() {
+  if (document.hidden || app.hidden || tab !== "milkilla") return;
+  let data;
+  const t0 = performance.now();
+  try { data = await api("/api/milkilla", {}); } catch (_err) { return; }
+  mkRed = (performance.now() - t0) / 2;
+  const abierta = !!data.abierta;
+  mkBotones.forEach((button) => { button.disabled = !abierta; });
+  document.querySelector("#mk-cancion").textContent = abierta ? data.cancion || "Milkilla" : "Milkilla está cerrada";
+  document.querySelector("#mk-visuales").textContent = abierta
+    ? [data.crossfade < 107 && data.deck1, data.crossfade > 20 && data.deck2].filter(Boolean).join("  +  ") +
+      (data.grabando === false ? " · la sesión no se está grabando" : "")
+    : "Ábrela en el PC (versión t128 o posterior).";
+  mkDetalles(abierta ? data : {});
+}
+
+/* 0.103: mood (Milkilla t139), distorsión y «partir» (t140). Cada cosa sale solo si Milkilla la manda. */
+function mkDetalles(data) {
+  const ver = (id, nombre, valor) => {
+    const el = document.querySelector(id);
+    const hay = typeof valor === "number" || (typeof valor === "string" && valor !== "");
+    el.hidden = !hay;
+    el.textContent = hay ? `${nombre}: ${valor}` : "";
+    return hay;
+  };
+  const mood = ver("#mk-ver-mood", "Mood", data.mood);
+  const dist = ver("#mk-ver-distorsion", "Distorsión", data.distorsion);
+  const partir = ver("#mk-ver-partir", "Partir", data.partir);
+  document.querySelector("#mk-detalles").hidden = !(mood || dist || partir);
+  document.querySelector("#mk-mood").hidden = !mood;  // sin mood no hay «al revés» ni «Auto»
+}
+
+async function mkReporte(que, nota) {
+  const pulsado = performance.now();
+  const dicho = document.querySelector("#mk-dicho");
+  try {
+    if (navigator.vibrate) navigator.vibrate(20);
+    const data = await api("/api/milkilla", { que, nota: nota || "", hace: Math.round(mkRed + performance.now() - pulsado) });
+    dicho.textContent = data.detail || "Apuntado";
+    return true;
+  } catch (err) {
+    dicho.textContent = err.message;
+    say(err.message);
+    return false;
+  }
+}
+
+mkBotones.forEach((button) => button.addEventListener("click", () => mkReporte(button.dataset.mk)));
+/* «Mood al revés»: el PC lee el mood en ese momento y pide el contrario. «Auto» lo deja otra vez en manos de Milkilla. */
+[["#mk-reves", "mood_reves"], ["#mk-auto", "auto"]].forEach(([id, que]) => {
+  document.querySelector(id).addEventListener("click", async () => {
+    if (await mkReporte(que)) mkLeer();
+  });
+});
+document.querySelector("#mk-nota").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const caja = document.querySelector("#mk-texto");
+  const nota = caja.value.trim();
+  if (nota && await mkReporte("nota", nota)) caja.value = "";
+});
 
 /* Aprobación en el PC: la primera vez, el móvil espera a que lo acepten allí. */
 const waitPanel = document.querySelector("#wait");
@@ -816,6 +904,7 @@ async function refreshStatus() {
   if (document.hidden) return;
   try {
     const data = await api("/api/status", null, "GET");
+    milkillaAbierta(data.milkilla);
     applyPlatform(data.platform);
     pcSeen(data);
     document.querySelectorAll("[data-cursor]").forEach((button) => {
@@ -4347,13 +4436,18 @@ if (ytPatrocinios) {
       return;
     }
     // 0.99: refrescar y enseñar título + enlace del vídeo que se va a reportar.
-    let stAhora = sb.st;
-    try { stAhora = await accion({}); } catch (_) {}
+    // 0.102: si la consulta falla, accion() devuelve undefined: no dar por perdido el vídeo.
+    let stAhora = null;
+    try { stAhora = await accion({ accion: "estado", fresco: true }); } catch (_) {}
+    if (!stAhora) {
+      aviso("El PC no contestó al mirar el vídeo. Prueba otra vez.");
+      return;
+    }
     const tit = (stAhora && stAhora.titulo) || "";
     const vid = (stAhora && stAhora.video) || "";
     const url = (stAhora && stAhora.url_yt) || (vid ? ("https://www.youtube.com/watch?v=" + vid) : "");
     if (!vid) {
-      aviso("No pude asegurar qué vídeo es el que suena. Comprueba YouTube en el PC y prueba otra vez.");
+      aviso(stAhora.aviso_video || "No pude asegurar qué vídeo es el que suena. Comprueba YouTube en el PC y prueba otra vez.");
       return;
     }
     const txt = "Vídeo: «" + (tit || vid) + "»\n" + url +
