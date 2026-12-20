@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.67";
+const PAGE_VERSION = "0.101";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -144,7 +144,7 @@ const views = {
 
 const TOOLS = [
   { id: "mouse", name: "Ratón" },
-  { id: "bridge", name: "Pasar por wifi" },  // 0.63: puente + notas + portapapeles en uno
+  { id: "bridge", name: "Portapapeles Wifi" },  // 0.63: puente + notas + portapapeles en uno
   { id: "windows", name: "Ventanas" },
   { id: "youtube", name: "YouTube" },
   { id: "spotify", name: "Spotify" },
@@ -153,6 +153,20 @@ const TOOLS = [
   { id: "about", name: "Sobre LaZoo" },
 ];
 const PINNED = ["mouse"];
+/* 0.68: pastillas que no tienen sentido con el PC al que estás conectado (en Linux, Ventanas:
+   Wayland no deja traer delante ventanas de otros programas). Se quitan del dock sin borrar
+   el orden guardado: con un PC Windows vuelven en su sitio. */
+const hiddenTools = new Set();
+
+function applyPlatform(platform) {
+  const want = platform === "Linux" ? ["windows"] : [];
+  const same = want.length === hiddenTools.size && want.every((id) => hiddenTools.has(id));
+  if (same) return;
+  hiddenTools.clear();
+  want.forEach((id) => hiddenTools.add(id));
+  if (hiddenTools.has(tab)) openCube("mouse");
+  renderDock();
+}
 
 let tab = "mouse";
 let winId = "";
@@ -232,10 +246,23 @@ async function api(path, body, method = "POST") {
 
 let missedPolls = 0;
 
+function avisarLlamadas(on) {
+  try {
+    if (window.LaZooApp && typeof window.LaZooApp.vigilarLlamada === "function")
+      window.LaZooApp.vigilarLlamada(!!on);
+  } catch (err) { /* APK vieja o navegador */ }
+}
+
 function setLink(mode, text) {
   statusBar.dataset.link = mode;
   linkLabel.textContent = text || (mode === "on" ? (wireKey ? "Conectado · cifrado" : "Conectado") : "Sin conexión");
+  avisarLlamadas(mode === "on");
 }
+
+// 0.80: la APK avisa cuando el móvil entra o sale de una llamada (AudioManager).
+window.lazooLlamada = function (on) {
+  api("/api/llamada", { on: !!on, desde: "movil" }).catch(() => {});
+};
 
 function showPin(reason) {
   const msg = document.querySelector("#pin-msg");
@@ -259,6 +286,209 @@ function showPin(reason) {
   window.clearInterval(caretTimer);
   fetch("/api/bye?i=" + deviceId, { method: "POST", headers: authHeaders() }).catch(() => {});
 }
+
+/* 0.69: varios PC. El botón de arriba enseña el nombre del PC; su hoja deja salir de este PC
+   (siempre) y, con la App 3, cambiar a otro PC guardado o añadir uno. Cada PC tiene su propia
+   clave (localStorage es por dirección), así que cambiar de PC no empareja de nuevo. */
+const pcsBox = document.querySelector("#pcs");
+let pcInfo = { nombre: "", sistema: "", avisado: 0, apodos: {}, movil: "" };
+function pcBridge(name) {
+  const b = window.LaZooApp;
+  return b && typeof b[name] === "function" ? b : null;
+}
+function pcSistema(platform) {
+  return { Windows: "Windows", Linux: "Linux", Darwin: "Mac" }[platform] || platform || "";
+}
+/* 0.72: nombre que se enseña de cada PC: el puesto con «Renombrar» en el Panel (el propio,
+   pc_nombre, y los de «Controlar otro PC», pcs_apodos por IP:puerto) o, si no, el del sistema. */
+function pcNombreDe(pc) {
+  const host = String(pc.url || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  return (pcInfo.apodos && pcInfo.apodos[host]) || pc.nombre || host;
+}
+function pcSeen(data) {
+  if (!data || !data.pc) return;
+  const sistema = pcSistema(data.platform);
+  const nombre = String(data.pc_nombre || data.pc);
+  const apodos = data.pcs_apodos && typeof data.pcs_apodos === "object" ? data.pcs_apodos : {};
+  pcInfo.movil = String(data.movil_nombre || "");  // 0.76: el nombre común de este móvil
+  const firma = JSON.stringify(apodos);
+  const cambio = pcInfo.nombre !== nombre || pcInfo.sistema !== sistema || pcInfo.firma !== firma;
+  if (cambio) {
+    pcInfo.nombre = nombre;
+    pcInfo.sistema = sistema;
+    pcInfo.apodos = apodos;
+    pcInfo.firma = firma;
+  }
+  if (cambio || !pcBar.childElementCount) pcBarPinta();
+  const b = pcBridge("recordarPc");
+  if (b && (cambio || Date.now() - pcInfo.avisado > 60000)) {
+    pcInfo.avisado = Date.now();
+    try { b.recordarPc(location.origin, nombre, sistema); } catch (_e) { /* APK sin lista */ }
+  }
+}
+const pcBar = document.querySelector("#pc-bar");
+/* Antes de irse a otro PC de la lista, avisa a este (firmado) para que se quede en naranja
+   («el móvil está en otro PC») y no en rojo. Si no contesta en 0,8 s, se va igual. */
+async function pcIrA(url) {
+  const b = pcBridge("open");
+  if (!b) { say("No puedo abrir esa dirección"); return; }
+  try {
+    await Promise.race([api("/api/ausente", {}).catch(() => {}), new Promise((ok) => window.setTimeout(ok, 800))]);
+  } catch (_e) { /* un PC viejo no lo conoce: da igual */ }
+  if (!b.open(url)) say("No puedo abrir esa dirección");
+}
+function pcChip(nombre, sistema, activo) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "pc-chip" + (activo ? " activo" : "");
+  const n = document.createElement("span");
+  n.className = "pc-chip-nombre";
+  n.textContent = nombre;
+  b.append(n);
+  if (sistema) {
+    const s = document.createElement("small");
+    s.textContent = sistema;
+    b.append(s);
+  }
+  b.title = [nombre, sistema].filter(Boolean).join(" · ");
+  return b;
+}
+function pcBarPinta() {
+  const este = pcChip(pcInfo.nombre || "Este PC", pcInfo.sistema, true);
+  este.setAttribute("aria-current", "true");
+  este.setAttribute("aria-haspopup", "dialog");
+  este.setAttribute("aria-label", `${pcInfo.nombre || "Este PC"}: este PC. Toca para salir o cambiar`);
+  este.addEventListener("click", () => { pcsPinta(); pcsBox.hidden = false; });
+  const otros = pcGuardados().filter((pc) => pc && pc.url && pc.url !== location.origin).map((pc) => {
+    const b = pcChip(pcNombreDe(pc), pc.sistema, false);
+    b.title = "Cambiar a " + pcNombreDe(pc);
+    b.addEventListener("click", () => pcIrA(pc.url));
+    return b;
+  });
+  const extra = [];
+  if (pcBridge("anadirPc")) {
+    const mas = document.createElement("button");
+    mas.type = "button";
+    mas.className = "pc-chip pc-mas";
+    mas.textContent = "+";
+    mas.setAttribute("aria-label", "Añadir otro PC (escanear su QR)");
+    mas.addEventListener("click", () => { const b = pcBridge("anadirPc"); if (b) b.anadirPc(); });
+    extra.push(mas);
+  }
+  pcBar.replaceChildren(este, ...otros, ...extra);
+  pcBar.scrollLeft = 0;
+}
+function pcGuardados() {
+  const b = pcBridge("pcs");
+  if (!b) return [];
+  try {
+    const list = JSON.parse(b.pcs() || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch (_e) {
+    return [];
+  }
+}
+/* 0.76: renombrar desde el móvil (este PC, otro PC o este móvil) con un cuadro propio (en la
+   App, window.prompt no siempre sale). El nombre es común: el PC lo pasa a todos los demás. */
+function pideNombre(titulo, actual, guardar) {
+  const box = document.querySelector("#nombre-dlg");
+  const input = document.querySelector("#nombre-dlg-input");
+  const error = document.querySelector("#nombre-dlg-error");
+  document.querySelector("#nombre-dlg-title").textContent = titulo;
+  input.value = actual || "";
+  error.hidden = true;
+  box.hidden = false;
+  window.setTimeout(() => { input.focus(); input.select(); }, 50);
+  const ok = document.querySelector("#nombre-dlg-ok");
+  const no = document.querySelector("#nombre-dlg-no");
+  const cerrar = () => { box.hidden = true; ok.onclick = no.onclick = box.onclick = input.onkeydown = null; };
+  ok.onclick = async () => {
+    ok.disabled = true;
+    try { await guardar(input.value.trim()); cerrar(); }
+    catch (err) { error.textContent = (err && err.message) || "No se pudo renombrar"; error.hidden = false; }
+    finally { ok.disabled = false; }
+  };
+  no.onclick = cerrar;
+  box.onclick = (event) => { if (event.target === box) cerrar(); };
+  input.onkeydown = (event) => { if (event.key === "Enter") ok.onclick(); };
+}
+async function renombrarYRefrescar(cuerpo) {
+  await api("/api/nombre", cuerpo);
+  try { pcSeen(await api("/api/status", null, "GET")); } catch (_e) { /* se verá en el siguiente estado */ }
+  pcsPinta();
+  pcBarPinta();
+  say("Renombrado en todos tus dispositivos");
+}
+document.querySelector("#pcs-este-lapiz").addEventListener("click", () => {
+  pideNombre("Renombrar este PC", pcInfo.nombre, (nombre) => renombrarYRefrescar({ este: true, nombre }));
+});
+document.querySelector("#pcs-movil-lapiz").addEventListener("click", () => {
+  pideNombre("Renombrar este móvil", pcInfo.movil, (nombre) => renombrarYRefrescar({ yo: true, nombre }));
+});
+function pcsPinta() {
+  document.querySelector("#pcs-este").textContent =
+    [pcInfo.nombre || "Este PC", pcInfo.sistema, location.host].filter(Boolean).join(" · ");
+  document.querySelector("#pcs-movil").textContent = "Este móvil: " + (pcInfo.movil || "sin nombre");
+  const otros = pcGuardados().filter((pc) => pc && pc.url && pc.url !== location.origin);
+  const lista = document.querySelector("#pcs-otros");
+  lista.replaceChildren(...otros.map((pc) => {
+    const li = document.createElement("li");
+    const ir = document.createElement("button");
+    ir.type = "button";
+    ir.className = "ir";
+    ir.textContent = pcNombreDe(pc);
+    const sub = document.createElement("small");
+    sub.textContent = [pc.sistema, pc.url.replace(/^https?:\/\//, ""),
+      pc.visto ? "visto " + seenText(Math.max(0, (Date.now() - pc.visto) / 1000)) : ""].filter(Boolean).join(" · ");
+    ir.append(sub);
+    ir.addEventListener("click", () => { pcsBox.hidden = true; pcIrA(pc.url); });
+    const quitar = document.createElement("button");
+    quitar.type = "button";
+    quitar.className = "quitar";
+    quitar.textContent = "✕";
+    quitar.setAttribute("aria-label", "Quitar " + (pc.nombre || pc.url) + " de la lista");
+    quitar.addEventListener("click", async () => {
+      if (!(await askConfirm("¿Quitar este PC de la lista?", "Para volver a usarlo tendrás que escanear su QR.", "Quitar"))) return;
+      const b = pcBridge("olvidarPc");
+      if (b) b.olvidarPc(pc.url);
+      pcsPinta();
+      pcBarPinta();
+    });
+    const lapiz = document.createElement("button");
+    lapiz.type = "button";
+    lapiz.className = "lapiz";
+    lapiz.textContent = "✎";
+    lapiz.setAttribute("aria-label", "Renombrar " + pcNombreDe(pc));
+    lapiz.addEventListener("click", () => {
+      const host = String(pc.url || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+      pideNombre("Renombrar " + pcNombreDe(pc), pcNombreDe(pc), (nombre) => renombrarYRefrescar({ host, nombre }));
+    });
+    li.append(ir, lapiz, quitar);
+    return li;
+  }));
+  document.querySelector("#pcs-otros-box").hidden = !otros.length;
+  document.querySelector("#pcs-anadir").hidden = !pcBridge("anadirPc");
+  document.querySelector("#pcs-solo-app").hidden = Boolean(pcBridge("pcs"));
+}
+document.querySelector("#pcs-cerrar").addEventListener("click", () => { pcsBox.hidden = true; });
+pcsBox.addEventListener("click", (event) => { if (event.target === pcsBox) pcsBox.hidden = true; });
+document.querySelector("#pcs-anadir").addEventListener("click", () => {
+  const b = pcBridge("anadirPc");
+  if (b) b.anadirPc();
+});
+document.querySelector("#pcs-salir").addEventListener("click", async () => {
+  pcsBox.hidden = true;
+  const ok = await askConfirm("¿Salir de este PC?",
+    "Este móvil dejará de controlar " + (pcInfo.nombre || "este PC") + ". Para volver tendrás que escanear el QR o poner el PIN.", "Salir");
+  if (!ok) return;
+  try {
+    await api("/api/dispositivos/expulsar", { id: deviceId });
+  } catch (_err) { /* aunque el PC no conteste, este móvil olvida su clave */ }
+  const b = pcBridge("olvidarPc");
+  if (b) { try { b.olvidarPc(location.origin); } catch (_e) { /* sigue */ } }
+  forgetKey();
+  showPin("Has salido de este PC.");
+});
 
 function showHome() {
   openCube("mouse");
@@ -586,6 +816,8 @@ async function refreshStatus() {
   if (document.hidden) return;
   try {
     const data = await api("/api/status", null, "GET");
+    applyPlatform(data.platform);
+    pcSeen(data);
     document.querySelectorAll("[data-cursor]").forEach((button) => {
       button.classList.toggle("on", button.dataset.cursor === data.cursor);
     });
@@ -1346,6 +1578,7 @@ function arrangeEnd() {
   if (!moved) return;
   const fixed = dock.querySelector(".dock-fixed");
   order = [...fixed.querySelectorAll("button"), ...scroller.querySelectorAll("button")].map((item) => item.dataset.cube);
+  order = [...order, ...[...hiddenTools].filter((id) => !order.includes(id))];  // 0.68: las ocultas no se pierden
   try {
     localStorage.setItem("lazo-order", JSON.stringify(order));
   } catch (_err) {
@@ -1430,7 +1663,7 @@ function renderDock() {
   const scroller = document.createElement("div");
   fixed.className = "dock-fixed";
   scroller.className = "dock-scroll";
-  order.forEach((id) => {
+  order.filter((id) => !hiddenTools.has(id)).forEach((id) => {
     const tool = TOOLS.find((item) => item.id === id);
     const button = document.createElement("button");
     button.type = "button";
@@ -1465,7 +1698,7 @@ renderDock();
 const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
 const fromQr = hash.get("p") || "";
 const keyFromLink = localStorage.getItem("lazo-key") || "";
-// 0.63: «notas» y «puente» viven ahora en «Pasar por wifi».
+// 0.63: «notas» y «puente» viven ahora en «Portapapeles Wifi».
 const fromTray = ({ notes: "bridge", notas: "bridge", puente: "bridge" })[hash.get("pastilla") || ""] || hash.get("pastilla") || "";
 const onThisPc = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 if (fromQr || fromTray) history.replaceState(null, "", location.pathname);
@@ -1513,6 +1746,7 @@ if (fromQr && !(onThisPc && fromTray)) {
       return;
     }
     showApp();
+    applyPlatform(data.platform);
     say("Listo");
   }).catch(() => {
     // 0.57: sin red no se borra la clave (puede ser el PC apagado); se reintenta solo.
@@ -1584,7 +1818,7 @@ function paintTrail() {
     trailCtx.fillStyle = `rgba(224,122,61,${crumb.a})`;
     trailCtx.arc(crumb.x, crumb.y, crumb.r, 0, Math.PI * 2);
     trailCtx.fill();
-    crumb.a *= 0.86;
+    crumb.a *= 0.87;
     crumb.r *= 0.96;
   }
   while (crumbs.length && crumbs[0].a < 0.04) crumbs.shift();
@@ -3635,15 +3869,17 @@ document.querySelectorAll("[data-aim]").forEach((button) => {
     document.querySelectorAll("[data-aim]").forEach((b) => b.classList.toggle("on", b === button));
   });
 });
+/* 0.72: «Suavizado en el PC» encendido de serie. "lazo-smooth" solo se escribe al tocar la
+   casilla, así que un "0" guardado es que alguien lo apagó a mano: se respeta. */
 const smoothBox = document.querySelector("#aim-smooth");
 if (smoothBox) {
-  smoothBox.checked = localStorage.getItem("lazo-smooth") === "1";
+  smoothBox.checked = localStorage.getItem("lazo-smooth") !== "0";
   const pushSmooth = () => api("/api/smooth", { on: smoothBox.checked }).catch(() => {});
   smoothBox.addEventListener("change", () => {
     localStorage.setItem("lazo-smooth", smoothBox.checked ? "1" : "0");
     pushSmooth();
   });
-  PREF_PUSH.push(() => { if (smoothBox.checked) pushSmooth(); });
+  PREF_PUSH.push(pushSmooth);
 }
 
 /* 0.50: «Movimiento continuo» en el PC (activado por defecto). */
@@ -3658,16 +3894,31 @@ if (contBox) {
   PREF_PUSH.push(() => { if (!contBox.checked) pushCont(); });
 }
 
-/* 0.51: «Predicción de movimiento» (activada por defecto) e «Inercia al soltar» (apagada). */
+/* 0.51: «Predicción de movimiento» e «Inercia al soltar» (apagada).
+   0.72: la predicción viene APAGADA de serie. "lazo-pred" también lo escribía el PC al
+   contestar un preset, así que no dice si alguien la tocó: desde 0.72 "lazo-pred-mano" marca
+   que la eligió el usuario (casilla o preset). Sin esa marca, se apaga una vez (migración). */
 const predBox = document.querySelector("#aim-pred");
+function predMano() {
+  try { return localStorage.getItem("lazo-pred-mano") === "1"; } catch (_e) { return false; }
+}
+let pushPredAhora = null;
 if (predBox) {
-  predBox.checked = localStorage.getItem("lazo-pred") !== "0";
+  try {
+    const guardado = JSON.parse(localStorage.getItem("lazo-ajuste") || "null");
+    // «Máxima fluidez» o «Mínimo retraso» guardados: los eligió alguien, y traen predicción.
+    if (!predMano() && guardado && ["fluidez", "retraso"].includes(guardado.preset)) localStorage.setItem("lazo-pred-mano", "1");
+    if (!predMano() && localStorage.getItem("lazo-pred") !== "0") localStorage.setItem("lazo-pred", "0");
+  } catch (_e) { /* sin almacenamiento: vale lo de serie */ }
+  predBox.checked = localStorage.getItem("lazo-pred") === "1";
   const pushPred = () => api("/api/prediccion", { on: predBox.checked }).catch(() => {});
   predBox.addEventListener("change", () => {
     localStorage.setItem("lazo-pred", predBox.checked ? "1" : "0");
+    localStorage.setItem("lazo-pred-mano", "1");
     pushPred();
   });
-  PREF_PUSH.push(pushPred);
+  pushPredAhora = pushPred;
+  if (!document.querySelector("#fino")) PREF_PUSH.push(pushPred);  // con ajuste fino va tras el preset
 }
 const inerBox = document.querySelector("#aim-inercia");
 const inerLvl = document.querySelector("#aim-inercia-nivel");
@@ -3740,15 +3991,28 @@ function fineCollect() {
   return o;
 }
 if (document.querySelector("#fino")) {
-  document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => fineSend({ preset: b.dataset.preset })));
+  document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+    try { localStorage.setItem("lazo-pred-mano", "1"); } catch (_e) { /* nada */ }  // 0.72: elegido a mano
+    fineSend({ preset: b.dataset.preset });
+  }));
   document.querySelectorAll("[data-op]").forEach((el) => el.addEventListener("change", () => fineSend({ opciones: fineCollect() })));
   document.querySelector("#fino-reset").addEventListener("click", () => fineSend({ preset: "equilibrado" }));
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("lazo-ajuste") || "null"); } catch (_e) { saved = null; }
   PREF_PUSH.push(() => {
-    if (saved && saved.preset && saved.preset !== "personalizado") fineSend({ preset: saved.preset });
-    else if (saved && saved.opciones) fineSend({ opciones: saved.opciones });
-    else fineSend({});
+    // 0.72: primero el preset y luego la predicción que quiere este móvil (antes iban a la vez
+    // y ganaba el que llegara último; el preset pisaba la casilla).
+    const quiere = predBox ? predBox.checked : null;
+    let ida;
+    if (saved && saved.preset && saved.preset !== "personalizado") ida = fineSend({ preset: saved.preset });
+    else if (saved && saved.opciones) ida = fineSend({ opciones: saved.opciones });
+    else ida = fineSend({});
+    Promise.resolve(ida).then(() => {
+      if (quiere === null || !pushPredAhora) return;
+      predBox.checked = quiere;
+      try { localStorage.setItem("lazo-pred", quiere ? "1" : "0"); } catch (_e) { /* nada */ }
+      pushPredAhora();
+    });
   });
 }
 
@@ -3794,12 +4058,544 @@ if (ytAnuncios) {
 // 0.64: saltar patrocinios dentro del vídeo (patrocinios.py, SponsorBlock). Mismo patrón.
 const ytPatrocinios = document.querySelector("#yt-patrocinios");
 if (ytPatrocinios) {
+  // 0.73: qué categorías se saltan (patrocinios, autobombo, «suscríbete»…), con su contador.
+  const ytCats = document.querySelector("#yt-cats");
+  const pintaPatrocinios = (st) => {
+    if (document.activeElement !== ytPatrocinios) ytPatrocinios.checked = !!st.on;
+    if (!ytCats) return;
+    ytCats.classList.toggle("apagado", !st.on);
+    const elegidas = Array.isArray(st.categorias) ? st.categorias : null;
+    const cuenta = st.por_categoria || {};
+    ytCats.querySelectorAll("input[data-cat]").forEach((box) => {
+      if (elegidas && document.activeElement !== box) box.checked = elegidas.includes(box.dataset.cat);
+      box.disabled = ytPatrocinios.disabled;
+      const n = Number(cuenta[box.dataset.cat]) || 0;
+      const marca = box.parentElement.querySelector(".n");
+      if (marca) marca.textContent = n ? String(n) : "";
+    });
+    const ultimo = ytCats.querySelector("#yt-ultimo");
+    if (ultimo) {
+      const u = st.ultimo_salto || {};
+      const partes = [];
+      if (u.nombre) partes.push("Último salto: " + u.nombre);
+      if (st.entero) partes.push("Este vídeo entero es " + st.entero + ": no se salta");
+      ultimo.textContent = partes.join(" · ");
+      ultimo.hidden = !partes.length;
+    }
+  };
   const syncPatrocinios = () => api("/api/patrocinios", {}).then((st) => {
     ytPatrocinios.disabled = !st.available || !!st.disabled;
-    if (document.activeElement !== ytPatrocinios) ytPatrocinios.checked = !!st.on;
+    pintaPatrocinios(st);
   }).catch(() => {});
   PREF_PUSH.push(syncPatrocinios);
   ytPatrocinios.addEventListener("change", () => {
-    api("/api/patrocinios", { on: ytPatrocinios.checked }).then((st) => { ytPatrocinios.checked = !!st.on; }).catch(() => syncPatrocinios());
+    api("/api/patrocinios", { on: ytPatrocinios.checked }).then(pintaPatrocinios).catch(() => syncPatrocinios());
   });
+  if (ytCats) {
+    ytCats.addEventListener("toggle", () => { if (ytCats.open) syncPatrocinios(); });
+    ytCats.querySelectorAll("input[data-cat]").forEach((box) => {
+      box.addEventListener("change", () => {
+        api("/api/patrocinios", { categorias: { [box.dataset.cat]: box.checked } }).then(pintaPatrocinios).catch(() => syncPatrocinios());
+      });
+    });
+  }
 }
+
+/* 0.81: Reportar a SponsorBlock desde el móvil. El botón Reportar es lo primero; las marcas solo si hay.
+   0.92: inicio/fin/enviar funcionan solo con el teléfono (posición en vivo, askConfirm, el flujo encima de la ficha).
+   0.93: al marcar el fin, si ya eligió el tipo se confirma y envía; si no, se lo pide y luego lo manda.
+   0.95: estados de envío (aceptado / sin confirmar) y Comprobar en la base.
+   0.99: revisar base online; 0.99: título y enlace; 0.97: quitar con ✕; 0.96: vídeo que suena. */
+(function reportarSponsorBlock() {
+  const abrir = document.querySelector("#yt-sb-abrir");
+  const flujo = document.querySelector("#yt-sb-flujo");
+  if (!abrir || !flujo) return;
+  const sb = { inicio: null, fin: null, cat: "sponsor", catElegida: false, esperandoTipo: false, st: null, tipos: false, abierto: false };
+  const $ = (id) => document.querySelector(id);
+  const reloj = (s) => {
+    if (s == null || s === "") return "—";
+    s = Math.max(0, Math.round(Number(s) || 0));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  };
+  function pintarFicha(st) {
+    st = st || {};
+    const aviso = $("#yt-sb-ficha-aviso");
+    if (aviso) {
+      const txt = st.aviso_ficha || "";
+      aviso.textContent = txt || "Para que tu ficha salga en la web, reporta al menos un tramo. La web puede tardar un rato en enterarse.";
+      aviso.hidden = !txt;
+    }
+    const ver = $("#yt-sb-ver");
+    if (ver) ver.setAttribute("href", st.url_nombre || st.url || "#");
+    const inp = $("#yt-sb-nombre");
+    if (inp && document.activeElement !== inp && st.nombre) inp.value = st.nombre;
+    const visto = $("#yt-sb-ficha-visto");
+    if (visto) {
+      if (st.nombre) {
+        visto.hidden = false;
+        visto.textContent = "Nombre público: " + st.nombre;
+      } else {
+        visto.hidden = true;
+        visto.textContent = "";
+      }
+    }
+    const extra = $("#yt-sb-extra");
+    if (extra) {
+      const partes = [];
+      if (st.n) partes.push(st.n + (st.n === 1 ? " tramo" : " tramos"));
+      if (st.ahorrado_texto) partes.push("Ahorrados a otras personas: " + st.ahorrado_texto);
+      if (st.vistas != null && st.vistas !== "") partes.push("Veces que se han saltado: " + st.vistas);
+      extra.textContent = partes.join(" · ");
+      extra.hidden = !partes.length;
+    }
+    const lista = $("#yt-sb-hist");
+    const vacioH = $("#yt-sb-hist-vacio");
+    if (lista) {
+      const rows = Array.isArray(st.historial) ? st.historial : [];
+      lista.textContent = "";
+      rows.forEach((e) => {
+        const li = document.createElement("li");
+        const d = new Date((Number(e.t) || 0) * 1000);
+        const hora = (!e.t || isNaN(d.getTime())) ? "—" : (
+          (d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " ")
+          + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
+        );
+        const cuando = document.createElement("span");
+        cuando.className = "cuando";
+        cuando.textContent = hora;
+        const tipo = document.createElement("span");
+        tipo.className = "tipo";
+        tipo.textContent = e.tipo || e.categoria || "Tramo";
+        const vid = document.createElement("span");
+        vid.className = "vid";
+        vid.textContent = (e.titulo || e.video || "Vídeo") + " · " + (e.rango || "") + " · " + (e.duracion || "");
+        const filaEst = document.createElement("div");
+        filaEst.className = "estado-fila";
+        const estado = document.createElement("span");
+        estado.className = "estado" + (e.estado ? (" " + e.estado) : "");
+        estado.textContent = e.estado_texto || "Enviado";
+        estado.title = e.estado === "en_base" ? "Ya aparece en la base de SponsorBlock."
+          : e.estado === "aun_no" ? "Se comprobó y aún no aparece. La web pública puede tardar más."
+          : e.estado === "error" ? "No se pudo comprobar. Prueba otra vez."
+          : e.estado === "sin_confirmar" ? "Se envió, pero SponsorBlock no confirmó el tramo. Pulsa Comprobar."
+          : e.estado === "pedido_quitar" ? "Pedido de quitar enviado. Aún aparece; la web pública puede tardar más."
+          : "LaZoo lo envió y SponsorBlock lo aceptó.";
+        filaEst.appendChild(estado);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sb-comprobar";
+        btn.textContent = "Comprobar";
+        btn.addEventListener("click", () => {
+          btn.disabled = true;
+          btn.textContent = "Comprobando…";
+          accion(cuerpoComprobar(e));
+        });
+        filaEst.appendChild(btn);
+        if (e.puede_quitar) {
+          const qx = document.createElement("button");
+          qx.type = "button";
+          qx.className = "sb-quitar";
+          qx.textContent = "✕";
+          qx.title = "Quitar este tramo de la base de SponsorBlock";
+          qx.setAttribute("aria-label", "Quitar de la base");
+          qx.addEventListener("click", () => quitarReporte(e));
+          filaEst.appendChild(qx);
+        }
+        if (e.url_sb) {
+          const a = document.createElement("a");
+          a.className = "sb-ver-base";
+          a.href = e.url_sb;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = "Ver en SB Browser";
+          filaEst.appendChild(a);
+        }
+        li.append(cuando, tipo, vid, filaEst);
+        lista.appendChild(li);
+      });
+      if (vacioH) vacioH.hidden = rows.length > 0;
+    }
+    if (Array.isArray(st.online)) {
+      window.__ytSbOnline = st.online;
+      pintarOnlineMovil(st.online, st);
+    } else if (window.__ytSbOnline) {
+      pintarOnlineMovil(window.__ytSbOnline, { revisado: true });
+    }
+  }
+  function pintar(st) {
+    sb.st = st || {};
+    pintarFicha(st);
+    const min = $("#yt-sb-minutos");
+    if (min) min.textContent = "Has reportado: " + (st.minutos_texto || "0 min");
+    const vacio = $("#yt-sb-vacio");
+    if (vacio) {
+      if (!st.video && posParaMarcar(st) == null) vacio.textContent = "Cuando suene un vídeo de YouTube en el PC, márcalo aquí: inicio, fin y tipo, y envía. No hace falta abrir el Panel.";
+      else if (!st.video) vacio.textContent = "Veo el tiempo del vídeo, pero no su identificador. Si está en pantalla completa, sal de ella un momento y vuelve a marcar. No hace falta abrir el Panel.";
+      else if (!st.hay_marcas) vacio.textContent = "Este vídeo aún no tiene reportes (pasa a menudo en vídeos en español). Márcalo tú: inicio, fin y tipo, y envía.";
+      else vacio.textContent = "Si ya hay un reporte cerca, te lo digo para no duplicarlo. Si no, marca el tuyo.";
+    }
+    const tipos = $("#yt-sb-tipos");
+    if (tipos && !sb.tipos && Array.isArray(st.categorias)) {
+      tipos.innerHTML = "";
+      st.categorias.forEach((c) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.cat = c.id;
+        b.textContent = c.nombre;
+        b.addEventListener("click", () => { elegirTipo(c.id); });
+        tipos.appendChild(b);
+      });
+      sb.tipos = true;
+    }
+    if (st.categoria && sb.inicio == null) sb.cat = st.categoria;
+    pintarTipos();
+    const rango = $("#yt-sb-rango");
+    if (rango) rango.textContent = "Inicio " + reloj(sb.inicio) + " · Fin " + reloj(sb.fin);
+    const aviso = $("#yt-sb-aviso");
+    if (aviso) { aviso.textContent = st.aviso || ""; aviso.hidden = !st.aviso; }
+    const cercaBox = $("#yt-sb-cerca");
+    const cerca = st.cerca;
+    if (cercaBox) {
+      if (cerca && cerca.uuid) {
+        cercaBox.hidden = false;
+        cercaBox.textContent = "";
+        const p = document.createElement("p");
+        p.style.margin = "0";
+        p.textContent = "Ya hay un reporte de «" + (cerca.nombre || "") + "» en " + reloj(cerca.inicio) + ". Puedes votarlo en vez de mandar otro.";
+        cercaBox.appendChild(p);
+        const up = document.createElement("button");
+        up.type = "button"; up.textContent = "Votar a favor";
+        up.addEventListener("click", () => votar(cerca.uuid, 1));
+        const down = document.createElement("button");
+        down.type = "button"; down.textContent = "Votar en contra";
+        down.addEventListener("click", () => votar(cerca.uuid, 0));
+        cercaBox.appendChild(up); cercaBox.appendChild(down);
+      } else {
+        cercaBox.hidden = true;
+        cercaBox.textContent = "";
+      }
+    }
+    const ticks = $("#yt-sb-ticks");
+    const marcas = st.hay_marcas ? (st.marcas || []) : [];
+    const dur = Number(st.duracion) || 0;
+    if (ticks) {
+      ticks.hidden = !marcas.length || !dur;
+      ticks.innerHTML = "";
+      if (!ticks.hidden) {
+        marcas.forEach((m) => {
+          const i = document.createElement("i");
+          i.style.left = Math.max(0, Math.min(100, (m.inicio / dur) * 100)) + "%";
+          i.title = (m.nombre || "") + " en " + reloj(m.inicio);
+          ticks.appendChild(i);
+        });
+      }
+    }
+    const preg = $("#yt-sb-pregunta");
+    if (preg) {
+      const q = st.pregunta;
+      if (q && q.uuid) {
+        preg.hidden = false;
+        preg.textContent = "";
+        preg.appendChild(document.createTextNode("¿Estaba bien el salto de «" + (q.nombre || "este tramo") + "»?"));
+        const si = document.createElement("button"); si.type = "button"; si.textContent = "Sí";
+        si.addEventListener("click", () => votar(q.uuid, 1));
+        const no = document.createElement("button"); no.type = "button"; no.textContent = "No";
+        no.addEventListener("click", () => votar(q.uuid, 0));
+        const nada = document.createElement("button"); nada.type = "button"; nada.textContent = "Ahora no";
+        nada.addEventListener("click", () => { preg.hidden = true; });
+        preg.appendChild(si); preg.appendChild(no); preg.appendChild(nada);
+      } else {
+        preg.hidden = true;
+        preg.textContent = "";
+      }
+    }
+  }
+  function pintarTipos() {
+    document.querySelectorAll("#yt-sb-tipos [data-cat]").forEach((b) => {
+      b.classList.toggle("elegida", sb.catElegida && b.dataset.cat === sb.cat);
+    });
+  }
+  function nombreTipo() {
+    const nombre = ((sb.st && sb.st.categorias) || []).find((c) => c.id === sb.cat);
+    return (nombre && nombre.nombre) || sb.cat;
+  }
+  function pedirTipo() {
+    sb.esperandoTipo = true;
+    aviso("Elige el tipo de tramo (anuncio, intro u otro) y lo enviamos.");
+    const tipos = $("#yt-sb-tipos");
+    if (tipos) {
+      try { tipos.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) {}
+    }
+  }
+  function elegirTipo(id) {
+    sb.cat = id;
+    sb.catElegida = true;
+    pintarTipos();
+    if (sb.esperandoTipo && sb.inicio != null && sb.fin != null) {
+      sb.esperandoTipo = false;
+      aviso("");
+      enviarConConfirmacion();
+    }
+  }
+  async function enviarConConfirmacion() {
+    if (sb.inicio == null || sb.fin == null) {
+      aviso("Marca el inicio y el fin.");
+      return;
+    }
+    if (!sb.catElegida) {
+      pedirTipo();
+      return;
+    }
+    // 0.99: refrescar y enseñar título + enlace del vídeo que se va a reportar.
+    let stAhora = sb.st;
+    try { stAhora = await accion({}); } catch (_) {}
+    const tit = (stAhora && stAhora.titulo) || "";
+    const vid = (stAhora && stAhora.video) || "";
+    const url = (stAhora && stAhora.url_yt) || (vid ? ("https://www.youtube.com/watch?v=" + vid) : "");
+    if (!vid) {
+      aviso("No pude asegurar qué vídeo es el que suena. Comprueba YouTube en el PC y prueba otra vez.");
+      return;
+    }
+    const txt = "Vídeo: «" + (tit || vid) + "»\n" + url +
+      "\nDe " + reloj(sb.inicio) + " a " + reloj(sb.fin) + " como «" + nombreTipo() +
+      "». El envío lo hace este PC; no hace falta abrir el Panel.";
+    const ok = await askConfirm("¿Enviar a SponsorBlock?", txt, "Enviar");
+    if (!ok) return;
+    const body = { accion: "enviar", inicio: sb.inicio, fin: sb.fin, categoria: sb.cat, confirmar: true };
+    if (stAhora && stAhora.cerca) body.forzar = true;
+    body.video = vid;
+    if (stAhora && stAhora.duracion) body.duracion = stAhora.duracion;
+    return accion(body).then((st) => {
+      if (st && st.enviado) {
+        sb.inicio = null;
+        sb.fin = null;
+        sb.esperandoTipo = false;
+        pintar(st);
+        pintarAhora();
+        comprobarTrasEnvio(st);
+      }
+      return st;
+    });
+  }
+  function cuerpoComprobar(e) {
+    const body = { accion: "comprobar", t: e.t, video: e.video, inicio: e.inicio, fin: e.fin, categoria: e.categoria };
+    if (e.uuid) body.uuid = e.uuid;
+    return body;
+  }
+  function comprobarTrasEnvio(st) {
+    if (!st || !st.enviado) return;
+    const fila = (Array.isArray(st.historial) ? st.historial : [])[0];
+    if (!fila || !fila.uuid) return;
+    accion(cuerpoComprobar(fila));
+  }
+  function aviso(txt) {
+    const a = $("#yt-sb-aviso");
+    if (a) { a.textContent = txt || ""; a.hidden = !txt; }
+  }
+  function posParaMarcar(st) {
+    st = st || sb.st || {};
+    if (typeof ytPosNow === "function" && ytPos && Number(ytPos.len) > 0) {
+      const p = ytPosNow();
+      if (typeof p === "number" && isFinite(p)) return p;
+    }
+    if (st.pos != null && st.pos !== "" && isFinite(Number(st.pos))) return Number(st.pos);
+    return null;
+  }
+  function pintarAhora() {
+    const el = $("#yt-sb-ahora");
+    if (!el) return;
+    const st = sb.st || {};
+    const pos = posParaMarcar(st);
+    const tituloUi = (($("#yt-title") && $("#yt-title").textContent) || "").trim();
+    const tit = st.titulo || (tituloUi && tituloUi !== "YouTube" ? tituloUi : "");
+    if (tit && pos != null) el.textContent = tit + " · ahora " + reloj(pos);
+    else if (tit) el.textContent = tit;
+    else if (pos != null) el.textContent = "Ahora " + reloj(pos) + " (el vídeo está en el PC; no hace falta abrir el Panel).";
+    else el.textContent = "El vídeo se ve en el PC; no hace falta abrir el Panel.";
+  }
+  function cargar() {
+    const ini = sb.inicio, fin = sb.fin;
+    return api("/api/reportar", undefined, "GET").then((st) => {
+      sb.inicio = ini;
+      sb.fin = fin;
+      pintar(st);
+      pintarAhora();
+      return st;
+    }).catch((err) => {
+      if (sb.abierto) aviso(err.message || "No pude leer el vídeo del PC.");
+    });
+  }
+  function accion(body) {
+    return api("/api/reportar", body).then((st) => { pintar(st); pintarAhora(); return st; }).catch((err) => {
+      aviso(err.message || "No se pudo");
+    });
+  }
+  function pintarOnlineMovil(filas, st) {
+    const caja = $("#yt-sb-online-caja");
+    const lista = $("#yt-sb-online");
+    const vacio = $("#yt-sb-online-vacio");
+    const nota = $("#yt-sb-online-nota");
+    if (!caja || !lista) return;
+    const rows = Array.isArray(filas) ? filas : [];
+    const visto = st && (st.revisado || rows.length);
+    caja.hidden = !visto;
+    lista.textContent = "";
+    rows.forEach((e) => {
+      const li = document.createElement("li");
+      const tipo = document.createElement("span");
+      tipo.className = "tipo";
+      tipo.textContent = e.tipo || e.categoria || "Tramo";
+      const vid = document.createElement("span");
+      vid.className = "vid";
+      vid.textContent = (e.titulo || e.video || "Vídeo") + " · " + (e.rango || "")
+        + (e.votos != null ? (" · votos " + e.votos) : "");
+      const filaEst = document.createElement("div");
+      filaEst.className = "estado-fila";
+      const estado = document.createElement("span");
+      estado.className = "estado" + (e.activo ? " en_base" : " ya_retirado");
+      estado.textContent = e.estado_texto || (e.activo ? "En la base" : "Ya retirado");
+      filaEst.appendChild(estado);
+      if (e.puede_quitar) {
+        const qx = document.createElement("button");
+        qx.type = "button";
+        qx.className = "sb-quitar";
+        qx.textContent = "✕";
+        qx.title = "Quitar este tramo de la base de SponsorBlock";
+        qx.setAttribute("aria-label", "Quitar de la base");
+        qx.addEventListener("click", () => quitarReporte(e));
+        filaEst.appendChild(qx);
+      }
+      li.append(tipo, vid, filaEst);
+      lista.appendChild(li);
+    });
+    if (vacio) vacio.hidden = !visto || rows.length > 0;
+    if (nota) {
+      const txt = (st && st.aviso_online) || "";
+      nota.textContent = txt;
+      nota.hidden = !txt;
+    }
+  }
+  async function quitarReporte(e) {
+    if (!e || !e.puede_quitar) return;
+    const ok = await askConfirm(
+      "¿Quitar este tramo de la base de SponsorBlock?",
+      "Se envía el pedido de quitar desde este PC. La web pública puede tardar más en enterarse.",
+      "Quitar"
+    );
+    if (!ok) return;
+    const body = { accion: "quitar", confirmar: true };
+    if (e.t != null) body.t = e.t;
+    if (e.video) body.video = e.video;
+    if (e.inicio != null) body.inicio = e.inicio;
+    if (e.fin != null) body.fin = e.fin;
+    if (e.categoria) body.categoria = e.categoria;
+    if (e.uuid) body.uuid = e.uuid;
+    accion(body).then((res) => {
+      if (res && Array.isArray(res.online)) {
+        window.__ytSbOnline = res.online;
+        pintarOnlineMovil(res.online, res);
+      } else if (res && res.quitado && e.uuid && Array.isArray(window.__ytSbOnline)) {
+        window.__ytSbOnline = window.__ytSbOnline.map((x) => {
+          if (x.uuid !== e.uuid) return x;
+          return Object.assign({}, x, { activo: false, puede_quitar: false, estado_texto: "Ya retirado", estado: "quitado" });
+        });
+        pintarOnlineMovil(window.__ytSbOnline, { revisado: true });
+      }
+    });
+  }
+  const btnRevisar = $("#yt-sb-revisar");
+  if (btnRevisar) {
+    btnRevisar.addEventListener("click", () => {
+      btnRevisar.disabled = true;
+      btnRevisar.textContent = "Revisando…";
+      accion({ accion: "revisar_online" }).then((res) => {
+        btnRevisar.disabled = false;
+        btnRevisar.textContent = "Revisar base online";
+        if (res && Array.isArray(res.online)) {
+          window.__ytSbOnline = res.online;
+          pintarOnlineMovil(res.online, res);
+        }
+      }).catch(() => {
+        btnRevisar.disabled = false;
+        btnRevisar.textContent = "Revisar base online";
+      });
+    });
+  }
+  async function votar(uuid, tipo) {
+    const titulo = tipo === 1 ? "¿Votar a favor de este reporte?" : "¿Votar en contra de este reporte?";
+    const ok = await askConfirm(titulo, "El voto se envía a SponsorBlock desde este PC.", tipo === 1 ? "Votar a favor" : "Votar en contra");
+    if (!ok) return;
+    accion({ accion: "votar", uuid, tipo, confirmar: true });
+  }
+  async function marcar(cual) {
+    aviso("");
+    try { await cargar(); } catch (_) {}
+    const pos = posParaMarcar();
+    if (pos == null) {
+      aviso("No veo la posición del vídeo en el PC. Pon YouTube en marcha ahí (no hace falta abrir el Panel).");
+      return;
+    }
+    if (cual === "inicio") {
+      sb.inicio = pos;
+      if (sb.fin != null && sb.fin <= sb.inicio) {
+        sb.fin = null;
+        sb.esperandoTipo = false;
+      }
+    } else {
+      sb.fin = pos;
+      if (sb.inicio == null) sb.inicio = Math.max(0, pos - 1);
+    }
+    const rango = $("#yt-sb-rango");
+    if (rango) rango.textContent = "Inicio " + reloj(sb.inicio) + " · Fin " + reloj(sb.fin);
+    pintarAhora();
+    if (cual === "fin") {
+      if (sb.catElegida) await enviarConConfirmacion();
+      else pedirTipo();
+    }
+  }
+  abrir.addEventListener("click", () => {
+    sb.abierto = !sb.abierto;
+    flujo.hidden = !sb.abierto;
+    abrir.setAttribute("aria-expanded", sb.abierto ? "true" : "false");
+    if (sb.abierto) {
+      cargar();
+      try { flujo.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) {}
+    }
+  });
+  $("#yt-sb-atras").addEventListener("click", () => accion({ accion: "atras", s: 5 }));
+  $("#yt-sb-inicio").addEventListener("click", () => { marcar("inicio"); });
+  $("#yt-sb-fin").addEventListener("click", () => { marcar("fin"); });
+  $("#yt-sb-enviar").addEventListener("click", () => { enviarConConfirmacion(); });
+  const ver = $("#yt-sb-ver");
+  if (ver) {
+    ver.addEventListener("click", (ev) => {
+      const href = ev.currentTarget.getAttribute("href") || "";
+      if (href && href !== "#") return;
+      ev.preventDefault();
+      accion({ accion: "ficha" }).then((st) => {
+        const dest = (st && (st.url_nombre || st.url)) || "";
+        if (dest) window.open(dest, "_blank", "noopener,noreferrer");
+      });
+    });
+  }
+  const guardar = $("#yt-sb-nombre-ok");
+  if (guardar) {
+    guardar.addEventListener("click", () => {
+      const nom = (($("#yt-sb-nombre") && $("#yt-sb-nombre").value) || "").trim();
+      if (!nom) {
+        const a = $("#yt-sb-aviso");
+        if (a) { a.textContent = "Escribe un nombre corto."; a.hidden = false; }
+        return;
+      }
+      accion({ accion: "nombre", nombre: nom });
+    });
+  }
+  setInterval(() => {
+    const view = document.querySelector("#view-youtube");
+    if (view && !view.hidden) cargar();
+  }, 4000);
+  setInterval(() => {
+    if (sb.abierto) pintarAhora();
+  }, 500);
+  cargar().then(() => accion({ accion: "ficha" }));
+})();

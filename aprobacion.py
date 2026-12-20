@@ -73,8 +73,65 @@ LOOPBACK = ("127.0.0.1", "::1", "localhost")
 TWIN_IDLE = 600
 
 
+# ---- 0.71: nombres propios («Renombrar») -------------------------------------
+
+MAX_APODO = 40
+
+
+def limpiar_apodo(texto: object) -> str:
+    """Nombre propio para un dispositivo: corto (≤40), sin HTML ni caracteres de control.
+    "" = quitarlo (vuelve el de siempre). ValueError con el motivo, en español."""
+    t = re.sub(r"\s+", " ", str(texto if texto is not None else "")).strip()
+    if any(ord(c) < 32 or 0x7F <= ord(c) < 0xA0 or c in "\u200b\u200e\u200f\u202a\u202b\u202c\u202d\u202e\ufeff" for c in t):
+        raise ValueError("El nombre tiene caracteres raros")
+    if re.search(r"[<>&\"'`]", t):
+        raise ValueError("El nombre no puede llevar < > & ni comillas")
+    if len(t) > MAX_APODO:
+        raise ValueError(f"Nombre demasiado largo (máximo {MAX_APODO})")
+    return t
+
+
+class Apodos:
+    """0.71: «Renombrar» un dispositivo. 0.76: ya no es un nombre solo de este PC: es el nombre
+    del dispositivo en el registro común (nombres.py), el mismo en todos los PCs y móviles. El
+    `apodos.json` de antes se migra solo (el más reciente gana)."""
+
+    MAX = 200
+
+    def __init__(self, carpeta=None) -> None:
+        import nombres
+
+        self.nombres = nombres.de_carpeta(carpeta)
+        self.es_pc: Callable[[str], bool] = lambda who: False  # lazo.py: «PC · …» en la lista
+
+    def get(self, who: str, es_pc: bool | None = None) -> str:
+        try:
+            return self.nombres.nombre_dispositivo(who, self.es_pc(who) if es_pc is None else es_pc)
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def poner(self, who: str, texto: object, es_pc: bool | None = None) -> str:
+        if not re.fullmatch(r"[0-9a-f]{8,40}", str(who or "")):
+            raise ValueError("Ese dispositivo no está")
+        try:
+            return self.nombres.renombrar_dispositivo(who, texto, self.es_pc(who) if es_pc is None else es_pc)
+        except OSError as exc:
+            raise ValueError("No pude guardar el nombre") from exc
+
+
+APODOS = Apodos()
+
+
+def con_apodo(who: str, label: str) -> str:
+    apodo = APODOS.get(who, es_pc=str(label).startswith("PC · "))
+    return apodo or label
+
+
 def device_label(ua: str) -> str:
     ua = ua or ""
+    m = re.match(r"LaZoo-PC/[\d.]+ \(([^;)]*);\s*([^)]*)\)", ua)  # 0.70: otro PC de LaZoo («Controlar otro PC»)
+    if m:
+        return "PC · " + (re.sub(r"[^\w .-]", "", m.group(2))[:30].strip() or "sin nombre")
     if "iPhone" in ua:
         kind = "iPhone"
     elif "iPad" in ua:
@@ -137,7 +194,7 @@ class Approvals:
     def approved_rows(self) -> list[dict]:
         with self.lock:
             return [{"id": who, "label": row["label"], "fp": row.get("fp", ""), "fecha": row.get("fecha", ""), "ip": row.get("ip", ""),
-                     "duplicado": "1" if row.get("duplicado") else ""}
+                     "duplicado": "1" if row.get("duplicado") else ""}  # tal cual: esto se guarda (Recordar)
                     for who, row in self.devices.items() if row["state"] == "aprobado"]
 
     def _twins_unlocked(self, who: str) -> list[str]:
@@ -250,7 +307,9 @@ class Approvals:
         with self.lock:
             self._expire(now)
             return [
-                {"id": who, "short": who[:4], "state": row["state"], "label": row["label"], "ip": row["ip"],
+                {"id": who, "short": who[:4], "state": row["state"], "label": con_apodo(who, row["label"]),
+                 "tipo": row["label"], "apodo": APODOS.get(who, es_pc=row["label"].startswith("PC · ")), "ip": row["ip"],
+                 "clave": _clave(who, row["label"]), "es_pc": row["label"].startswith("PC · "),
                  "left": max(0, int(WAIT_SECONDS - (now - row["since"]))) if row["state"] == "pendiente" else 0,
                  "ago": int(now - row["seen"]) if row["seen"] else -1, "fp": row.get("fp", ""), "fecha": row.get("fecha", ""),
                  "recordado": bool(row.get("recordado")), "duplicado": bool(row.get("duplicado"))}
@@ -258,9 +317,17 @@ class Approvals:
             ]
 
 
+def _clave(who: str, label: str) -> str:
+    """0.76: la clave del registro común de nombres (nombres.py) de ese dispositivo."""
+    try:
+        return APODOS.nombres.clave_dispositivo(who, label.startswith("PC · "))
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def ask_text(who: str, row: dict) -> str:
     huella = f", huella {row['fp']}" if row.get("fp") else ""
-    return f"Nuevo dispositivo {row['label']} ({row['ip']}, id {who[:4]}{huella}) quiere entrar en LaZoo."
+    return f"Nuevo dispositivo {con_apodo(who, row['label'])} ({row['ip']}, id {who[:4]}{huella}) quiere entrar en LaZoo."
 
 
 # ---- Preguntar en el PC -------------------------------------------------------

@@ -11,20 +11,23 @@ Lo técnico de LaZoo está en `AGENTS.md` (importado arriba). Lo común a todos 
 
 ## Tu papel
 
-- En cada tarea, o implementas o revisas, y la tarea dice cuál. Nunca revisas tu propio cambio, aunque lo hicieras desde otra interfaz (Claude Code o claude.ai).
-- Un cambio de código tiene un único revisor, el bot del proyecto, más el ok del dueño. Las rondas entre todos los bots quedan para decisiones transversales.
-- El dueño técnico del repo es el bot LaZoo. Él integra tu rama en `beta`, numera la versión, hace el zip y pone la etiqueta.
+- Desde el 18 dic 2026 no hay bot del proyecto: el dueño perdió el acceso al bot LaZoo (Grok). Las ramas `lazoo/*` y `grok/*` son suyas y se conservan como historia; nadie las continúa.
+- Claude implementa en su rama y abre una petición de integración (pull request) hacia `beta`. El dueño la prueba y la fusiona él, con el botón de GitHub. Claude nunca fusiona su propio cambio.
+- Si el dueño nombra a otro agente como revisor, ese agente revisa antes de la fusión. Nunca revisas tu propio cambio, aunque lo hicieras desde otra interfaz (Claude Code o claude.ai).
+- La versión (`VERSION.txt`), las notas y su `test_vXYZ.py` van en la misma rama. La etiqueta `vX.Y.0` se pone sobre `beta` después de la fusión y solo cuando el dueño lo pide: dispara «Construir LaZoo» (`.exe`, APK y Release).
 
 ## Ramas y commits
 
 - Rama `claude/<tarea>` creada desde `beta`. Nunca push a `beta` ni a `main`, nunca `force-push`, no borres ramas ni etiquetas.
-- Solo el dueño decide qué se fusiona a `main`: lo fusiona él o, con su ok, el bot del proyecto. Claude nunca. Prohibir el push no es lo mismo que esta regla.
+- Solo el dueño decide qué se fusiona a `beta` y a `main`, y lo fusiona él. Claude nunca. Prohibir el push no es lo mismo que esta regla.
 - Autor, antes del primer commit:
 
   ```
   git config user.name "GUERRILLA"
-  git config user.email "guerrilla@users.noreply.github.com"
+  git config user.email "115675632+Guerrillabitcoin@users.noreply.github.com"
   ```
+
+  Es la dirección «noreply» de la cuenta Guerrillabitcoin. No uses `guerrilla@users.noreply.github.com` para commits: GitHub la asigna a otra cuenta (el usuario `guerrilla`, ajeno al proyecto), que por eso sale como contribuidor en el historial hasta la 0.101. Ese historial no se reescribe (nada de force-push).
 
 - No subas `.github/workflows`: edita `ci/` y avisa al dueño.
 - Nunca claves, keystores, contraseñas ni secretos. Tampoco abras `.lazo-pin`, `clipboard-history.json` ni `nube/`. Sin nombre real ni email personal.
