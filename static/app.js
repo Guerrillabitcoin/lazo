@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.103";
+const PAGE_VERSION = "0.104";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -536,6 +536,7 @@ let mkRed = 0;  // ms que tarda en llegar un toque (mitad de la última ida y vu
 function mkMirar(on) {
   window.clearInterval(mkTimer);
   mkTimer = 0;
+  mkDespierta(on);
   if (!on) return;
   mkLeer();
   mkTimer = window.setInterval(mkLeer, 2500);
@@ -555,6 +556,7 @@ async function mkLeer() {
       (data.grabando === false ? " · la sesión no se está grabando" : "")
     : "Ábrela en el PC (versión t128 o posterior).";
   mkDetalles(abierta ? data : {});
+  mkPreguntas(abierta ? data : {});
 }
 
 /* 0.103: mood (Milkilla t139), distorsión y «partir» (t140). Cada cosa sale solo si Milkilla la manda. */
@@ -600,6 +602,221 @@ document.querySelector("#mk-nota").addEventListener("submit", async (event) => {
   const caja = document.querySelector("#mk-texto");
   const nota = caja.value.trim();
   if (nota && await mkReporte("nota", nota)) caja.value = "";
+});
+
+/* ---- 0.104: Milkilla pregunta (t141 o posterior) ----
+   /estado trae "pregunta" (null o una pregunta). Si no trae esa clave (Milkilla anterior), ni tarjeta ni interruptor.
+   Se elige (estrellas, etiquetas, mood) y la respuesta sale sola MK_P_ESPERA ms después del último toque,
+   o al momento con «Enviar», «Cámbialo» o «Saltar». Una pregunta, una respuesta. */
+const MK_P_ESPERA = 4000;
+const mkP = {
+  actual: null,      // la pregunta que se ve
+  llegada: 0,        // cuándo se vio por primera vez (performance.now)
+  total: 0,          // ms de vida que le quedaban al llegar: el largo de la barra
+  caducaEn: 0,
+  estrellas: null,
+  etiquetas: new Set(),
+  mood: null,
+  toque: 0,          // último toque: de ahí sale «tarda»
+  enviarEn: 0,       // 0 = nada elegido todavía
+  hechas: new Set(), // ids ya contestados o caducados: Milkilla puede seguir mandándolos un momento
+  sinRutas: false,   // Milkilla contestó «no está» a /respuesta o /preguntas
+  version: undefined,
+  tic: 0,
+};
+const mkPCaja = document.querySelector("#mk-pregunta");
+const mkPModos = document.querySelectorAll("[data-preguntas]");
+
+function mkPreguntas(data) {
+  if (data.version !== mkP.version) {  // otra Milkilla (o se cerró): se vuelve a mirar si tiene preguntas
+    mkP.version = data.version;
+    mkP.sinRutas = false;
+  }
+  const hay = !mkP.sinRutas && Object.prototype.hasOwnProperty.call(data, "pregunta");
+  document.querySelector("#mk-preguntas").hidden = !hay;
+  if (hay) {
+    mkPModos.forEach((button) => {
+      const mio = button.dataset.preguntas === data.preguntas;
+      button.classList.toggle("on", mio);
+      button.setAttribute("aria-pressed", mio ? "true" : "false");
+      if (button.dataset.preguntas === "silencio") {
+        const min = Math.ceil((Number(data.silencioQueda) || 0) / 60);
+        button.textContent = mio && min > 0 ? `Silencio · ${min} min` : "Silencio 10 min";
+      }
+    });
+  }
+  const p = hay ? data.pregunta : null;
+  if (!p || data.preguntas === "no" || data.preguntas === "silencio") {
+    if (mkP.actual) mkPQuitar();  // Milkilla ya no la ofrece (caducó o se apagaron las preguntas)
+    return;
+  }
+  if (mkP.hechas.has(String(p.id))) return;
+  if (mkP.actual && String(mkP.actual.id) === String(p.id)) {
+    // Misma pregunta: solo se ajusta lo que le queda, y nunca para alargarlo.
+    mkP.caducaEn = Math.min(mkP.caducaEn, performance.now() + p.caduca * 1000);
+    return;
+  }
+  if (mkP.actual && mkP.enviarEn) mkPEnviar({});  // llega otra: lo elegido en la anterior no se pierde
+  mkPMostrar(p);
+}
+
+function mkPMostrar(p) {
+  const ahora = performance.now();
+  Object.assign(mkP, { actual: p, llegada: ahora, total: p.caduca * 1000, caducaEn: ahora + p.caduca * 1000,
+                       estrellas: null, mood: null, toque: ahora, enviarEn: 0 });
+  mkP.etiquetas = new Set();
+  document.querySelector("#mk-p-texto").textContent = p.texto;
+  document.querySelector("#mk-p-sobre").textContent = p.sobre || "";
+  const caja = document.querySelector("#mk-p-etiquetas");
+  caja.textContent = "";
+  (p.etiquetas || []).forEach((nombre) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = nombre;
+    button.setAttribute("aria-pressed", "false");
+    button.addEventListener("click", () => {
+      if (!mkP.etiquetas.has(nombre) && mkP.etiquetas.size >= 5) { say("Cinco etiquetas como mucho"); return; }
+      if (mkP.etiquetas.has(nombre)) mkP.etiquetas.delete(nombre); else mkP.etiquetas.add(nombre);
+      button.classList.toggle("on", mkP.etiquetas.has(nombre));
+      button.setAttribute("aria-pressed", mkP.etiquetas.has(nombre) ? "true" : "false");
+      mkPToque();
+    });
+    caja.appendChild(button);
+  });
+  document.querySelector("#mk-p-mood").hidden = p.tipo !== "cancion";
+  document.querySelector("#mk-p-mood-texto").textContent = p.mood ? `¿Acertó el mood? (${p.mood})` : "¿Acertó el mood?";
+  mkPPintar();
+  mkPCaja.hidden = false;
+  if (mkPCaja.scrollIntoView) mkPCaja.scrollIntoView({ block: "nearest" });
+  try { if (navigator.vibrate) navigator.vibrate([70, 90, 70]); } catch (_err) { /* sin vibración */ }
+  window.clearInterval(mkP.tic);
+  mkP.tic = window.setInterval(mkPTic, 250);
+  mkPTic();
+}
+
+function mkPPintar() {
+  document.querySelectorAll("[data-estrella]").forEach((button) => {
+    button.classList.toggle("on", mkP.estrellas !== null && Number(button.dataset.estrella) <= mkP.estrellas);
+  });
+  document.querySelectorAll("[data-p-mood]").forEach((button) => {
+    button.classList.toggle("on", button.dataset.pMood === mkP.mood);
+    button.setAttribute("aria-pressed", button.dataset.pMood === mkP.mood ? "true" : "false");
+  });
+  const p = mkP.actual;
+  document.querySelector("#mk-p-cambialo").hidden = !(p && p.cambialo && (mkP.estrellas === 1 || mkP.estrellas === 2));
+  document.querySelector("#mk-p-enviar").hidden = !mkP.enviarEn;
+}
+
+function mkPToque() {
+  mkP.toque = performance.now();
+  const algo = mkP.estrellas !== null || mkP.etiquetas.size > 0 || mkP.mood !== null;
+  mkP.enviarEn = algo ? mkP.toque + MK_P_ESPERA : 0;
+  mkPPintar();
+  mkPTic();
+}
+
+function mkPTic() {
+  const p = mkP.actual;
+  if (!p) return;
+  const ahora = performance.now();
+  const queda = mkP.caducaEn - ahora;
+  document.querySelector("#mk-p-queda").style.width = `${Math.max(0, Math.min(100, (queda / mkP.total) * 100))}%`;
+  const hace = Math.round(p.hace + (ahora - mkP.llegada) / 1000);
+  document.querySelector("#mk-p-hace").textContent = hace < 90 ? `hace ${hace} s` : `hace ${Math.round(hace / 60)} min`;
+  if (mkP.enviarEn) {
+    // Si caduca antes de que acabe la espera, se manda un poco antes de caducar.
+    const en = Math.min(mkP.enviarEn, mkP.caducaEn - 800) - ahora;
+    if (en <= 0) { mkPEnviar({}); return; }
+    document.querySelector("#mk-p-enviar").textContent = `Enviar (${Math.ceil(en / 1000)})`;
+  }
+  if (queda <= 0) {
+    mkP.hechas.add(String(p.id));
+    mkPQuitar();
+  }
+}
+
+function mkPQuitar() {
+  window.clearInterval(mkP.tic);
+  mkP.tic = 0;
+  mkP.actual = null;
+  mkP.enviarEn = 0;
+  mkPCaja.hidden = true;
+}
+
+async function mkPEnviar(extra) {
+  const p = mkP.actual;
+  if (!p) return;
+  const cuerpo = { id: p.id, estrellas: mkP.estrellas, saltada: false, etiquetas: [...mkP.etiquetas], mood: mkP.mood,
+                   tarda: Math.max(0, Math.round(mkP.toque - mkP.llegada)), cambialo: false, ...extra };
+  if (cuerpo.saltada) Object.assign(cuerpo, { estrellas: null, etiquetas: [], mood: null, cambialo: false });
+  mkP.hechas.add(String(p.id));
+  mkPQuitar();  // la tarjeta se va al momento; si caducó (404) o ya estaba contestada (409), no se dice nada
+  const dicho = document.querySelector("#mk-dicho");
+  try {
+    const data = await api("/api/milkilla", { respuesta: cuerpo });
+    if (data.pregunta === "sin_ruta") {
+      mkP.sinRutas = true;
+      document.querySelector("#mk-preguntas").hidden = true;
+    } else if (data.pregunta === "ok") {
+      dicho.textContent = data.detail || "Apuntado";
+    }
+  } catch (err) {
+    mkP.hechas.delete(String(p.id));  // no llegó al PC: si Milkilla sigue preguntándolo, vuelve a salir
+    dicho.textContent = err.message;
+    say(err.message);
+  }
+}
+
+document.querySelectorAll("[data-estrella]").forEach((button) => button.addEventListener("click", () => {
+  mkP.estrellas = Number(button.dataset.estrella);
+  mkPToque();
+}));
+document.querySelectorAll("[data-p-mood]").forEach((button) => button.addEventListener("click", () => {
+  mkP.mood = mkP.mood === button.dataset.pMood ? null : button.dataset.pMood;
+  mkPToque();
+}));
+document.querySelector("#mk-p-enviar").addEventListener("click", () => { mkP.toque = performance.now(); mkPEnviar({}); });
+document.querySelector("#mk-p-cambialo").addEventListener("click", () => { mkP.toque = performance.now(); mkPEnviar({ cambialo: true }); });
+document.querySelector("#mk-p-saltar").addEventListener("click", () => { mkP.toque = performance.now(); mkPEnviar({ saltada: true }); });
+
+mkPModos.forEach((button) => button.addEventListener("click", async () => {
+  try {
+    const data = await api("/api/milkilla", { preguntas: button.dataset.preguntas });
+    if (data.sin_ruta) {
+      mkP.sinRutas = true;
+      document.querySelector("#mk-preguntas").hidden = true;
+      mkPQuitar();
+      return;
+    }
+    mkLeer();
+  } catch (err) {
+    document.querySelector("#mk-dicho").textContent = err.message;
+    say(err.message);
+  }
+}));
+
+/* Pantalla encendida mientras la pastilla está abierta. navigator.wakeLock solo existe en un «contexto seguro»
+   (https o el propio PC): con LaZoo por http en la Wi-Fi no está, y entonces esto no hace nada. */
+let mkLuz = null;
+async function mkDespierta(on) {
+  try {
+    if (!on) {
+      const luz = mkLuz;
+      mkLuz = null;
+      if (luz) await luz.release();
+      return;
+    }
+    if (mkLuz || !navigator.wakeLock || document.hidden) return;
+    const luz = await navigator.wakeLock.request("screen");
+    if (tab !== "milkilla") { luz.release(); return; }  // se cerró la pastilla mientras se pedía
+    mkLuz = luz;
+    luz.addEventListener("release", () => { if (mkLuz === luz) mkLuz = null; });
+  } catch (_err) {
+    mkLuz = null;  // el navegador o el ahorro de batería no lo dejan: la pantalla se apaga como siempre
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && tab === "milkilla" && !app.hidden) mkDespierta(true);  // al volver, el sistema ya lo había soltado
 });
 
 /* Aprobación en el PC: la primera vez, el móvil espera a que lo acepten allí. */

@@ -2,6 +2,10 @@
 
 Milkilla (t128 o posterior) escucha en 127.0.0.1:8791, solo para programas de este mismo PC. El móvil nunca
 habla con ella: habla con LaZoo (sellado y aprobado, como todo) y LaZoo le pasa el reporte. Nada sale a internet.
+
+0.104: preguntas de Milkilla (t141 o posterior). /estado trae "pregunta" (null o una pregunta), "preguntas"
+(si | no | silencio) y "silencioHasta"; el móvil contesta por LaZoo (POST /respuesta) y elige el modo
+(POST /preguntas). Lo que viene de Milkilla y lo que manda el móvil se comprueba aquí antes de pasarlo.
 """
 from __future__ import annotations
 
@@ -25,6 +29,23 @@ REPORTES = ("gusta", "no", "no_pega", "otro", "mas_mov", "menos_mov", "menos_par
 # 0.103: «Mood al revés». No se le manda a Milkilla: LaZoo lee el mood en /estado y manda oscura o luminosa.
 MOOD_REVES = "mood_reves"
 
+CUERPO_MAX = 4096     # bytes: lo más que admite Milkilla en un cuerpo
+SIN_RUTA = "no está"  # el «error» con que Milkilla contesta 404 a una ruta que no tiene (PuertaLocal, desde la t128)
+
+# 0.104: preguntas
+TIPOS = ("drop", "efecto", "visuales", "cancion")
+MODOS = ("si", "no", "silencio")
+ID_MAX = 64
+PREGUNTA_MAX = 200    # letras del texto de la pregunta
+SOBRE_MAX = 120
+ETIQUETA_MAX = 30
+ETIQUETAS_MAX = 12    # las que se enseñan
+ELEGIDAS_MAX = 5      # las que se pueden marcar
+CADUCA_MAX = 3600     # s
+HACE_S_MAX = 86400    # s
+TARDA_MAX = 600000    # ms
+RECUERDA = 8          # últimas preguntas vistas, para comprobar la respuesta contra su lista de etiquetas
+
 # Sin proxy del sistema: esto no puede salir del PC.
 _abridor = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -33,15 +54,33 @@ class Cerrada(Exception):
     """Milkilla no está abierta (o es anterior a la t128)."""
 
 
+class Rechazo(ValueError):
+    """Milkilla contestó con un código de error. `error` es lo que dice su JSON, si dice algo."""
+
+    def __init__(self, texto: str, code: int, error: str = "") -> None:
+        super().__init__(texto)
+        self.code = code
+        self.error = error
+
+
 def _pedir(ruta: str, cuerpo: dict[str, Any] | None = None) -> dict[str, Any]:
     datos = None if cuerpo is None else json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
+    if datos is not None and len(datos) > CUERPO_MAX:
+        raise ValueError("Es demasiado largo para Milkilla")
     req = urllib.request.Request(f"http://127.0.0.1:{PUERTO}{ruta}", data=datos,
                                  headers={"X-Milkilla": "1", "Content-Type": "application/json"})
     try:
         with _abridor.open(req, timeout=ESPERA) as res:
             out = json.loads(res.read(65536).decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        raise ValueError("Milkilla no ha entendido el reporte" if exc.code < 500 else "Milkilla está ocupada, prueba otra vez") from exc
+        error = ""
+        try:
+            dicho = json.loads(exc.read(CUERPO_MAX).decode("utf-8"))
+            error = _texto(dicho.get("error")) if isinstance(dicho, dict) else ""
+        except (OSError, ValueError):
+            pass
+        raise Rechazo("Milkilla no ha entendido el reporte" if exc.code < 500 else "Milkilla está ocupada, prueba otra vez",
+                      exc.code, error) from exc
     except (OSError, ValueError) as exc:
         raise Cerrada("Milkilla no está abierta en el PC") from exc
     if not isinstance(out, dict):
@@ -66,7 +105,86 @@ def _limpiar(st: dict[str, Any]) -> dict[str, Any]:
         partir = out["partir"]
         if isinstance(partir, bool) or not isinstance(partir, int) or not 0 <= partir <= 4:
             del out["partir"]
+    # 0.104: preguntas. Si /estado no trae la clave "pregunta" (Milkilla anterior a la t141), el móvil no enseña
+    # ni la tarjeta ni el interruptor: tampoco le llega nada de eso.
+    if "pregunta" in out:
+        out["pregunta"] = _pregunta(out["pregunta"])
+        modo = out.get("preguntas")
+        out["preguntas"] = modo if isinstance(modo, str) and modo in MODOS else None
+        hasta = out.pop("silencioHasta", None)
+        out["silencioQueda"] = _queda(hasta) if out["preguntas"] == "silencio" else 0
+    else:
+        for clave in ("preguntas", "silencioHasta", "silencioQueda"):
+            out.pop(clave, None)
     return out
+
+
+def _numero(valor: Any, tope: float) -> float | None:
+    """Un número de 0 a `tope`, o None si no es un número (true/false y NaN no lo son)."""
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)) or valor != valor:
+        return None
+    return float(max(0.0, min(tope, valor)))
+
+
+def _id_valido(pid: Any) -> bool:
+    if isinstance(pid, bool):
+        return False
+    if isinstance(pid, int):
+        return abs(pid) < 2 ** 53  # el móvil (JavaScript) no distingue enteros más grandes
+    return isinstance(pid, str) and 0 < len(pid) <= ID_MAX and pid.isprintable() and pid == pid.strip()
+
+
+def _queda(hasta: Any) -> int:
+    """Segundos de silencio que quedan. Milkilla puede mandar lo que falta o la hora en que acaba (reloj de este PC)."""
+    valor = _numero(hasta, 1e14)
+    if valor is None:
+        return 0
+    if valor > 1e11:      # hora en milisegundos
+        valor = valor / 1000 - time.time()
+    elif valor > 1e8:     # hora en segundos
+        valor = valor - time.time()
+    return int(max(0, min(HACE_S_MAX, valor)))
+
+
+_vistas: dict[str, dict[str, Any]] = {}   # clave del id -> {"pregunta": la limpia, "etiquetas": {limpia: la de Milkilla}}
+_vistas_lock = threading.Lock()
+
+
+def _clave(pid: Any) -> str:
+    return json.dumps(pid, ensure_ascii=False)
+
+
+def _pregunta(cruda: Any) -> dict[str, Any] | None:
+    """La pregunta de /estado con la forma esperada, o None (y entonces el móvil no enseña tarjeta)."""
+    if not isinstance(cruda, dict):
+        return None
+    pid, tipo = cruda.get("id"), cruda.get("tipo")
+    texto = _texto(cruda.get("texto"), PREGUNTA_MAX)
+    caduca = _numero(cruda.get("caduca"), CADUCA_MAX)
+    if not _id_valido(pid) or not isinstance(tipo, str) or tipo not in TIPOS or not texto or not caduca:
+        return None
+    etiquetas: dict[str, str] = {}
+    lista = cruda.get("etiquetas")
+    for etiqueta in lista if isinstance(lista, list) else []:
+        limpia = _texto(etiqueta, ETIQUETA_MAX)
+        if limpia and limpia not in etiquetas and len(etiquetas) < ETIQUETAS_MAX:
+            etiquetas[limpia] = etiqueta
+    out: dict[str, Any] = {"id": pid, "tipo": tipo, "texto": texto, "sobre": _texto(cruda.get("sobre"), SOBRE_MAX),
+                           "hace": round(_numero(cruda.get("hace"), HACE_S_MAX) or 0, 1), "caduca": round(caduca, 1),
+                           "etiquetas": list(etiquetas), "cambialo": cruda.get("cambialo") is True}
+    if tipo == "cancion" and _texto(cruda.get("mood")):
+        out["mood"] = _texto(cruda.get("mood"))
+    with _vistas_lock:
+        _vistas.pop(_clave(pid), None)
+        _vistas[_clave(pid)] = {"pregunta": out, "etiquetas": etiquetas}
+        while len(_vistas) > RECUERDA:
+            del _vistas[next(iter(_vistas))]
+    return out
+
+
+def _vista(pid: Any) -> dict[str, Any] | None:
+    with _vistas_lock:
+        return _vistas.get(_clave(pid))
 
 
 def estado() -> dict[str, Any]:
@@ -110,7 +228,76 @@ def reportar(body: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "detail": str(out.get("dicho") or "Apuntado")[:200]}
 
 
+def responder(r: Any) -> dict[str, Any]:
+    """La respuesta del móvil a una pregunta: {id, estrellas, saltada, etiquetas, mood, tarda, cambialo}.
+
+    Devuelve {"pregunta": "ok" | "caducada" | "contestada" | "sin_ruta"}: con las tres últimas el móvil quita
+    la tarjeta sin dar error (y con «sin_ruta», Milkilla anterior a la t141, tampoco enseña el interruptor)."""
+    if not isinstance(r, dict) or not _id_valido(r.get("id")):
+        raise ValueError("No entiendo la respuesta")
+    pid = r["id"]
+    vista = _vista(pid)
+    if vista is None:
+        estado()  # LaZoo se acaba de abrir, o la pregunta es de hace mucho: se mira qué pregunta hay ahora
+        vista = _vista(pid)
+    if vista is None:
+        return {"ok": True, "pregunta": "caducada"}
+    pregunta = vista["pregunta"]
+    saltada, cambialo = r.get("saltada", False), r.get("cambialo", False)
+    estrellas, mood, etiquetas = r.get("estrellas"), r.get("mood"), r.get("etiquetas", [])
+    if not isinstance(saltada, bool) or not isinstance(cambialo, bool):
+        raise ValueError("No entiendo la respuesta")
+    if estrellas is not None and (isinstance(estrellas, bool) or not isinstance(estrellas, int) or not 1 <= estrellas <= 5):
+        raise ValueError("Las estrellas van de 1 a 5")
+    if not isinstance(etiquetas, list) or len(etiquetas) > ELEGIDAS_MAX:
+        raise ValueError(f"Como mucho {ELEGIDAS_MAX} etiquetas")
+    if len(set(map(str, etiquetas))) != len(etiquetas) or any(not isinstance(e, str) or e not in vista["etiquetas"] for e in etiquetas):
+        raise ValueError("Esa etiqueta no es de esta pregunta")
+    if mood is not None and (not isinstance(mood, str) or mood not in ("ok", "reves") or pregunta["tipo"] != "cancion"):
+        raise ValueError("No entiendo lo del mood")
+    if saltada:
+        estrellas, etiquetas, mood, cambialo = None, [], None, False
+    elif estrellas is None and not etiquetas and mood is None:
+        raise ValueError("Elige algo o pulsa «Saltar»")
+    if cambialo and not (pregunta["cambialo"] and estrellas in (1, 2)):
+        raise ValueError("«Cámbialo» es solo para 1 o 2 estrellas, cuando Milkilla lo ofrece")
+    tarda = _numero(r.get("tarda"), TARDA_MAX) or 0
+    try:
+        out = _pedir("/respuesta", {"id": pid, "estrellas": estrellas, "saltada": saltada,
+                                    "etiquetas": [vista["etiquetas"][e] for e in etiquetas], "mood": mood,
+                                    "tarda": int(tarda), "cambialo": cambialo})
+    except Rechazo as exc:
+        if exc.code == 409:
+            return {"ok": True, "pregunta": "contestada"}
+        if exc.code == 404:
+            return {"ok": True, "pregunta": "sin_ruta" if exc.error == SIN_RUTA else "caducada"}
+        raise
+    except Cerrada as exc:
+        raise ValueError(str(exc)) from exc
+    return {"ok": True, "pregunta": "ok", "detail": str(out.get("dicho") or "Apuntado")[:200]}
+
+
+def preguntas(modo: Any) -> dict[str, Any]:
+    """El interruptor «Preguntas: sí / no / silencio 10 min»."""
+    if not isinstance(modo, str) or modo not in MODOS:
+        raise ValueError("No conozco ese modo de preguntas")
+    try:
+        out = _pedir("/preguntas", {"modo": modo})
+    except Rechazo as exc:
+        if exc.code == 404:
+            return {"ok": True, "sin_ruta": True}  # Milkilla anterior a la t141
+        raise
+    except Cerrada as exc:
+        raise ValueError(str(exc)) from exc
+    dicho = {"si": "Milkilla te preguntará", "no": "Milkilla no preguntará", "silencio": "Preguntas en silencio 10 minutos"}[modo]
+    return {"ok": True, "preguntas": modo, "detail": str(out.get("dicho") or dicho)[:200]}
+
+
 def hacer(body: dict[str, Any]) -> dict[str, Any]:
+    if "respuesta" in body:
+        return responder(body["respuesta"])
+    if "preguntas" in body:
+        return preguntas(body["preguntas"])
     return reportar(body) if "que" in body else estado()
 
 

@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>LaZoo 0.103</title>
-    <link rel="stylesheet" href="/app.css?v=0.103" />
+    <title>LaZoo 0.104</title>
+    <link rel="stylesheet" href="/app.css?v=0.104" />
     <link rel="icon" type="image/svg+xml" href="/img/infinito-naranja.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/img/icono-192.png" />
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
@@ -27,7 +27,7 @@
       <header id="status" class="top" data-link="off">
         <div class="brand-col">
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.103</p>
+          <p class="ver">0.104</p>
         </div>
         <div class="status-copy">
           <p id="link-label">Sin conexión</p>
@@ -348,6 +348,29 @@
               <button type="button" id="mk-reves">Mood al revés</button>
               <button type="button" id="mk-auto" class="mk-chico" title="Que Milkilla vuelva a decidir el mood">Auto</button>
             </div>
+            <section id="mk-pregunta" class="mk-pregunta" hidden aria-live="polite">
+              <p id="mk-p-texto" class="mk-p-texto"></p>
+              <p class="mk-p-pie"><span id="mk-p-sobre"></span><span id="mk-p-hace"></span></p>
+              <div id="mk-p-estrellas" class="mk-p-estrellas" role="group" aria-label="Estrellas">
+                <button type="button" data-estrella="1" aria-label="1 estrella">★</button>
+                <button type="button" data-estrella="2" aria-label="2 estrellas">★</button>
+                <button type="button" data-estrella="3" aria-label="3 estrellas">★</button>
+                <button type="button" data-estrella="4" aria-label="4 estrellas">★</button>
+                <button type="button" data-estrella="5" aria-label="5 estrellas">★</button>
+              </div>
+              <div id="mk-p-etiquetas" class="mk-p-etiquetas"></div>
+              <div id="mk-p-mood" class="mk-p-mood" hidden>
+                <span id="mk-p-mood-texto">¿Acertó el mood?</span>
+                <button type="button" data-p-mood="ok">Sí</button>
+                <button type="button" data-p-mood="reves">Era al revés</button>
+              </div>
+              <div class="mk-p-acciones">
+                <button type="button" id="mk-p-saltar">Saltar</button>
+                <button type="button" id="mk-p-cambialo" hidden>Cámbialo</button>
+                <button type="button" id="mk-p-enviar" hidden>Enviar</button>
+              </div>
+              <div class="mk-p-barra" aria-hidden="true"><i id="mk-p-queda"></i></div>
+            </section>
             <div class="mk-botones">
               <button type="button" data-mk="gusta" class="mk-si">Me gusta</button>
               <button type="button" data-mk="no" class="mk-no">Eso no</button>
@@ -363,6 +386,12 @@
               <button type="submit">Guardar</button>
             </form>
             <p id="mk-dicho" class="hint" role="status"></p>
+            <div id="mk-preguntas" class="mk-preguntas" hidden role="group" aria-label="Preguntas de Milkilla">
+              <span>Preguntas</span>
+              <button type="button" data-preguntas="si">Sí</button>
+              <button type="button" data-preguntas="no">No</button>
+              <button type="button" data-preguntas="silencio">Silencio 10 min</button>
+            </div>
           </article>
         </div>
 
@@ -587,8 +616,8 @@
         </div>
       </section>
     </main>
-    <script src="/logo.js?v=0.103"></script>
-    <script src="/seal.js?v=0.103"></script>
-    <script src="/app.js?v=0.103"></script>
+    <script src="/logo.js?v=0.104"></script>
+    <script src="/seal.js?v=0.104"></script>
+    <script src="/app.js?v=0.104"></script>
   </body>
 </html>
