@@ -31,15 +31,15 @@ MILKILLA = (ROOT / "milkilla.py").read_text(encoding="utf-8")
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.104")
-        self.assertEqual(pcapc.VERSION, "0.104")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.104")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.104")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.104")
-        self.assertTrue(README.startswith("# LaZoo 0.104"))
-        self.assertIn('const PAGE_VERSION = "0.104"', JS)
-        self.assertIn('<p class="ver">0.104', MESA)
-        self.assertIn("<title>LaZoo 0.104</title>", HTML)
+        self.assertEqual(lazo.VERSION, "0.105")
+        self.assertEqual(pcapc.VERSION, "0.105")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.105")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.105")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.105")
+        self.assertTrue(README.startswith("# LaZoo 0.105"))
+        self.assertIn('const PAGE_VERSION = "0.105"', JS)
+        self.assertIn('<p class="ver">0.105', MESA)
+        self.assertIn("<title>LaZoo 0.105</title>", HTML)
 
     def test_notas(self):
         self.assertIn("Novedad 0.104", README)
@@ -92,7 +92,7 @@ class Ruta(unittest.TestCase):
     def test_reportes(self):
         for que in ("oscura", "luminosa", "auto"):
             self.assertIn(que, milkilla.REPORTES)
-        self.assertNotIn("sobra_efecto", milkilla.REPORTES)  # Milkilla lo admite; la pastilla v1 no tiene ese botón
+        self.assertIn("sobra_efecto", milkilla.REPORTES)  # desde la 0.105 tiene botón
 
 
 if __name__ == "__main__":

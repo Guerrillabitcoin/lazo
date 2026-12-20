@@ -481,10 +481,10 @@ class AjusteYPanel(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.104")
-        self.assertEqual(pcapc.VERSION, "0.104")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.104")
-        self.assertIn('<p class="ver">0.104', MESA)
+        self.assertEqual(lazo.VERSION, "0.105")
+        self.assertEqual(pcapc.VERSION, "0.105")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.105")
+        self.assertIn('<p class="ver">0.105', MESA)
 
     def test_apk_sin_cambios(self):
         texto = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")

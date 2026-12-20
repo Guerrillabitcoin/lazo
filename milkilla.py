@@ -25,7 +25,8 @@ HACE_MAX = 10000      # ms
 TEXTO_MAX = 80        # mood y distorsión, tal como los enseña el móvil
 
 REPORTES = ("gusta", "no", "no_pega", "otro", "mas_mov", "menos_mov", "menos_parpadeo", "mas_distorsion", "nota",
-            "oscura", "luminosa", "auto")  # 0.103: el mood (Milkilla t139 o posterior)
+            "oscura", "luminosa", "auto",  # 0.103: el mood (Milkilla t139 o posterior)
+            "sobra_efecto")                # 0.105: tiene botón en la pastilla v2
 # 0.103: «Mood al revés». No se le manda a Milkilla: LaZoo lee el mood en /estado y manda oscura o luminosa.
 MOOD_REVES = "mood_reves"
 
@@ -45,6 +46,19 @@ CADUCA_MAX = 3600     # s
 HACE_S_MAX = 86400    # s
 TARDA_MAX = 600000    # ms
 RECUERDA = 8          # últimas preguntas vistas, para comprobar la respuesta contra su lista de etiquetas
+
+# 0.105: pastilla v2 (eventos, nota para Claude y reporte de sesión)
+TIPOS_EVENTO = ("drop", "partir", "ruta", "distorsion", "cambio", "mood", "efecto", "fijar", "carga", "emergencia")
+SOBRE = ("momento", "evento", "cancion", "sesion")
+TEMAS = ("Rutas", "Drops", "Mood", "Distorsión", "Partir", "Cambios de visual", "Fijar", "Cargas")
+EVENTOS_MAX = 12
+ETIQUETA_EVENTO = 40
+NOTA_EVENTO = 500
+NOTA_CLAUDE = 1000
+PROBAR_MAX = 500
+NOTA_REPORTE = 2000
+UID_MAX = 40
+ATAJOS_MAX = 6
 
 # Sin proxy del sistema: esto no puede salir del PC.
 _abridor = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -116,7 +130,58 @@ def _limpiar(st: dict[str, Any]) -> dict[str, Any]:
     else:
         for clave in ("preguntas", "silencioHasta", "silencioQueda"):
             out.pop(clave, None)
+    # 0.105: lo que enseña la pastilla v2. Sin la clave "eventos" (Milkilla anterior a la t141) no hay «Acaba de pasar».
+    if "eventos" in out:
+        lista = out["eventos"] if isinstance(out["eventos"], list) else []
+        out["eventos"] = [e for e in (_evento(c) for c in lista[:EVENTOS_MAX * 2]) if e][:EVENTOS_MAX]
+    if "sesion" in out:
+        ses = out["sesion"] if isinstance(out["sesion"], dict) else {}
+        out["sesion"] = {"id": _texto(ses.get("id"), UID_MAX), "desde": _texto(ses.get("desde"), 20)}
+    if "rutas" in out:
+        rutas = out["rutas"] if isinstance(out["rutas"], list) else []
+        out["rutas"] = [t for t in (_texto(r, 60) for r in rutas[:8]) if t]
+    for clave in ("grabando", "fijo"):
+        if clave in out and not isinstance(out[clave], bool):
+            del out[clave]
+    for clave in ("segundo", "bpm", "crossfade"):
+        if clave in out and _numero(out[clave], 1e6) is None:
+            del out[clave]
+    for clave in ("cancion", "deck1", "deck2", "version", "fusion"):
+        if clave in out:
+            out[clave] = _texto(out[clave], 160)
     return out
+
+
+_eventos: dict[str, dict[str, Any]] = {}   # id -> {"tipo", "etiquetas": {limpia: la de Milkilla}}; los últimos vistos
+
+
+def _evento(crudo: Any) -> dict[str, Any] | None:
+    """Un evento de /estado con la forma esperada, o None. Solo pasan los que se pueden juzgar."""
+    if not isinstance(crudo, dict) or crudo.get("juzgable") is not True:
+        return None
+    eid, tipo = crudo.get("id"), crudo.get("tipo")
+    if not isinstance(eid, str) or not _id_valido(eid) or not isinstance(tipo, str) or tipo not in TIPOS_EVENTO:
+        return None
+    etiquetas: dict[str, str] = {}
+    lista = crudo.get("etiquetas")
+    for etiqueta in lista if isinstance(lista, list) else []:
+        limpia = _texto(etiqueta, ETIQUETA_EVENTO)
+        if limpia and limpia not in etiquetas and len(etiquetas) < ETIQUETAS_MAX:
+            etiquetas[limpia] = etiqueta
+    juicio = crudo.get("juicio")
+    if tipo == "mood":
+        juicio = juicio if isinstance(juicio, str) and juicio in ("ok", "reves") else None
+    else:
+        juicio = juicio if isinstance(juicio, int) and not isinstance(juicio, bool) and 1 <= juicio <= 5 else None
+    with _vistas_lock:
+        _eventos.pop(eid, None)
+        _eventos[eid] = {"tipo": tipo, "etiquetas": etiquetas}
+        while len(_eventos) > EVENTOS_MAX * 4:
+            del _eventos[next(iter(_eventos))]
+    return {"id": eid, "tipo": tipo, "titulo": _texto(crudo.get("titulo"), 40) or tipo.upper(),
+            "texto": _texto(crudo.get("texto"), PREGUNTA_MAX), "pregunta": _texto(crudo.get("pregunta"), PREGUNTA_MAX),
+            "hace": int(_numero(crudo.get("hace"), HACE_S_MAX) or 0), "sonando": crudo.get("sonando") is True,
+            "etiquetas": list(etiquetas), "juicio": juicio}
 
 
 def _numero(valor: Any, tope: float) -> float | None:
@@ -293,7 +358,214 @@ def preguntas(modo: Any) -> dict[str, Any]:
     return {"ok": True, "preguntas": modo, "detail": str(out.get("dicho") or dicho)[:200]}
 
 
+# ---- 0.105: pastilla v2 ----
+
+def _uid(valor: Any) -> str:
+    if not isinstance(valor, str) or not 0 < len(valor) <= UID_MAX or not valor.isascii() or not valor.replace("-", "").isalnum():
+        raise ValueError("No entiendo el identificador")
+    return valor
+
+
+def _largo(valor: Any, tope: int, que: str, vacio: bool = True) -> str:
+    """Un texto de `tope` letras como mucho. No se recorta a escondidas: si se pasa, se dice."""
+    if valor is None:
+        valor = ""
+    if not isinstance(valor, str):
+        raise ValueError(f"{que}: no es un texto")
+    valor = valor.strip()
+    if len(valor) > tope:
+        raise ValueError(f"{que}: {tope} caracteres como mucho")
+    if not valor and not vacio:
+        raise ValueError(f"{que}: escribe algo")
+    return valor
+
+
+def _pendiente(exc: Exception) -> bool:
+    """¿Vale la pena guardarlo en el móvil y reintentar? Milkilla cerrada u ocupada: sí. Un «no lo entiendo»: no."""
+    return isinstance(exc, Cerrada) or (isinstance(exc, Rechazo) and exc.code >= 500)
+
+
+def juzgar(e: Any) -> dict[str, Any]:
+    """El juicio de un evento de «Acaba de pasar». Devuelve {"evento": "ok" | "no_esta" | "sin_ruta"}."""
+    if not isinstance(e, dict) or not isinstance(e.get("id"), str) or not _id_valido(e["id"]):
+        raise ValueError("No entiendo el juicio")
+    eid = e["id"]
+    with _vistas_lock:
+        visto = _eventos.get(eid)
+    tarda = int(_numero(e.get("tarda"), TARDA_MAX) or 0)
+    if "mood" in e and e["mood"] is not None:
+        if not isinstance(e["mood"], str) or e["mood"] not in ("ok", "reves") or (visto and visto["tipo"] != "mood"):
+            raise ValueError("No entiendo lo del mood")
+        cuerpo: dict[str, Any] = {"id": eid, "mood": e["mood"], "tarda": tarda}
+    else:
+        estrellas, etiquetas, cambialo = e.get("estrellas"), e.get("etiquetas", []), e.get("cambialo", False)
+        if isinstance(estrellas, bool) or not isinstance(estrellas, int) or not 1 <= estrellas <= 5:
+            raise ValueError("Las estrellas van de 1 a 5")
+        if not isinstance(cambialo, bool):
+            raise ValueError("No entiendo el juicio")
+        if not isinstance(etiquetas, list) or len(etiquetas) > ELEGIDAS_MAX or len(set(map(str, etiquetas))) != len(etiquetas):
+            raise ValueError(f"Como mucho {ELEGIDAS_MAX} etiquetas")
+        if any(not isinstance(t, str) or not t or len(t) > ETIQUETA_EVENTO for t in etiquetas):
+            raise ValueError(f"Cada etiqueta, {ETIQUETA_EVENTO} caracteres como mucho")
+        if visto and any(t not in visto["etiquetas"] for t in etiquetas):
+            raise ValueError("Esa etiqueta no es de este evento")
+        if visto and visto["tipo"] == "mood":
+            raise ValueError("El mood se juzga con «Acertó» o «Era al revés»")
+        if cambialo and estrellas > 2:
+            raise ValueError("«Cámbialo» es solo para 1 o 2 estrellas")
+        cuerpo = {"id": eid, "estrellas": estrellas,
+                  "etiquetas": [visto["etiquetas"][t] if visto else t for t in etiquetas],
+                  "nota": _largo(e.get("nota"), NOTA_EVENTO, "La nota"), "cambialo": cambialo, "tarda": tarda}
+    try:
+        out = _pedir("/evento", cuerpo)
+    except Rechazo as exc:
+        if exc.code == 404:
+            return {"ok": True, "evento": "sin_ruta" if exc.error == SIN_RUTA else "no_esta"}
+        raise
+    except Cerrada as exc:
+        raise ValueError(str(exc)) from exc
+    return {"ok": True, "evento": "ok", "detail": str(out.get("dicho") or "Guardado")[:200]}
+
+
+_por_reporte: dict[str, bool] = {}   # uids ya mandados por la alternativa (/reporte), para no duplicarlos
+
+
+def _ya_por_reporte(uid: str) -> bool:
+    with _vistas_lock:
+        if uid in _por_reporte:
+            return True
+        _por_reporte[uid] = True
+        while len(_por_reporte) > 400:
+            del _por_reporte[next(iter(_por_reporte))]
+        return False
+
+
+def _olvidar_reporte(uid: str) -> None:
+    with _vistas_lock:
+        _por_reporte.pop(uid, None)
+
+
+def _alternativa(uid: str, texto: str, hace: int) -> dict[str, Any]:
+    """Milkilla anterior a la t141: la nota va por /reporte, cortada a 500. Un uid repetido no se manda dos veces."""
+    if _ya_por_reporte(uid):
+        return {"ok": True, "via": "reporte", "repetida": True}
+    try:
+        _pedir("/reporte", {"que": "nota", "hace": hace, "nota": texto[:NOTA_MAX]})
+    except Exception:
+        _olvidar_reporte(uid)
+        raise
+    return {"ok": True, "via": "reporte", "cortada": len(texto) > NOTA_MAX}
+
+
+def nota_claude(n: Any) -> dict[str, Any]:
+    """Nota para Claude. Con Milkilla cerrada u ocupada devuelve {"pendiente": True}: el móvil la guarda y reintenta."""
+    if not isinstance(n, dict):
+        raise ValueError("No entiendo la nota")
+    uid = _uid(n.get("uid"))
+    texto = _largo(n.get("texto"), NOTA_CLAUDE, "La nota", vacio=False)
+    sobre, evento, atajos = n.get("sobre", "momento"), n.get("evento"), n.get("atajos", [])
+    if not isinstance(sobre, str) or sobre not in SOBRE:
+        raise ValueError("No sé sobre qué es la nota")
+    if evento is not None and (not isinstance(evento, str) or not _id_valido(evento)):
+        raise ValueError("No entiendo el evento de la nota")
+    if not isinstance(atajos, list) or len(atajos) > ATAJOS_MAX or any(not isinstance(a, str) or not 0 < len(a) <= ETIQUETA_EVENTO for a in atajos):
+        raise ValueError("No entiendo los atajos")
+    hace = int(_numero(n.get("hace"), 7 * 86400 * 1000) or 0)
+    try:
+        try:
+            out = _pedir("/nota", {"uid": uid, "texto": texto, "sobre": sobre, "evento": evento if sobre == "evento" else None,
+                                   "atajos": atajos, "hace": hace})
+        except Rechazo as exc:
+            if exc.code != 404 or exc.error != SIN_RUTA:
+                raise
+            return _alternativa(uid, f"[{sobre}] {texto}", min(hace, HACE_MAX))
+    except (Cerrada, Rechazo) as exc:
+        if _pendiente(exc):
+            return {"ok": False, "pendiente": True}
+        raise ValueError(str(exc)) from exc
+    cuantas = out.get("n")
+    return {"ok": True, "via": "nota", "n": cuantas if isinstance(cuantas, int) and not isinstance(cuantas, bool) else None}
+
+
+def reporte_sesion(r: Any) -> dict[str, Any]:
+    """Reporte de la sesión. Se puede mandar varias veces: cuenta el último."""
+    if not isinstance(r, dict):
+        raise ValueError("No entiendo el reporte")
+    uid, estrellas = _uid(r.get("uid")), r.get("estrellas")
+    if isinstance(estrellas, bool) or not isinstance(estrellas, int) or not 1 <= estrellas <= 5:
+        raise ValueError("Las estrellas van de 1 a 5")
+    grupos = {}
+    for clave in ("mejor", "peor"):
+        lista = r.get(clave, [])
+        if not isinstance(lista, list) or len(set(map(str, lista))) != len(lista) or any(t not in TEMAS for t in lista):
+            raise ValueError("No conozco ese tema del reporte")
+        grupos[clave] = lista
+    probar = _largo(r.get("probar"), PROBAR_MAX, "«Para la próxima»")
+    nota = _largo(r.get("nota"), NOTA_REPORTE, "La nota libre")
+    try:
+        try:
+            _pedir("/reporte-sesion", {"uid": uid, "estrellas": estrellas, **grupos, "probar": probar, "nota": nota})
+        except Rechazo as exc:
+            if exc.code != 404 or exc.error != SIN_RUTA:
+                raise
+            _olvidar_reporte(uid)  # el reporte sí se puede repetir: cuenta el último
+            partes = [f"{estrellas}★", "mejor: " + (", ".join(grupos["mejor"]) or "—"), "peor: " + (", ".join(grupos["peor"]) or "—"),
+                      "probar: " + (probar or "—"), "nota: " + (nota or "—")]
+            return _alternativa(uid, "[REPORTE] " + " · ".join(partes), 0)
+    except (Cerrada, Rechazo) as exc:
+        if _pendiente(exc):
+            return {"ok": False, "pendiente": True}
+        raise ValueError(str(exc)) from exc
+    return {"ok": True, "via": "reporte-sesion"}
+
+
+def _par(valor: Any, a: str, b: str) -> dict[str, int] | None:
+    if not isinstance(valor, dict):
+        return None
+    x, y = _numero(valor.get(a), 1e6), _numero(valor.get(b), 1e6)
+    return None if x is None or y is None else {a: int(x), b: int(y)}
+
+
+def pedir(que: Any) -> dict[str, Any]:
+    """Lo que la pastilla lee aparte de /estado: las notas de la sesión y el resumen. Sin esas rutas: {"sin_ruta": True}."""
+    if que not in ("notas", "resumen"):
+        raise ValueError("No sé qué me pides")
+    try:
+        out = _pedir("/" + que)
+    except Rechazo as exc:
+        if exc.code == 404:
+            return {"ok": True, "sin_ruta": True}
+        raise
+    except Cerrada:
+        return {"ok": False, "cerrada": True}
+    if que == "notas":
+        lista = out.get("notas") if isinstance(out.get("notas"), list) else []
+        return {"ok": True, "notas": [{"uid": _texto(n.get("uid"), UID_MAX), "hora": _texto(n.get("hora"), 12),
+                                       "sobre": _texto(n.get("sobre"), 12), "cancion": _texto(n.get("cancion"), 80),
+                                       "texto": _texto(n.get("texto"), NOTA_CLAUDE)}
+                                      for n in lista[-50:] if isinstance(n, dict) and _texto(n.get("texto"))]}
+    res: dict[str, Any] = {"sesion": _texto(out.get("sesion"), UID_MAX), "desde": _texto(out.get("desde"), 20),
+                           "hasta": _texto(out.get("hasta"), 20)}
+    for clave in ("minutos", "emergencias", "notas", "canciones"):
+        valor = _numero(out.get(clave), 1e6)
+        if valor is not None:
+            res[clave] = int(valor)
+    for clave, a, b in (("votos", "si", "no"), ("rutas", "si", "total"), ("partir", "si", "total"), ("cargas", "tapadas", "total")):
+        par = _par(out.get(clave), a, b)
+        if par:
+            res[clave] = par
+    return {"ok": True, "resumen": res}
+
+
 def hacer(body: dict[str, Any]) -> dict[str, Any]:
+    if "evento" in body:
+        return juzgar(body["evento"])
+    if "nota_claude" in body:
+        return nota_claude(body["nota_claude"])
+    if "reporte_sesion" in body:
+        return reporte_sesion(body["reporte_sesion"])
+    if "pide" in body:
+        return pedir(body["pide"])
     if "respuesta" in body:
         return responder(body["respuesta"])
     if "preguntas" in body:
