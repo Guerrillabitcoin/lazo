@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.104";
+const PAGE_VERSION = "0.105";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -528,10 +528,65 @@ function openCube(id) {
   }
 }
 
-/* ---- Milkilla VJ: votar y reportar lo que se ve, desde el sofá ---- */
+/* ---- Milkilla VJ, pastilla v2 (0.105): en directo, juzgar un evento, nota para Claude y reporte de sesión ----
+   El móvil solo habla con LaZoo (/api/milkilla); LaZoo habla con Milkilla dentro del PC. Todo lo que viene de
+   Milkilla se pinta con textContent, nunca como HTML. */
+const mk = (id) => document.querySelector(id);
 const mkBotones = document.querySelectorAll("[data-mk]");
+const MK_CADA = 1000;        // la t141 da la pastilla por abierta (y pregunta) con 3 /estado en 5 s
+const MK_NOTAS = "lazo-mk-notas";
+const MK_REPORTE = "lazo-mk-reporte";
 let mkTimer = 0;
-let mkRed = 0;  // ms que tarda en llegar un toque (mitad de la última ida y vuelta)
+let mkRed = 0;               // ms que tarda en llegar un toque (mitad de la última ida y vuelta)
+let mkLeyendo = false;       // una consulta cada vez: si el PC tarda, no se amontonan
+let mkAhora = {};            // el último /estado
+let mkAbierta = false;
+let mkPantalla = "directo";  // directo | hoja | nota | reporte
+let mkDichoT = 0;
+const mkJuicios = {};        // lo juzgado desde este móvil: id -> estrellas | "ok" | "reves"
+let mkAjustesAbierto = false;
+let mkHayPreguntas = false;
+
+function mkGuardado(clave, defecto) {
+  try { return JSON.parse(localStorage.getItem(clave)) || defecto; } catch (_err) { return defecto; }
+}
+function mkGuardar(clave, valor) {
+  try { localStorage.setItem(clave, JSON.stringify(valor)); } catch (_err) { /* sin almacenamiento */ }
+}
+function mkUid() {
+  const b = new Uint8Array(12);
+  (window.crypto || {}).getRandomValues ? window.crypto.getRandomValues(b) : b.forEach((_, i) => { b[i] = Math.random() * 256; });
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+function mkToque() {
+  try { if (navigator.vibrate) navigator.vibrate(15); } catch (_err) { /* sin vibración */ }
+}
+/* Confirmación pequeña que se va sola. */
+function mkDicho(texto) {
+  mk("#mk-dicho").textContent = texto || "";
+  window.clearTimeout(mkDichoT);
+  if (texto) mkDichoT = window.setTimeout(() => { mk("#mk-dicho").textContent = ""; }, 2500);
+}
+function mkHace(s) {
+  s = Math.max(0, Math.round(s));
+  return s < 90 ? `hace ${s} s` : `hace ${Math.round(s / 60)} min`;
+}
+function mkEl(tag, clase, texto) {
+  const el = document.createElement(tag);
+  if (clase) el.className = clase;
+  if (texto !== undefined) el.textContent = texto;
+  return el;
+}
+
+function mkIr(pantalla) {
+  mkPantalla = pantalla;
+  mk("#mk-directo").hidden = pantalla !== "directo";
+  mk("#mk-hoja").hidden = pantalla !== "hoja";
+  mk("#mk-nota-pantalla").hidden = pantalla !== "nota";
+  mk("#mk-reporte-pantalla").hidden = pantalla !== "reporte";
+  const vista = mk("#view-milkilla");
+  if (vista && pantalla !== "directo") vista.scrollTop = 0;
+}
 
 function mkMirar(on) {
   window.clearInterval(mkTimer);
@@ -539,12 +594,8 @@ function mkMirar(on) {
   mkDespierta(on);
   if (!on) return;
   mkLeer();
-  // 0.104: cada segundo. Milkilla t141 da la pastilla por abierta (y pregunta) con 3 /estado en 5 s.
   mkTimer = window.setInterval(mkLeer, MK_CADA);
 }
-
-const MK_CADA = 1000;
-let mkLeyendo = false;  // una consulta cada vez: si el PC tarda, no se amontonan
 
 async function mkLeer() {
   if (document.hidden || app.hidden || tab !== "milkilla" || mkLeyendo) return;
@@ -554,42 +605,69 @@ async function mkLeer() {
   try { data = await api("/api/milkilla", {}); } catch (_err) { return; } finally { mkLeyendo = false; }
   mkRed = (performance.now() - t0) / 2;
   const abierta = !!data.abierta;
+  const volvio = abierta && !mkAbierta;
+  mkAbierta = abierta;
+  mkAhora = abierta ? data : {};
   mkBotones.forEach((button) => { button.disabled = !abierta; });
-  document.querySelector("#mk-cancion").textContent = abierta ? data.cancion || "Milkilla" : "Milkilla está cerrada";
-  document.querySelector("#mk-visuales").textContent = abierta
-    ? [data.crossfade < 107 && data.deck1, data.crossfade > 20 && data.deck2].filter(Boolean).join("  +  ") +
-      (data.grabando === false ? " · la sesión no se está grabando" : "")
-    : "Ábrela en el PC (versión t128 o posterior).";
-  mkDetalles(abierta ? data : {});
-  mkPreguntas(abierta ? data : {});
+  mk("#mk-aviso").hidden = abierta;
+  mk("#mk-rec").hidden = !(abierta && data.grabando === true);
+  mk("#mk-cab-texto").textContent = abierta
+    ? [data.grabando === true ? "Grabando" : data.grabando === false ? "Sin grabar" : "", data.version,
+       data.bpm ? `${Math.round(data.bpm)} BPM` : ""].filter(Boolean).join(" · ") || "Abierta"
+    : "Cerrada";
+  const seg = Number(data.segundo);
+  mk("#mk-min").textContent = abierta && seg >= 0
+    ? `Ahora suena · ${Math.floor(seg / 60)}:${String(Math.floor(seg % 60)).padStart(2, "0")}` : "Ahora suena";
+  mk("#mk-cancion").textContent = abierta ? data.cancion || "Milkilla" : "Milkilla está cerrada";
+  mk("#mk-deck1").textContent = abierta ? data.deck1 || "—" : "—";
+  mk("#mk-deck2").textContent = abierta ? data.deck2 || "—" : "—";
+  const xf = Math.max(0, Math.min(127, Number(data.crossfade) || 0));
+  mk("#mk-xf").firstElementChild.style.width = `${abierta ? Math.round((xf / 127) * 100) : 0}%`;
+  mk("#mk-fijo").hidden = !(abierta && data.fijo === true);
+  mkDetalles(mkAhora);
+  mkPreguntas(mkAhora);
+  mkEventos(mkAhora);
+  if (mkPantalla === "nota") mkSobrePintar();
+  if (volvio) mkPendientes();
 }
 
-/* 0.103: mood (Milkilla t139), distorsión y «partir» (t140). Cada cosa sale solo si Milkilla la manda. */
+/* Mood (t139), distorsión, «partir» y rutas (t140). Cada cosa sale solo si Milkilla la manda. */
 function mkDetalles(data) {
   const ver = (id, nombre, valor) => {
-    const el = document.querySelector(id);
+    const el = mk(id);
     const hay = typeof valor === "number" || (typeof valor === "string" && valor !== "");
     el.hidden = !hay;
-    el.textContent = hay ? `${nombre}: ${valor}` : "";
+    el.textContent = hay ? (nombre ? `${nombre}: ${valor}` : valor) : "";
     return hay;
   };
-  const mood = ver("#mk-ver-mood", "Mood", data.mood);
+  const mood = ver("#mk-ver-mood", "", data.mood);
+  mk("#mk-fuente").textContent = mood && data.moodFuente ? `lo decidió: ${data.moodFuente}` : "";
   const dist = ver("#mk-ver-distorsion", "Distorsión", data.distorsion);
   const partir = ver("#mk-ver-partir", "Partir", data.partir);
-  document.querySelector("#mk-detalles").hidden = !(mood || dist || partir);
-  document.querySelector("#mk-mood").hidden = !mood;  // sin mood no hay «al revés» ni «Auto»
+  const rutas = ver("#mk-ver-rutas", "Ruta", Array.isArray(data.rutas) ? data.rutas.join(" · ") : "");
+  mk("#mk-detalles").hidden = !(dist || partir || rutas);
+  mk("#mk-mood").hidden = !mood;  // sin mood no hay «al revés» ni «Auto»
 }
+
+/* El botón de ajustes guarda el interruptor de las preguntas. Sin preguntas (Milkilla anterior a la t141), no sale. */
+function mkAjustes(hay) {
+  mkHayPreguntas = hay;
+  if (!hay) mkAjustesAbierto = false;
+  mk("#mk-ajustes").hidden = !hay;
+  mk("#mk-ajustes").setAttribute("aria-expanded", mkAjustesAbierto ? "true" : "false");
+  mk("#mk-preguntas").hidden = !(hay && mkAjustesAbierto);
+}
+mk("#mk-ajustes").addEventListener("click", () => { mkAjustesAbierto = !mkAjustesAbierto; mkAjustes(mkHayPreguntas); });
 
 async function mkReporte(que, nota) {
   const pulsado = performance.now();
-  const dicho = document.querySelector("#mk-dicho");
+  mkToque();
   try {
-    if (navigator.vibrate) navigator.vibrate(20);
     const data = await api("/api/milkilla", { que, nota: nota || "", hace: Math.round(mkRed + performance.now() - pulsado) });
-    dicho.textContent = data.detail || "Apuntado";
+    mkDicho(data.detail || "Guardado");
     return true;
   } catch (err) {
-    dicho.textContent = err.message;
+    mkDicho(err.message);
     say(err.message);
     return false;
   }
@@ -598,15 +676,313 @@ async function mkReporte(que, nota) {
 mkBotones.forEach((button) => button.addEventListener("click", () => mkReporte(button.dataset.mk)));
 /* «Mood al revés»: el PC lee el mood en ese momento y pide el contrario. «Auto» lo deja otra vez en manos de Milkilla. */
 [["#mk-reves", "mood_reves"], ["#mk-auto", "auto"]].forEach(([id, que]) => {
-  document.querySelector(id).addEventListener("click", async () => {
+  mk(id).addEventListener("click", async () => {
     if (await mkReporte(que)) mkLeer();
   });
 });
-document.querySelector("#mk-nota").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const caja = document.querySelector("#mk-texto");
-  const nota = caja.value.trim();
-  if (nota && await mkReporte("nota", nota)) caja.value = "";
+
+/* ---- «Acaba de pasar»: los eventos de /estado (t141). Sin la clave "eventos", la sección no aparece. ---- */
+function mkEstrellasPintar(botones, n) {
+  botones.forEach((b, i) => b.classList.toggle("on", typeof n === "number" && i < n));
+}
+
+function mkEventos(data) {
+  const hay = Array.isArray(data.eventos);
+  mk("#mk-eventos").hidden = !hay;
+  if (!hay) return;
+  const firma = JSON.stringify([data.eventos, mkJuicios]);
+  const lista = mk("#mk-ev-lista");
+  if (lista.dataset.firma === firma) return;  // nada cambió: no se repinta (no se pierde un toque a medias)
+  const quieta = JSON.stringify([data.eventos.map((e) => [e.id, e.juicio]), mkJuicios]);
+  if (lista.dataset.quieta === quieta) {      // solo corrió el tiempo: se actualiza «hace X s» sin rehacer los botones
+    data.eventos.forEach((e, i) => { const c = lista.children[i] && lista.children[i].querySelector(".mk-ev-cuando"); if (c) c.textContent = e.sonando ? "sonando" : mkHace(e.hace); });
+    lista.dataset.firma = firma;
+    return;
+  }
+  lista.dataset.firma = firma;
+  lista.dataset.quieta = quieta;
+  lista.textContent = "";
+  data.eventos.forEach((e) => {
+    const juicio = mkJuicios[e.id] !== undefined ? mkJuicios[e.id] : e.juicio;
+    const caja = mkEl("article", "mk-ev" + (juicio !== null && juicio !== undefined ? " mk-juzgado" : ""));
+    const cab = mkEl("div");
+    const tipo = mkEl("span", "mk-tipo", e.titulo);
+    tipo.dataset.tipo = e.tipo;
+    cab.append(tipo, " ", mkEl("span", "mk-tenue mk-ev-cuando", e.sonando ? "sonando" : mkHace(e.hace)));
+    caja.append(cab, mkEl("div", "mk-ev-texto", e.texto));
+    if (e.tipo === "mood") {
+      const fila = mkEl("div", "mk-ev-mood");
+      [["ok", "Acertó"], ["reves", "Era al revés"]].forEach(([valor, texto]) => {
+        const b = mkEl("button", juicio === valor ? "on" : "", texto);
+        b.type = "button";
+        b.addEventListener("click", () => mkJuzgar(e, { mood: valor }));
+        fila.append(b);
+      });
+      caja.append(fila);
+    } else {
+      const fila = mkEl("div", "mk-ev-fila");
+      const molde = mk("[data-h-estrella]");
+      for (let n = 1; n <= 5; n += 1) {
+        const b = molde.cloneNode(true);
+        b.removeAttribute("data-h-estrella");
+        b.dataset.evEstrella = String(n);
+        b.classList.toggle("on", typeof juicio === "number" && n <= juicio);
+        b.addEventListener("click", () => mkJuzgar(e, { estrellas: n, etiquetas: [], nota: "", cambialo: false }));
+        fila.append(b);
+      }
+      const lapiz = mk("#mk-ir-nota svg").cloneNode(true);
+      const abrir = mkEl("button", "mk-icono");
+      abrir.type = "button";
+      abrir.setAttribute("aria-label", "Añadir etiquetas o nota a este evento");
+      abrir.append(lapiz);
+      abrir.addEventListener("click", () => mkHojaAbrir(e));
+      fila.append(abrir);
+      caja.append(fila);
+    }
+    lista.append(caja);
+  });
+}
+
+async function mkJuzgar(e, juicio) {
+  mkToque();
+  const visto = performance.now();
+  try {
+    const data = await api("/api/milkilla", { evento: { id: e.id, tarda: Math.round(mkRed + performance.now() - visto), ...juicio } });
+    if (data.evento === "ok") {
+      mkJuicios[e.id] = juicio.mood || juicio.estrellas;
+      mkDicho(data.detail || "Guardado");
+    } else {
+      mkDicho(data.evento === "sin_ruta" ? "Esta Milkilla no admite juicios" : "Ese evento ya no está");
+      mkJuicios[e.id] = undefined;
+    }
+    mkEventos(mkAhora);
+    return data.evento === "ok";
+  } catch (err) {
+    mkDicho(err.message);
+    say(err.message);
+    return false;
+  }
+}
+
+/* ---- Juzgar un evento (la hoja): estrellas grandes, etiquetas, nota y «Cámbialo» ---- */
+const mkH = { evento: null, estrellas: null, etiquetas: new Set() };
+const mkHEstrellas = document.querySelectorAll("[data-h-estrella]");
+
+function mkHojaPintar() {
+  mkEstrellasPintar(mkHEstrellas, mkH.estrellas);
+  mk("#mk-h-estrellas").classList.toggle("mk-bien", mkH.estrellas !== null && mkH.estrellas >= 3);
+  mk("#mk-h-cambialo").hidden = !(mkH.estrellas === 1 || mkH.estrellas === 2);
+  mk("#mk-h-enviar").disabled = mkH.estrellas === null;
+}
+
+function mkHojaAbrir(e) {
+  Object.assign(mkH, { evento: e, estrellas: typeof mkJuicios[e.id] === "number" ? mkJuicios[e.id] : (typeof e.juicio === "number" ? e.juicio : null) });
+  mkH.etiquetas = new Set();
+  mk("#mk-h-tipo").textContent = e.titulo;
+  mk("#mk-h-tipo").dataset.tipo = e.tipo;
+  mk("#mk-h-cuando").textContent = mkHace(e.hace) + (e.sonando ? " · sigue sonando" : "");
+  mk("#mk-h-pregunta").textContent = e.pregunta || e.texto;
+  mk("#mk-h-nota").value = "";
+  const caja = mk("#mk-h-etiquetas");
+  caja.textContent = "";
+  mk("#mk-h-porque").hidden = !e.etiquetas.length;
+  e.etiquetas.forEach((nombre) => {
+    const b = mkEl("button", "", nombre);
+    b.type = "button";
+    b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", () => {
+      if (!mkH.etiquetas.has(nombre) && mkH.etiquetas.size >= 5) { mkDicho("Cinco etiquetas como mucho"); return; }
+      if (mkH.etiquetas.has(nombre)) mkH.etiquetas.delete(nombre); else mkH.etiquetas.add(nombre);
+      b.setAttribute("aria-pressed", mkH.etiquetas.has(nombre) ? "true" : "false");
+    });
+    caja.append(b);
+  });
+  mkHojaPintar();
+  mkIr("hoja");
+}
+
+mkHEstrellas.forEach((b) => b.addEventListener("click", () => { mkH.estrellas = Number(b.dataset.hEstrella); mkHojaPintar(); }));
+async function mkHojaEnviar(cambialo) {
+  if (!mkH.evento || mkH.estrellas === null) return;
+  const ok = await mkJuzgar(mkH.evento, { estrellas: mkH.estrellas, etiquetas: [...mkH.etiquetas], nota: mk("#mk-h-nota").value.trim(), cambialo });
+  if (ok || !mkAhora.eventos || !mkAhora.eventos.some((e) => e.id === mkH.evento.id)) mkIr("directo");
+}
+mk("#mk-h-enviar").addEventListener("click", () => mkHojaEnviar(false));
+mk("#mk-h-cambialo").addEventListener("click", () => mkHojaEnviar(true));
+mk("#mk-h-cerrar").addEventListener("click", () => mkIr("directo"));
+document.querySelectorAll(".mk-volver").forEach((b) => b.addEventListener("click", () => mkIr("directo")));
+
+/* ---- Nota para Claude. Ninguna nota se pierde: si Milkilla (o el PC) no contesta, se queda en este móvil
+   como «pendiente» y se reenvía sola cuando vuelve. Cada nota lleva su uid: no se duplica. ---- */
+const mkN = { sobre: "momento", atajos: [] };
+
+function mkSobrePintar() {
+  const ultimo = Array.isArray(mkAhora.eventos) && mkAhora.eventos[0];
+  const detalle = {
+    momento: "ahora mismo",
+    evento: ultimo ? `${ultimo.titulo} · ${ultimo.sonando ? "sonando" : mkHace(ultimo.hace)}` : "no hay ninguno",
+    cancion: mkAhora.cancion || "—",
+    sesion: mkAhora.sesion && mkAhora.sesion.desde ? `desde las ${mkAhora.sesion.desde}` : "entera",
+  };
+  if (mkN.sobre === "evento" && !ultimo) mkN.sobre = "momento";
+  document.querySelectorAll("[data-sobre]").forEach((b) => {
+    b.setAttribute("aria-pressed", b.dataset.sobre === mkN.sobre ? "true" : "false");
+    b.disabled = b.dataset.sobre === "evento" && !ultimo;
+    b.lastElementChild.textContent = detalle[b.dataset.sobre];
+  });
+}
+
+function mkNotasPintar(deMilkilla) {
+  const pendientes = mkGuardado(MK_NOTAS, []);
+  const sesion = (mkAhora.sesion && mkAhora.sesion.id) || "";
+  const mias = pendientes.filter((n) => n.pendiente || !sesion || !n.sesion || n.sesion === sesion);
+  const lista = mk("#mk-n-lista");
+  lista.textContent = "";
+  const filas = (deMilkilla || mias.filter((n) => !n.pendiente).map((n) => ({ hora: n.hora, sobre: n.sobre, cancion: n.cancion, texto: n.texto })))
+    .concat(mias.filter((n) => n.pendiente).map((n) => ({ hora: n.hora, sobre: n.sobre, cancion: n.cancion, texto: n.texto, pendiente: true })));
+  mk("#mk-n-titulo").textContent = `Notas de esta sesión (${filas.length})`;
+  filas.slice().reverse().forEach((n) => {
+    const caja = mkEl("div", "mk-nota" + (n.pendiente ? " mk-pendiente" : ""));
+    caja.append(mkEl("div", "mk-tenue", [n.hora, n.sobre, n.cancion, n.pendiente ? "pendiente" : ""].filter(Boolean).join(" · ")), mkEl("div", "", n.texto));
+    lista.append(caja);
+  });
+}
+
+async function mkNotasLeer() {
+  mkNotasPintar();
+  try {
+    const data = await api("/api/milkilla", { pide: "notas" });
+    if (Array.isArray(data.notas)) mkNotasPintar(data.notas);  // si Milkilla no tiene /notas, se quedan las de este móvil
+  } catch (_err) { /* se quedan las de este móvil */ }
+}
+
+/* Manda una nota guardada. Devuelve true si ya no hay que reintentarla. */
+async function mkNotaMandar(n) {
+  let data;
+  try {
+    data = await api("/api/milkilla", { nota_claude: { uid: n.uid, texto: n.texto, sobre: n.sobre, evento: n.evento, atajos: n.atajos, hace: Math.max(0, Date.now() - n.t) } });
+  } catch (err) {
+    if (/Sin conexión|tarda demasiado|no está abierta/.test(err.message)) return false;  // el PC o Milkilla no contestan: se reintenta
+    n.error = err.message;  // no la entiende: reintentar no lo arregla, pero el texto no se borra
+    return true;
+  }
+  return !data.pendiente;
+}
+
+let mkMandando = false;
+async function mkPendientes() {
+  if (mkMandando) return;
+  mkMandando = true;
+  try {
+    const notas = mkGuardado(MK_NOTAS, []);
+    for (const n of notas.filter((x) => x.pendiente && !x.error)) {
+      if (!(await mkNotaMandar(n))) break;
+      n.pendiente = !!n.error;
+      mkGuardar(MK_NOTAS, mkGuardado(MK_NOTAS, []).map((x) => (x.uid === n.uid ? n : x)));
+    }
+    const rep = mkGuardado(MK_REPORTE, null);
+    if (rep && rep.pendiente && await mkReporteMandar(rep)) mkGuardar(MK_REPORTE, { ...rep, pendiente: false });
+  } finally {
+    mkMandando = false;
+  }
+  if (mkPantalla === "nota") mkNotasLeer();
+}
+
+mk("#mk-ir-nota").addEventListener("click", () => { mkIr("nota"); mkSobrePintar(); mkNotasLeer(); });
+document.querySelectorAll("[data-sobre]").forEach((b) => b.addEventListener("click", () => { mkN.sobre = b.dataset.sobre; mkSobrePintar(); }));
+document.querySelectorAll("[data-atajo]").forEach((b) => b.addEventListener("click", () => {
+  const caja = mk("#mk-n-texto");
+  const texto = b.dataset.atajo + ".";
+  if ((caja.value + " " + texto).trim().length > 1000) { mkDicho("No cabe: 1000 caracteres como mucho"); return; }
+  caja.value = (caja.value.trim() ? caja.value.trimEnd() + " " : "") + texto;
+  if (!mkN.atajos.includes(b.dataset.atajo)) mkN.atajos.push(b.dataset.atajo);
+  caja.dispatchEvent(new Event("input"));
+}));
+mk("#mk-n-texto").addEventListener("input", () => { mk("#mk-n-cuenta").textContent = `${mk("#mk-n-texto").value.length} / 1000`; });
+mk("#mk-n-guardar").addEventListener("click", async () => {
+  const caja = mk("#mk-n-texto");
+  const texto = caja.value.trim();
+  if (!texto) { mkDicho("Escribe algo en la nota"); return; }
+  mkToque();
+  const ahora = new Date();
+  const ultimo = Array.isArray(mkAhora.eventos) && mkAhora.eventos[0];
+  const nota = { uid: mkUid(), texto, sobre: mkN.sobre, evento: mkN.sobre === "evento" && ultimo ? ultimo.id : null,
+                 atajos: mkN.atajos.filter((a) => texto.includes(a)).slice(0, 6), t: Date.now(), pendiente: true,
+                 hora: `${String(ahora.getHours()).padStart(2, "0")}:${String(ahora.getMinutes()).padStart(2, "0")}`,
+                 cancion: mkAhora.cancion || "", sesion: (mkAhora.sesion && mkAhora.sesion.id) || "" };
+  mkGuardar(MK_NOTAS, mkGuardado(MK_NOTAS, []).concat(nota).slice(-60));  // primero al móvil; luego se intenta mandar
+  caja.value = "";
+  mkN.atajos = [];
+  caja.dispatchEvent(new Event("input"));
+  mkNotasPintar();
+  const llego = await mkNotaMandar(nota);
+  nota.pendiente = !llego || !!nota.error;
+  mkGuardar(MK_NOTAS, mkGuardado(MK_NOTAS, []).map((x) => (x.uid === nota.uid ? nota : x)));
+  mkDicho(nota.error ? nota.error : llego ? "Guardado" : "Pendiente: se enviará cuando Milkilla responda");
+  mkNotasLeer();
+});
+
+/* ---- Reporte de sesión ---- */
+const mkR = { estrellas: null };
+const mkREstrellas = document.querySelectorAll("[data-r-estrella]");
+
+function mkResumenPintar(r) {
+  mk("#mk-r-resumen-caja").hidden = !r;
+  const caja = mk("#mk-r-resumen");
+  caja.textContent = "";
+  if (!r) return;
+  const par = (p, a, b, sep) => (p ? `${p[a]}${sep}${p[b]}` : null);
+  [[par(r.votos, "si", "no", " · "), "me gusta · no me gusta"], [par(r.rutas, "si", "total", " / "), "rutas con «sí»"],
+   [par(r.partir, "si", "total", " / "), "«partir» con «sí»"], [par(r.cargas, "tapadas", "total", " / "), "parones tapados"],
+   [r.emergencias, "pasos de emergencia (REC)"], [r.notas, "notas tuyas"]].forEach(([valor, rotulo]) => {
+    if (valor === null || valor === undefined) return;
+    const celda = mkEl("div");
+    celda.append(mkEl("b", "", String(valor)), mkEl("span", "mk-tenue", rotulo));
+    caja.append(celda);
+  });
+  const horas = [r.desde, r.hasta].filter(Boolean).join("–");
+  mk("#mk-r-fecha").textContent = [horas, r.minutos ? `${Math.floor(r.minutos / 60)} h ${r.minutos % 60} min` : ""].filter(Boolean).join(" · ") || mk("#mk-r-fecha").textContent;
+}
+
+async function mkReporteMandar(rep) {
+  let data;
+  try {
+    data = await api("/api/milkilla", { reporte_sesion: { uid: rep.uid, estrellas: rep.estrellas, mejor: rep.mejor, peor: rep.peor, probar: rep.probar, nota: rep.nota } });
+  } catch (err) {
+    if (/Sin conexión|tarda demasiado|no está abierta/.test(err.message)) return false;
+    mkDicho(err.message);
+    say(err.message);
+    return true;
+  }
+  return !data.pendiente;
+}
+
+mk("#mk-ir-reporte").addEventListener("click", async () => {
+  mkIr("reporte");
+  const hoy = new Date();
+  mk("#mk-r-fecha").textContent = `${String(hoy.getDate()).padStart(2, "0")}-${String(hoy.getMonth() + 1).padStart(2, "0")}` +
+    (mkAhora.sesion && mkAhora.sesion.desde ? ` · desde las ${mkAhora.sesion.desde}` : "");
+  mkResumenPintar(null);
+  try {
+    const data = await api("/api/milkilla", { pide: "resumen" });
+    if (data.resumen) mkResumenPintar(data.resumen);  // sin /resumen (Milkilla anterior), el reporte sale sin ese bloque
+  } catch (_err) { /* sin resumen */ }
+});
+mkREstrellas.forEach((b) => b.addEventListener("click", () => { mkR.estrellas = Number(b.dataset.rEstrella); mkEstrellasPintar(mkREstrellas, mkR.estrellas); }));
+document.querySelectorAll("[data-tema]").forEach((b) => b.addEventListener("click", () => {
+  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+}));
+mk("#mk-r-enviar").addEventListener("click", async () => {
+  if (mkR.estrellas === null) { mkDicho("Pon las estrellas de la sesión"); return; }
+  mkToque();
+  const temas = (id) => [...document.querySelectorAll(`${id} [aria-pressed="true"]`)].map((b) => b.dataset.tema);
+  const rep = { uid: mkUid(), estrellas: mkR.estrellas, mejor: temas("#mk-r-mejor"), peor: temas("#mk-r-peor"),
+                probar: mk("#mk-r-probar").value.trim(), nota: mk("#mk-r-nota").value.trim(), pendiente: true };
+  mkGuardar(MK_REPORTE, rep);
+  const llego = await mkReporteMandar(rep);
+  mkGuardar(MK_REPORTE, { ...rep, pendiente: !llego });
+  if (llego && !mk("#mk-dicho").textContent) mkDicho("Guardado");
+  if (!llego) mkDicho("Pendiente: se enviará cuando Milkilla responda");
 });
 
 /* ---- 0.104: Milkilla pregunta (t141 o posterior) ----
@@ -638,7 +1014,7 @@ function mkPreguntas(data) {
     mkP.sinRutas = false;
   }
   const hay = !mkP.sinRutas && Object.prototype.hasOwnProperty.call(data, "pregunta");
-  document.querySelector("#mk-preguntas").hidden = !hay;
+  mkAjustes(hay);
   if (hay) {
     mkPModos.forEach((button) => {
       const mio = button.dataset.preguntas === data.preguntas;
@@ -761,13 +1137,13 @@ async function mkPEnviar(extra) {
     const data = await api("/api/milkilla", { respuesta: cuerpo });
     if (data.pregunta === "sin_ruta") {
       mkP.sinRutas = true;
-      document.querySelector("#mk-preguntas").hidden = true;
+      mkAjustes(false);
     } else if (data.pregunta === "ok") {
-      dicho.textContent = data.detail || "Apuntado";
+      mkDicho(data.detail || "Guardado");
     }
   } catch (err) {
     mkP.hechas.delete(String(p.id));  // no llegó al PC: si Milkilla sigue preguntándolo, vuelve a salir
-    dicho.textContent = err.message;
+    mkDicho(err.message);
     say(err.message);
   }
 }
@@ -789,13 +1165,13 @@ mkPModos.forEach((button) => button.addEventListener("click", async () => {
     const data = await api("/api/milkilla", { preguntas: button.dataset.preguntas });
     if (data.sin_ruta) {
       mkP.sinRutas = true;
-      document.querySelector("#mk-preguntas").hidden = true;
+      mkAjustes(false);
       mkPQuitar();
       return;
     }
     mkLeer();
   } catch (err) {
-    document.querySelector("#mk-dicho").textContent = err.message;
+    mkDicho(err.message);
     say(err.message);
   }
 }));

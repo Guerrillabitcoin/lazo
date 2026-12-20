@@ -1,4 +1,4 @@
-# LaZoo 0.104
+# LaZoo 0.105
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.105:** pastilla de Milkilla v2. La pastilla «Milkilla» cambia de aspecto (negro, rosa y lima, para usarla a oscuras) y hace cuatro cosas: votar lo que se ve («Me gusta», «No me gusta» y siete votos rápidos, con «Sobra efecto»); puntuar con estrellas lo que acaba de pasar (un drop, una pantalla partida, una ruta, un cambio de visual o la lectura del mood), con un toque o abriendo el lápiz para añadir etiquetas, una nota y «Cámbialo»; escribir una **nota para Claude**, que se guarda en la sesión con su hora; y mandar el **reporte de la sesión**. Ninguna nota se pierde: si Milkilla está cerrada, se queda en el móvil como «pendiente» y se envía sola cuando Milkilla vuelve. Con Milkilla t140 funcionan los votos, «Mood al revés», las notas y el reporte; «Acaba de pasar», las preguntas y el resumen del reporte necesitan la t141. Todo sigue dentro del PC; nada nuevo sale a internet. La App no cambia (App 4).
 
 **Novedad 0.104:** Milkilla pregunta. Con Milkilla t141 o posterior, en la pastilla «Milkilla» aparece de vez en cuando una tarjeta negra con una pregunta sobre lo que acaba de pasar (un drop, un efecto, los visuales o la canción): cinco estrellas grandes, etiquetas, «Saltar» y una barra con el tiempo que le queda. Eliges y se manda sola a los 4 segundos del último toque (o al momento con «Enviar»). Con 1 o 2 estrellas puede salir «Cámbialo», y en las de canción, «¿Acertó el mood?». Abajo, el interruptor «Preguntas: sí / no / silencio 10 min». Con una Milkilla anterior no se ve nada de esto. Todo sigue dentro del PC; nada nuevo sale a internet. La App no cambia (App 4): por eso, dentro de la App el móvil no vibra al llegar una pregunta ni mantiene la pantalla encendida (en el navegador del móvil sí vibra).
 

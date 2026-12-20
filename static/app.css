@@ -545,45 +545,117 @@ button[data-cursor] { min-height: 44px; }
 .about-links a { display: inline-block; padding: 13px 0; }
 
 
-/* Pastilla de Milkilla VJ: botones grandes, para acertar a oscuras */
-.mk-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.mk-botones button { min-height: 60px; padding: 6px 8px; font-weight: 600; }
-.mk-botones .mk-si, .mk-botones .mk-no { min-height: 92px; font-size: 20px; }
-.mk-botones .mk-si { background: var(--copper); color: var(--ink); }
-.mk-botones .mk-no { background: #8c2f2f; color: #fff; }
-.mk-botones button:disabled { opacity: 0.45; }
-/* 0.103: lo que dice Milkilla del mood, la distorsión y «partir», y el mood al revés */
-.mk-detalles { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; font-size: 13px; color: var(--fog); }
-.mk-detalles span { padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; overflow-wrap: anywhere; }
-.mk-mood { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-top: 10px; }
-.mk-mood button { min-height: 52px; padding: 6px 12px; font-weight: 600; }
-.mk-mood .mk-chico { min-width: 72px; font-weight: 400; color: var(--fog); }
-.mk-mood button:disabled { opacity: 0.45; }
+/* Pastilla de Milkilla v2 (0.105): negro, tarjetas #16161D, crema, rosa y lima. Se usa a oscuras: poco brillo. */
+.mk2 { --mk-fondo: #0B0B10; --mk-caja: #16161D; --mk-hondo: #0F0F15; --mk-borde: #2A2A35; --mk-crema: #F5F1E8; --mk-tenue: #A39FB0;
+  --mk-rosa: #FF3DCB; --mk-rosa-claro: #FF8AE0; --mk-lima: #C6FF00;
+  background: var(--mk-fondo); color: var(--mk-crema); border-color: var(--mk-borde); font-size: 15px; line-height: 1.4; }
+.mk2 > div, .mk2 > section { display: flex; flex-direction: column; gap: 14px; }
+.mk2 > [hidden] { display: none; }
+.mk2 p, .mk2 h2, .mk2 h3 { margin: 0; }
+.mk2 button { min-height: 44px; padding: 0 12px; border: 1px solid var(--mk-borde); border-radius: 12px; background: var(--mk-caja); color: var(--mk-crema); font-size: 14px; }
+.mk2 button:disabled { opacity: 0.4; }
+.mk2 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mk-cab { display: flex; align-items: center; gap: 8px; }
+.mk-marca { font-size: 20px; font-weight: 800; letter-spacing: 3px; text-shadow: 0 0 10px var(--mk-rosa); margin-right: auto !important; }
+.mk-estado { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--mk-borde); border-radius: 999px; background: var(--mk-caja); font-size: 12px; color: #C9C5D3; }
+.mk-estado i { width: 8px; height: 8px; border-radius: 50%; background: var(--mk-rosa); }
+.mk2 .mk-icono { width: 44px; padding: 0; display: flex; align-items: center; justify-content: center; color: #C9C5D3; flex: none; }
+.mk-aviso { font-size: 13px; color: var(--mk-tenue); }
+.mk-caja { background: var(--mk-caja); border: 1px solid var(--mk-borde); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.mk-rotulo { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mk-tenue); }
+.mk-cancion { font-size: 20px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.mk-tenue { font-size: 12px; color: var(--mk-tenue); }
+.mk-mood { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mk-pastilla { padding: 6px 10px; border-radius: 999px; background: #2B1030; color: var(--mk-rosa-claro); font-size: 13px; font-weight: 600; }
+.mk2 #mk-reves { border-color: var(--mk-rosa); background: transparent; color: var(--mk-rosa-claro); font-weight: 600; }
+.mk2 #mk-auto { margin-left: auto; background: transparent; color: var(--mk-tenue); }
+.mk-decks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mk-decks div { background: var(--mk-hondo); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; min-width: 0; }
+.mk-decks .mk-rotulo { font-size: 11px; }
+.mk-decks b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.mk-xf { height: 6px; border-radius: 3px; background: var(--mk-borde); overflow: hidden; }
+.mk-xf i { display: block; height: 100%; width: 0; background: var(--mk-rosa); }
+.mk-detalles { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: #C9C5D3; }
+.mk-detalles span { padding: 4px 8px; border-radius: 8px; background: var(--mk-hondo); overflow-wrap: anywhere; }
+.mk-fijo { align-self: flex-start; padding: 4px 10px; border-radius: 8px; background: var(--mk-lima); color: #0B0B10; font-weight: 800; letter-spacing: 0.1em; font-size: 13px; }
+.mk-botones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mk2 .mk-botones button { min-height: 56px; border-radius: 16px; font-size: 16px; font-weight: 700; }
+.mk2 .mk-nav button { font-size: 15px; padding: 0 8px; }
+.mk2 .mk-si { background: var(--mk-lima); border-color: var(--mk-lima); color: #0B0B10; }
+.mk2 .mk-no { background: var(--mk-rosa); border-color: var(--mk-rosa); color: #0B0B10; }
+.mk2 .mk-rosa { background: transparent; border-color: var(--mk-rosa); color: var(--mk-rosa-claro); }
+.mk2 .mk-claro { background: var(--mk-crema); border-color: var(--mk-crema); color: #0B0B10; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.mk2 .mk-ancho { min-height: 56px; border-radius: 16px; font-size: 17px; font-weight: 700; }
+.mk-rapidos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.mk2 .mk-rapidos button[aria-pressed="true"] { background: #232A08; border-color: var(--mk-lima); color: #D9FF4D; }
+.mk2 .mk-fallo button[aria-pressed="true"], .mk2 #mk-h-etiquetas button[aria-pressed="true"] { background: #2B1030; border-color: var(--mk-rosa); color: var(--mk-rosa-claro); }
+.mk-linea { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mk-eventos h3, .mk-sub { font-size: 17px; font-weight: 700; }
+#mk-ev-lista { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.mk-ev { background: var(--mk-caja); border: 1px solid var(--mk-borde); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.mk-ev.mk-juzgado { opacity: 0.55; }
+.mk-tipo { padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; background: #26262F; color: #E2DEEA; }
+.mk-tipo[data-tipo="drop"] { background: #2A2F0A; color: #D9FF4D; }
+.mk-tipo[data-tipo="mood"] { background: #2B1030; color: var(--mk-rosa-claro); }
+.mk-tipo[data-tipo="partir"], .mk-tipo[data-tipo="ruta"], .mk-tipo[data-tipo="distorsion"], .mk-tipo[data-tipo="efecto"] { background: #10243A; color: #8CC8FF; }
+.mk-ev-texto { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.mk-ev-fila { display: flex; align-items: center; gap: 2px; }
+.mk-ev-fila .mk-icono { margin-left: auto; background: var(--mk-hondo); }
+.mk2 .mk-estrellas button, .mk2 .mk-ev-fila [data-ev-estrella] { width: 44px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: #6E6A7C; }
+.mk2 .mk-estrellas svg, .mk2 [data-ev-estrella] svg { width: 26px; height: 26px; stroke-width: 1.5; }
+.mk2 .mk-estrellas button.on, .mk2 [data-ev-estrella].on { color: var(--mk-lima); }
+.mk2 button.on svg { fill: currentColor; }
+.mk-grandes { display: flex; justify-content: space-between; }
+.mk2 .mk-grandes button { width: 60px; height: 60px; border: 1px solid var(--mk-borde); border-radius: 14px; background: var(--mk-hondo); }
+.mk2 .mk-grandes svg { width: 32px; height: 32px; }
+.mk2 #mk-h-estrellas button.on { color: var(--mk-rosa); border-color: var(--mk-rosa); background: #2B1030; }
+.mk2 #mk-h-estrellas.mk-bien button.on, .mk2 #mk-r-estrellas button.on { color: var(--mk-lima); border-color: var(--mk-lima); background: #232A08; }
+.mk-ev-mood { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mk2 .mk-ev-mood button { background: var(--mk-hondo); }
+.mk2 .mk-ev-mood button.on { border-color: var(--mk-lima); color: #D9FF4D; }
+.mk2 .mk-hoja { background: var(--mk-caja); border: 1px solid var(--mk-borde); border-radius: 24px 24px 0 0; padding: 14px 16px 20px; margin: 0 -4px; }
+.mk-titulo { font-size: 22px; font-weight: 700; line-height: 1.2; }
+.mk-explica { font-size: 14px; color: #C9C5D3; }
+.mk-campo { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--mk-tenue); }
+.mk-campo.mk-fuerte { font-size: 15px; font-weight: 600; color: var(--mk-crema); }
+.mk2 textarea { box-sizing: border-box; width: 100%; border: 1px solid var(--mk-borde); border-radius: 14px; background: var(--mk-hondo); color: var(--mk-crema); font: inherit; font-size: 16px; font-weight: 400; line-height: 1.45; padding: 12px; resize: none; }
+.mk2 #mk-n-texto { border-color: var(--mk-rosa); background: var(--mk-caja); }
+.mk-sobre { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mk-sobre legend { padding: 0; margin-bottom: 8px; font-size: 13px; }
+.mk2 .mk-sobre button { min-height: 56px; padding: 8px 12px; text-align: left; display: flex; flex-direction: column; justify-content: center; }
+.mk2 .mk-sobre button[aria-pressed="true"] { background: #2B1030; border-color: var(--mk-rosa); }
+.mk2 .mk-sobre button:disabled { opacity: 0.4; }
+#mk-n-lista { display: flex; flex-direction: column; gap: 8px; }
+.mk-nota { background: var(--mk-caja); border: 1px solid var(--mk-borde); border-radius: 14px; padding: 12px; font-size: 14px; overflow-wrap: anywhere; }
+.mk-nota.mk-pendiente { border-style: dashed; border-color: var(--mk-rosa); }
+.mk-resumen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.mk-resumen div { background: var(--mk-caja); border: 1px solid var(--mk-borde); border-radius: 14px; padding: 12px; }
+.mk-resumen b { display: block; font-size: 22px; }
+.mk-dicho { min-height: 18px; font-size: 13px; color: #D9FF4D; text-align: center; }
 /* 0.104: la pregunta de Milkilla. Fondo negro y colores apagados: se contesta a oscuras, mirando la tele. */
-.mk-pregunta { margin-top: 12px; padding: 12px; border: 1px solid #2a241e; border-radius: 14px; background: #000; color: #9c9184; }
+.mk-pregunta { padding: 12px; border: 1px solid #2a241e; border-radius: 14px; background: #000; color: #9c9184; }
+.mk2 .mk-pregunta { gap: 0; }
 .mk-p-texto { margin: 0; font-size: 17px; font-weight: 600; color: #b9ad9e; overflow-wrap: anywhere; }
-.mk-p-pie { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0 0; font-size: 13px; color: #776c60; }
+.mk-p-pie { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0 0 !important; font-size: 13px; color: #776c60; }
 .mk-p-pie span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-p-pie span:last-child { flex: none; }
-.mk-pregunta button { background: #1c1814; color: #a89c8e; }
+.mk2 .mk-pregunta button { background: #1c1814; color: #a89c8e; border-color: #2a241e; }
 .mk-p-estrellas { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
-.mk-p-estrellas button { min-height: 64px; padding: 0; font-size: 40px; line-height: 1; background: #0d0b09; color: #3f372f; }
-.mk-p-estrellas button.on { color: #b8622f; }
+.mk2 .mk-p-estrellas button { min-height: 64px; padding: 0; font-size: 40px; line-height: 1; background: #0d0b09; color: #3f372f; }
+.mk2 .mk-p-estrellas button.on { color: #b8622f; }
 .mk-p-etiquetas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .mk-p-etiquetas:empty { display: none; }
-.mk-p-etiquetas button { min-height: 44px; padding: 6px 14px; border: 1px solid #2a241e; border-radius: 999px; }
-.mk-p-etiquetas button.on, .mk-p-mood button.on { border-color: #8a4a24; background: #2b1a10; color: #d08a5a; }
+.mk2 .mk-p-etiquetas button { border-radius: 999px; padding: 6px 14px; }
+.mk2 .mk-p-etiquetas button.on, .mk2 .mk-p-mood button.on { border-color: #8a4a24; background: #2b1a10; color: #d08a5a; }
 .mk-p-mood { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; }
-.mk-p-mood button { min-height: 48px; padding: 6px 14px; border: 1px solid #2a241e; }
 .mk-p-acciones { display: flex; gap: 8px; margin-top: 12px; }
-.mk-p-acciones button { flex: 1 1 0; min-height: 52px; padding: 6px 10px; font-weight: 600; }
-.mk-p-acciones #mk-p-cambialo { background: #4a1c1c; color: #d9a3a3; }
-.mk-p-acciones #mk-p-enviar { background: #5b3219; color: #e3b089; }
+.mk2 .mk-p-acciones button { flex: 1 1 0; min-height: 52px; font-weight: 600; }
+.mk2 .mk-p-acciones #mk-p-cambialo { background: #4a1c1c; color: #d9a3a3; }
+.mk2 .mk-p-acciones #mk-p-enviar { background: #5b3219; color: #e3b089; }
 .mk-p-barra { height: 4px; margin-top: 12px; border-radius: 99px; background: #1c1814; overflow: hidden; }
 .mk-p-barra i { display: block; height: 100%; width: 100%; background: #7a4526; transition: width 0.25s linear; }
-.mk-preguntas { display: grid; grid-template-columns: auto 1fr 1fr 1.6fr; gap: 6px; align-items: center; margin-top: 14px; font-size: 14px; color: var(--fog); }
-.mk-preguntas button { min-height: 44px; padding: 4px 8px; font-size: 14px; color: var(--fog); }
-.mk-preguntas button.on { background: var(--key); color: var(--cream); box-shadow: inset 0 0 0 2px var(--copper); }
+.mk-preguntas { display: grid; grid-template-columns: auto 1fr 1fr 1.6fr; gap: 6px; align-items: center; font-size: 14px; color: var(--mk-tenue); }
+.mk2 .mk-preguntas button.on { box-shadow: inset 0 0 0 2px var(--mk-rosa); }
 
 /* 0.40: reproductores con iconos, título en una línea fija que no mueve el mando */
 /* 0.54: hasta 2 líneas con ajuste por palabras; la elipsis solo al final, nunca a media palabra.

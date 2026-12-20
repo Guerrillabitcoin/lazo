@@ -54,8 +54,8 @@ def bursty(seconds=2.0, seed=1):
 
 class Version(unittest.TestCase):
     def test_version(self) -> None:
-        self.assertEqual(lazo.VERSION, "0.104")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.104")
+        self.assertEqual(lazo.VERSION, "0.105")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.105")
         self.assertIn('android:versionName="4"', APK)
         self.assertIn('android:versionCode="67"', APK)
 
