@@ -559,6 +559,31 @@ button[data-cursor] { min-height: 44px; }
 .mk-mood button { min-height: 52px; padding: 6px 12px; font-weight: 600; }
 .mk-mood .mk-chico { min-width: 72px; font-weight: 400; color: var(--fog); }
 .mk-mood button:disabled { opacity: 0.45; }
+/* 0.104: la pregunta de Milkilla. Fondo negro y colores apagados: se contesta a oscuras, mirando la tele. */
+.mk-pregunta { margin-top: 12px; padding: 12px; border: 1px solid #2a241e; border-radius: 14px; background: #000; color: #9c9184; }
+.mk-p-texto { margin: 0; font-size: 17px; font-weight: 600; color: #b9ad9e; overflow-wrap: anywhere; }
+.mk-p-pie { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0 0; font-size: 13px; color: #776c60; }
+.mk-p-pie span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-p-pie span:last-child { flex: none; }
+.mk-pregunta button { background: #1c1814; color: #a89c8e; }
+.mk-p-estrellas { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+.mk-p-estrellas button { min-height: 64px; padding: 0; font-size: 40px; line-height: 1; background: #0d0b09; color: #3f372f; }
+.mk-p-estrellas button.on { color: #b8622f; }
+.mk-p-etiquetas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.mk-p-etiquetas:empty { display: none; }
+.mk-p-etiquetas button { min-height: 44px; padding: 6px 14px; border: 1px solid #2a241e; border-radius: 999px; }
+.mk-p-etiquetas button.on, .mk-p-mood button.on { border-color: #8a4a24; background: #2b1a10; color: #d08a5a; }
+.mk-p-mood { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; }
+.mk-p-mood button { min-height: 48px; padding: 6px 14px; border: 1px solid #2a241e; }
+.mk-p-acciones { display: flex; gap: 8px; margin-top: 12px; }
+.mk-p-acciones button { flex: 1 1 0; min-height: 52px; padding: 6px 10px; font-weight: 600; }
+.mk-p-acciones #mk-p-cambialo { background: #4a1c1c; color: #d9a3a3; }
+.mk-p-acciones #mk-p-enviar { background: #5b3219; color: #e3b089; }
+.mk-p-barra { height: 4px; margin-top: 12px; border-radius: 99px; background: #1c1814; overflow: hidden; }
+.mk-p-barra i { display: block; height: 100%; width: 100%; background: #7a4526; transition: width 0.25s linear; }
+.mk-preguntas { display: grid; grid-template-columns: auto 1fr 1fr 1.6fr; gap: 6px; align-items: center; margin-top: 14px; font-size: 14px; color: var(--fog); }
+.mk-preguntas button { min-height: 44px; padding: 4px 8px; font-size: 14px; color: var(--fog); }
+.mk-preguntas button.on { background: var(--key); color: var(--cream); box-shadow: inset 0 0 0 2px var(--copper); }
 
 /* 0.40: reproductores con iconos, título en una línea fija que no mueve el mando */
 /* 0.54: hasta 2 líneas con ajuste por palabras; la elipsis solo al final, nunca a media palabra.

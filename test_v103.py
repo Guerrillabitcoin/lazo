@@ -31,20 +31,20 @@ MILKILLA = (ROOT / "milkilla.py").read_text(encoding="utf-8")
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.103")
-        self.assertEqual(pcapc.VERSION, "0.103")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.103")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.103")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.103")
-        self.assertTrue(README.startswith("# LaZoo 0.103"))
-        self.assertIn('const PAGE_VERSION = "0.103"', JS)
-        self.assertIn('<p class="ver">0.103', MESA)
-        self.assertIn("<title>LaZoo 0.103</title>", HTML)
+        self.assertEqual(lazo.VERSION, "0.104")
+        self.assertEqual(pcapc.VERSION, "0.104")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.104")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.104")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.104")
+        self.assertTrue(README.startswith("# LaZoo 0.104"))
+        self.assertIn('const PAGE_VERSION = "0.104"', JS)
+        self.assertIn('<p class="ver">0.104', MESA)
+        self.assertIn("<title>LaZoo 0.104</title>", HTML)
 
     def test_notas(self):
         self.assertIn("Novedad 0.103", README)
         self.assertIn("Mood al revés", README)
-        self.assertIn("- 0.103 (rama `claude/milkilla-mood`", AGENTS)
+        self.assertTrue("- 0.103 (rama `claude/milkilla-mood`" in AGENTS)
 
     def test_la_app_no_cambia(self):
         man = (ROOT / "android" / "AndroidManifest.xml").read_text(encoding="utf-8")

@@ -1,6 +1,7 @@
 """Pruebas de la pastilla de Milkilla VJ: votar y reportar desde el móvil.
 
 0.103: mood, distorsión y «partir» de /estado (Milkilla t139 y t140), «Mood al revés» y «Auto».
+0.104: preguntas de Milkilla (t141): tarjeta, respuesta, caducada, ya contestada, interruptor y Milkilla antigua.
 """
 from __future__ import annotations
 
@@ -30,6 +31,12 @@ T132 = {"version": "t132", "grabando": True, "cancion": "Hallucinogen - Solstice
 T140 = {"version": "t140", "cancion": "Hallucinogen - Solstice", "deck1": "Bio - Mitosis", "deck2": "Geo - Túnel",
         "crossfade": 64, "fusion": "Suma", "bpm": 145.0, "mirando": 0.8, "mood": "oscura / enérgica",
         "moodFuente": "audio", "distorsion": "Rasgado + Lente", "partir": 2, "rutas": ["/estado", "/reporte"]}
+T141 = {**T140, "version": "t141", "pregunta": None, "preguntas": "si", "silencioHasta": 0}
+ETIQUETAS = ["muy rápido", "mareante", "bonito", "repetitivo", "no pega", "más así"]
+EFECTO = {"id": "p-17", "tipo": "efecto", "texto": "¿Qué tal este efecto?", "sobre": "Rasgado + Lente", "hace": 6,
+          "caduca": 40, "etiquetas": ETIQUETAS, "cambialo": True}
+CANCION = {"id": 23, "tipo": "cancion", "texto": "¿Qué tal los visuales de esta canción?", "sobre": "Hallucinogen - Solstice",
+           "hace": 30, "caduca": 60, "etiquetas": ["encajan", "sosos"], "mood": "oscura / enérgica", "cambialo": False}
 V1 = ["gusta", "no", "mas_mov", "menos_mov", "mas_distorsion", "menos_parpadeo", "no_pega", "otro"]
 
 
@@ -37,6 +44,10 @@ class Falsa(BaseHTTPRequestHandler):
     """Una Milkilla de mentira: contesta /estado con `estado` y apunta en `visto` lo que le mandan."""
     visto: list = []
     estado: dict = T132
+    rutas141 = False          # ¿tiene /respuesta y /preguntas?
+    contestadas: set = set()
+    falla = 0                 # si no es 0, /respuesta contesta con ese código
+    estados: list = []        # cuándo se pidió /estado
 
     def _di(self, code: int, obj: dict) -> None:
         raw = json.dumps(obj, ensure_ascii=False).encode()
@@ -48,11 +59,32 @@ class Falsa(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         if self.headers.get("X-Milkilla") != "1":
             return self._di(403, {})
+        type(self).estados.append(time.time())
         return self._di(200, type(self).estado)
 
     def do_POST(self) -> None:  # noqa: N802
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        largo = int(self.headers["Content-Length"])
+        if largo > 4096:
+            return self._di(413, {"error": "demasiado largo"})
+        body = json.loads(self.rfile.read(largo))
         self.visto.append((self.path, self.headers.get("X-Milkilla"), body))
+        yo = type(self)
+        if self.path != "/reporte" and not (yo.rutas141 and self.path in ("/respuesta", "/preguntas")):
+            return self._di(404, {"error": "no está"})  # lo que contesta la Milkilla de verdad a una ruta que no tiene
+        if self.path == "/respuesta":
+            actual = yo.estado.get("pregunta")
+            if yo.falla:
+                return self._di(yo.falla, {"error": "Milkilla está ocupado"})
+            if body["id"] in yo.contestadas:
+                return self._di(409, {"ok": False, "motivo": "contestada"})  # los cuerpos de la t141
+            if not actual or actual["id"] != body["id"]:
+                return self._di(404, {"ok": False, "motivo": "caducada"})
+            yo.contestadas.add(body["id"])
+            yo.estado = {**yo.estado, "pregunta": None}
+            return self._di(200, {"ok": True, "dicho": "gracias"})
+        if self.path == "/preguntas":
+            yo.estado = {**yo.estado, "preguntas": body["modo"], "silencioHasta": 600 if body["modo"] == "silencio" else 0}
+            return self._di(200, {"ok": True})
         if body.get("que") in ("oscura", "luminosa"):  # como Milkilla: el mood cambia y /estado lo dice
             type(self).estado = {**type(self).estado, "mood": body["que"] + " / enérgica", "moodFuente": "móvil"}
         self._di(200, {"ok": True, "dicho": "eso no, fuera: Bio - Mitosis"})
@@ -65,6 +97,8 @@ class ConMilkilla(unittest.TestCase):
     def setUp(self) -> None:
         Falsa.visto = []
         Falsa.estado = T132
+        Falsa.rutas141, Falsa.contestadas, Falsa.falla = False, set(), 0
+        milkilla._vistas.clear()
         self.srv = HTTPServer(("127.0.0.1", 0), Falsa)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.p = patch.object(milkilla, "PUERTO", self.srv.server_port)
@@ -143,6 +177,163 @@ class ConMilkilla(unittest.TestCase):
         self.assertEqual(Falsa.visto, [])
         self.assertNotIn(milkilla.MOOD_REVES, milkilla.REPORTES)  # eso nunca se le manda a Milkilla
 
+    # ---- 0.104: preguntas (Milkilla t141) ----
+
+    def _t141(self, pregunta=None, **mas) -> None:
+        Falsa.rutas141 = True
+        Falsa.estado = {**T141, "pregunta": pregunta, **mas}
+
+    def _respuestas(self) -> list:
+        return [b for ruta, _marca, b in Falsa.visto if ruta == "/respuesta"]
+
+    def test_pregunta_llega_al_movil(self):
+        self._t141(EFECTO)
+        st = milkilla.hacer({})
+        self.assertEqual(st["pregunta"], {**EFECTO, "hace": 6.0, "caduca": 40.0})
+        self.assertEqual((st["preguntas"], st["silencioQueda"]), ("si", 0))
+        self._t141(CANCION)
+        self.assertEqual(milkilla.hacer({})["pregunta"]["mood"], "oscura / enérgica")
+        self._t141(None)
+        st = milkilla.hacer({})
+        self.assertIn("pregunta", st)  # la clave está aunque no haya pregunta: el móvil enseña el interruptor
+        self.assertIsNone(st["pregunta"])
+
+    def test_pregunta_rara_no_llega(self):
+        for mala in ("hola", 7, [EFECTO], {**EFECTO, "tipo": "anuncio"}, {**EFECTO, "tipo": 3}, {**EFECTO, "texto": "  "},
+                     {**EFECTO, "texto": None}, {**EFECTO, "caduca": 0}, {**EFECTO, "caduca": "40"}, {**EFECTO, "caduca": True},
+                     {**EFECTO, "id": True}, {**EFECTO, "id": ""}, {**EFECTO, "id": "x" * 65}, {**EFECTO, "id": 2 ** 60},
+                     {**EFECTO, "id": None}, {**EFECTO, "id": "a\nb"}, {k: v for k, v in EFECTO.items() if k != "id"}):
+            self._t141(mala)
+            st = milkilla.hacer({})
+            self.assertIn("pregunta", st)
+            self.assertIsNone(st["pregunta"], mala)
+
+    def test_pregunta_recortada(self):
+        self._t141({**EFECTO, "texto": "x" * 999, "sobre": 5, "hace": -3, "caduca": 99999, "cambialo": "sí", "mood": "oscura",
+                    "etiquetas": ["a", "a", "  b  ", 4, "", "c" * 99] + [f"e{i}" for i in range(30)]})
+        q = milkilla.hacer({})["pregunta"]
+        self.assertEqual((len(q["texto"]), q["sobre"], q["hace"], q["caduca"]), (200, "", 0, 3600))
+        self.assertIs(q["cambialo"], False)
+        self.assertNotIn("mood", q)  # el mood solo va en las de tipo cancion
+        self.assertEqual(q["etiquetas"][:3], ["a", "b", "c" * 30])
+        self.assertEqual(len(q["etiquetas"]), milkilla.ETIQUETAS_MAX)
+        self._t141({**EFECTO, "etiquetas": "bonito"})
+        self.assertEqual(milkilla.hacer({})["pregunta"]["etiquetas"], [])
+
+    def test_modo_y_silencio(self):
+        self._t141(None, preguntas="silencio", silencioHasta=420)
+        st = milkilla.hacer({})
+        self.assertEqual((st["preguntas"], st["silencioQueda"]), ("silencio", 420))
+        self.assertNotIn("silencioHasta", st)
+        for hasta in (time.time() + 300, (time.time() + 300) * 1000):  # también si Milkilla manda la hora en que acaba
+            self._t141(None, preguntas="silencio", silencioHasta=hasta)
+            self.assertAlmostEqual(milkilla.hacer({})["silencioQueda"], 300, delta=3)
+        self._t141(None, preguntas="si", silencioHasta=420)
+        self.assertEqual(milkilla.hacer({})["silencioQueda"], 0)
+        self._t141(None, preguntas="a veces")
+        self.assertIsNone(milkilla.hacer({})["preguntas"])
+
+    def test_respuesta_llega_limpia(self):
+        self._t141(EFECTO)
+        milkilla.hacer({})
+        out = milkilla.hacer({"respuesta": {"id": "p-17", "estrellas": 2, "saltada": False, "etiquetas": ["mareante", "no pega"],
+                                            "mood": None, "tarda": 3210.7, "cambialo": True, "otra": "cosa"}})
+        self.assertEqual(out, {"ok": True, "pregunta": "ok", "detail": "gracias"})
+        self.assertEqual(Falsa.visto, [("/respuesta", "1", {"id": "p-17", "estrellas": 2, "saltada": False,
+                                                            "etiquetas": ["mareante", "no pega"], "mood": None,
+                                                            "tarda": 3210, "cambialo": True})])
+
+    def test_respuesta_de_cancion_con_mood_y_id_numero(self):
+        self._t141(CANCION)
+        milkilla.hacer({})
+        milkilla.hacer({"respuesta": {"id": 23, "estrellas": None, "saltada": False, "etiquetas": [], "mood": "reves", "tarda": 900}})
+        self.assertEqual(self._respuestas(), [{"id": 23, "estrellas": None, "saltada": False, "etiquetas": [], "mood": "reves",
+                                               "tarda": 900, "cambialo": False}])
+
+    def test_saltada_va_vacia(self):
+        self._t141(EFECTO)
+        milkilla.hacer({})
+        milkilla.hacer({"respuesta": {"id": "p-17", "saltada": True, "estrellas": 4, "etiquetas": ["bonito"], "tarda": "mucho"}})
+        self.assertEqual(self._respuestas(), [{"id": "p-17", "estrellas": None, "saltada": True, "etiquetas": [], "mood": None,
+                                               "tarda": 0, "cambialo": False}])
+
+    def test_respuesta_no_valida_no_pasa(self):
+        self._t141(EFECTO)
+        milkilla.hacer({})
+        base = {"id": "p-17", "estrellas": 4, "saltada": False, "etiquetas": [], "mood": None, "tarda": 100, "cambialo": False}
+        malas = ["hola", None, {}, {**base, "id": True}, {**base, "id": ["p-17"]},
+                 {**base, "estrellas": 0}, {**base, "estrellas": 6}, {**base, "estrellas": "4"}, {**base, "estrellas": True},
+                 {**base, "estrellas": 4.5}, {**base, "saltada": "no"}, {**base, "cambialo": 1},
+                 {**base, "etiquetas": "bonito"}, {**base, "etiquetas": ETIQUETAS}, {**base, "etiquetas": ["inventada"]},
+                 {**base, "etiquetas": ["bonito", "bonito"]}, {**base, "etiquetas": [3]},
+                 {**base, "mood": "ok"},        # el mood solo se contesta en las de tipo cancion
+                 {**base, "mood": "si"},
+                 {**base, "cambialo": True},    # con 4 estrellas no hay «Cámbialo»
+                 {**base, "estrellas": None}]   # ni estrellas, ni etiquetas, ni mood, ni saltada: no es una respuesta
+        for mala in malas:
+            with self.assertRaises(ValueError, msg=mala):
+                milkilla.hacer({"respuesta": mala})
+        self._t141({**EFECTO, "cambialo": False})
+        milkilla.hacer({})
+        with self.assertRaisesRegex(ValueError, "Cámbialo"):  # Milkilla no lo ofrecía en esta pregunta
+            milkilla.hacer({"respuesta": {**base, "estrellas": 1, "cambialo": True}})
+        self.assertEqual(Falsa.visto, [])
+
+    def test_caducada_se_quita_sin_error(self):
+        self._t141(EFECTO)
+        milkilla.hacer({})
+        self._t141(None)  # Milkilla ya no la ofrece
+        buena = {"id": "p-17", "estrellas": 5, "saltada": False, "etiquetas": [], "mood": None, "tarda": 10, "cambialo": False}
+        self.assertEqual(milkilla.hacer({"respuesta": buena}), {"ok": True, "pregunta": "caducada"})
+        self.assertEqual(len(self._respuestas()), 1)  # se le mandó y Milkilla dijo 404
+        # Una que LaZoo no ha visto nunca (se acaba de abrir) y Milkilla tampoco tiene: ni se manda.
+        self.assertEqual(milkilla.hacer({"respuesta": {**buena, "id": "p-99"}}), {"ok": True, "pregunta": "caducada"})
+        self.assertEqual(len(self._respuestas()), 1)
+
+    def test_ya_contestada_se_quita_sin_error(self):
+        self._t141(EFECTO)
+        milkilla.hacer({})
+        buena = {"id": "p-17", "estrellas": 5, "saltada": False, "etiquetas": [], "mood": None, "tarda": 10, "cambialo": False}
+        self.assertEqual(milkilla.hacer({"respuesta": buena})["pregunta"], "ok")
+        self.assertEqual(milkilla.hacer({"respuesta": buena}), {"ok": True, "pregunta": "contestada"})
+
+    def test_lazoo_recien_abierto_mira_la_pregunta_antes_de_contestar(self):
+        self._t141(EFECTO)  # el móvil la vio con el LaZoo de antes; este no ha pedido /estado todavía
+        out = milkilla.hacer({"respuesta": {"id": "p-17", "estrellas": 3, "etiquetas": ["bonito"]}})
+        self.assertEqual(out["pregunta"], "ok")
+        self.assertEqual(self._respuestas()[0]["etiquetas"], ["bonito"])
+
+    def test_milkilla_ocupada_es_un_error(self):
+        self._t141(EFECTO)
+        milkilla.hacer({})
+        Falsa.falla = 500
+        with self.assertRaisesRegex(ValueError, "ocupada"):
+            milkilla.hacer({"respuesta": {"id": "p-17", "estrellas": 3}})
+
+    def test_interruptor(self):
+        self._t141(None)
+        for modo in ("no", "silencio", "si"):
+            self.assertEqual(milkilla.hacer({"preguntas": modo})["preguntas"], modo)
+        self.assertEqual(Falsa.visto, [("/preguntas", "1", {"modo": m}) for m in ("no", "silencio", "si")])
+        for malo in ("a veces", "", None, 1, True, ["si"]):
+            with self.assertRaises(ValueError):
+                milkilla.hacer({"preguntas": malo})
+        self.assertEqual(len(Falsa.visto), 3)
+
+    def test_milkilla_antigua_no_ensena_nada(self):
+        Falsa.estado = {**T140, "preguntas": "si", "silencioHasta": 9}  # sin la clave "pregunta": no es la t141
+        st = milkilla.hacer({})
+        for clave in ("pregunta", "preguntas", "silencioHasta", "silencioQueda"):
+            self.assertNotIn(clave, st)
+        self.assertEqual(milkilla.hacer({"preguntas": "no"}), {"ok": True, "sin_ruta": True})
+        milkilla._pregunta(EFECTO)  # como si el móvil contestara una que vio antes de cambiar de Milkilla
+        self.assertEqual(milkilla.hacer({"respuesta": {"id": "p-17", "estrellas": 4}}), {"ok": True, "pregunta": "sin_ruta"})
+
+    def test_cuerpo_de_mas_de_4_kb_no_sale(self):
+        with self.assertRaisesRegex(ValueError, "demasiado largo"):
+            milkilla._pedir("/reporte", {"que": "nota", "nota": "x" * 5000})
+        self.assertEqual(Falsa.visto, [])
+
     def test_vigia_no_espera(self):
         v = milkilla._Vigia()
         with patch.object(milkilla.time, "monotonic", lambda: 1000.0):
@@ -165,6 +356,11 @@ class SinMilkilla(unittest.TestCase):
             for que in ("oscura", "luminosa", "auto", "mood_reves"):
                 with self.assertRaisesRegex(ValueError, "no está abierta"):
                     milkilla.hacer({"que": que})
+            milkilla._pregunta(EFECTO)
+            with self.assertRaisesRegex(ValueError, "no está abierta"):
+                milkilla.hacer({"respuesta": {"id": "p-17", "estrellas": 4}})
+            with self.assertRaisesRegex(ValueError, "no está abierta"):
+                milkilla.hacer({"preguntas": "no"})
 
 
 class Interfaz(unittest.TestCase):
@@ -180,6 +376,18 @@ class Interfaz(unittest.TestCase):
         self.assertIn('["#mk-reves", "mood_reves"], ["#mk-auto", "auto"]', JS)
         self.assertIn('document.querySelector("#mk-mood").hidden = !mood;', JS)
         self.assertIn('data.grabando === false', JS)  # la t140 no lo manda: no decir que no se graba
+
+    def test_preguntas_en_la_pagina(self):
+        tarjeta, botones = HTML.index('id="mk-pregunta"'), HTML.index('class="mk-botones"')
+        self.assertLess(tarjeta, botones)  # la tarjeta, encima de los botones de la v1
+        self.assertIn('id="mk-pregunta" class="mk-pregunta" hidden', HTML)
+        self.assertIn('id="mk-preguntas" class="mk-preguntas" hidden', HTML)
+        self.assertEqual(re.findall(r'data-estrella="(\d)"', HTML), list("12345"))
+        self.assertEqual(re.findall(r'data-preguntas="(\w+)"', HTML), list(milkilla.MODOS))
+        self.assertIn('Object.prototype.hasOwnProperty.call(data, "pregunta")', JS)
+        self.assertIn('navigator.wakeLock.request("screen")', JS)
+        self.assertIn("navigator.vibrate([70, 90, 70])", JS)
+        self.assertNotIn("innerHTML", JS[JS.index("0.104: Milkilla pregunta"):JS.index("Aprobación en el PC")])
 
     def test_ruta_sellada_y_solo_este_pc(self):
         self.assertIn("self._guard(_milkilla)", PY)
@@ -220,6 +428,8 @@ class EnChrome(unittest.TestCase):
             self.skipTest("sin IP de red")
         Falsa.visto = []
         Falsa.estado = self.ESTADO
+        Falsa.rutas141, Falsa.contestadas, Falsa.falla = False, set(), 0
+        milkilla._vistas.clear()
         self.mk = HTTPServer(("127.0.0.1", 0), Falsa)
         threading.Thread(target=self.mk.serve_forever, daemon=True).start()
         self.addCleanup(self.mk.server_close)
@@ -301,6 +511,127 @@ class EnChrome(unittest.TestCase):
             Falsa.estado = {**T132, "distorsion": "Lente"}
             await self._hasta(pg, "!document.querySelector('#mk-detalles').hidden && document.querySelector('#mk-mood').hidden")
             self.assertTrue(await pg.evaluate("document.querySelector('#mk-ver-mood').hidden"))
+            # 0.104: con una Milkilla sin preguntas (t140 o anterior) no se ve ni la tarjeta ni el interruptor.
+            Falsa.estado = T140
+            await self._hasta(pg, texto.format("#mk-ver-mood") + ".startsWith('Mood')")
+            self.assertTrue(await pg.evaluate("document.querySelector('#mk-pregunta').hidden && document.querySelector('#mk-preguntas').hidden"))
+            self.assertEqual(await pg.evaluate("document.querySelector('#mk-pregunta').offsetHeight + document.querySelector('#mk-preguntas').offsetHeight"), 0)
+            self.assertEqual(errores, [])
+            await b.close()
+
+    def test_preguntas_en_el_movil(self):
+        asyncio.run(self._preguntas())
+
+    async def _espera(self, cond, secs=8.0, que=""):
+        t0 = time.time()
+        while time.time() - t0 < secs:
+            if cond():
+                return
+            await asyncio.sleep(0.1)
+        self.fail(f"no llegó: {que}")
+
+    def _resp(self) -> list:
+        return [b for ruta, _m, b in Falsa.visto if ruta == "/respuesta"]
+
+    async def _preguntas(self):
+        from playwright.async_api import async_playwright
+
+        oculta = "document.querySelector('#mk-pregunta').hidden"
+        Falsa.rutas141, Falsa.estado = True, T141
+        vibra = "navigator.vibrate = (p) => { (window.__vib = window.__vib || []).push(p); return true; };"
+        async with async_playwright() as p:
+            b, pg, errores = await self._abrir(p, vibra)
+            # Sin pregunta: el interruptor sí (con «Sí» marcado), la tarjeta no. Los botones de la v1, como siempre.
+            await self._hasta(pg, "!document.querySelector('#mk-preguntas').hidden && document.querySelector('[data-preguntas=si]').classList.contains('on')")
+            self.assertTrue(await pg.evaluate(oculta))
+            # Milkilla t141 da la pastilla por abierta con 3 /estado en 5 s: se pide cada segundo.
+            desde = time.time()
+            await asyncio.sleep(5)
+            self.assertGreaterEqual(len([t for t in Falsa.estados if t >= desde]), 4)
+            # Llega una: tarjeta negra encima de los botones, doble vibración, etiquetas, barra y «hace X s».
+            Falsa.estado = {**T141, "pregunta": EFECTO}
+            await self._hasta(pg, "!" + oculta, que="la tarjeta")
+            self.assertEqual(await pg.evaluate("window.__vib"), [[70, 90, 70]])
+            self.assertEqual(await pg.evaluate("document.querySelector('#mk-p-texto').textContent"), "¿Qué tal este efecto?")
+            self.assertRegex(await pg.evaluate("document.querySelector('#mk-p-hace').textContent"), r"^hace \d+ s$")
+            self.assertEqual(await pg.evaluate("[...document.querySelectorAll('#mk-p-etiquetas button')].map((b) => b.textContent)"), ETIQUETAS)
+            self.assertEqual(await pg.evaluate("getComputedStyle(document.querySelector('#mk-pregunta')).backgroundColor"), "rgb(0, 0, 0)")
+            self.assertTrue(await pg.evaluate("document.querySelector('#mk-pregunta').getBoundingClientRect().bottom <= document.querySelector('.mk-botones').getBoundingClientRect().top"))
+            self.assertTrue(await pg.evaluate("document.querySelector('[data-estrella=\"3\"]').offsetHeight >= 60"))
+            self.assertTrue(await pg.evaluate("document.querySelector('#mk-p-mood').hidden && document.querySelector('#mk-p-cambialo').hidden && document.querySelector('#mk-p-enviar').hidden"))
+            ancho = await pg.evaluate("parseFloat(document.querySelector('#mk-p-queda').style.width)")
+            self.assertTrue(80 < ancho <= 100, ancho)
+            # 4 estrellas: no hay «Cámbialo». 2 estrellas: sí. Con una etiqueta, «Cámbialo» manda todo.
+            await pg.click("[data-estrella='4']")
+            self.assertTrue(await pg.evaluate("document.querySelector('#mk-p-cambialo').hidden && !document.querySelector('#mk-p-enviar').hidden"))
+            await pg.click("[data-estrella='2']")
+            self.assertFalse(await pg.evaluate("document.querySelector('#mk-p-cambialo').hidden"))
+            await pg.click("#mk-p-etiquetas button:nth-child(2)")
+            await pg.click("#mk-p-cambialo")
+            await self._espera(lambda: len(self._resp()) == 1, que="la respuesta")
+            r = self._resp()[0]
+            self.assertTrue(0 <= r.pop("tarda") < 20000)
+            self.assertEqual(r, {"id": "p-17", "estrellas": 2, "saltada": False, "etiquetas": ["mareante"], "mood": None, "cambialo": True})
+            self.assertTrue(await pg.evaluate(oculta))
+            await self._hasta(pg, "document.querySelector('#mk-dicho').textContent === 'gracias'")
+            # De canción: «¿Acertó el mood?». Se elige y se manda sola a los 4 s del último toque.
+            Falsa.estado = {**T141, "pregunta": CANCION}
+            await self._hasta(pg, "!" + oculta + " && !document.querySelector('#mk-p-mood').hidden")
+            self.assertIn("oscura / enérgica", await pg.evaluate("document.querySelector('#mk-p-mood-texto').textContent"))
+            await pg.click("[data-estrella='5']")
+            await pg.click("[data-p-mood='reves']")
+            t0 = time.time()
+            await self._espera(lambda: len(self._resp()) == 2, que="el envío solo")
+            self.assertTrue(2.5 < time.time() - t0 < 7)
+            self.assertEqual({k: self._resp()[1][k] for k in ("id", "estrellas", "mood", "cambialo", "saltada")},
+                             {"id": 23, "estrellas": 5, "mood": "reves", "cambialo": False, "saltada": False})
+            # «Saltar».
+            Falsa.estado = {**T141, "pregunta": {**EFECTO, "id": "p-18"}}
+            await self._hasta(pg, "!" + oculta)
+            await pg.click("#mk-p-saltar")
+            await self._espera(lambda: len(self._resp()) == 3)
+            self.assertEqual({k: v for k, v in self._resp()[2].items() if k != "tarda"},
+                             {"id": "p-18", "estrellas": None, "saltada": True, "etiquetas": [], "mood": None, "cambialo": False})
+            # Caduca sin contestar: se quita sola, no manda nada y no vuelve aunque Milkilla la siga diciendo.
+            Falsa.estado = {**T141, "pregunta": {**EFECTO, "id": "p-19", "caduca": 3}}
+            await self._hasta(pg, "!" + oculta)
+            await self._hasta(pg, oculta, secs=6, que="que caduque")
+            await asyncio.sleep(3)
+            self.assertTrue(await pg.evaluate(oculta))
+            self.assertEqual(len(self._resp()), 3)
+            # Ya contestada (409) y caducada en Milkilla (404): la tarjeta se va y no sale ningún error.
+            await pg.evaluate("document.querySelector('#mk-dicho').textContent = ''")
+            Falsa.contestadas.add("p-20")
+            Falsa.estado = {**T141, "pregunta": {**EFECTO, "id": "p-20"}}
+            await self._hasta(pg, "!" + oculta)
+            await pg.click("[data-estrella='3']")
+            await pg.click("#mk-p-enviar")
+            await self._espera(lambda: len(self._resp()) == 4)
+            Falsa.estado = {**T141, "pregunta": {**EFECTO, "id": "p-21"}}
+            await self._hasta(pg, "!" + oculta)
+            Falsa.estado = {**T141, "pregunta": {**EFECTO, "id": "p-22"}}  # Milkilla ya va por otra
+            await pg.click("[data-estrella='3']")
+            await pg.click("#mk-p-enviar")
+            await self._espera(lambda: len(self._resp()) == 5)
+            await asyncio.sleep(0.5)
+            self.assertEqual(await pg.evaluate("document.querySelector('#mk-dicho').textContent"), "")
+            # Interruptor: silencio 10 min. La tarjeta que había se va.
+            await self._hasta(pg, "!" + oculta)
+            await pg.click("[data-preguntas='silencio']")
+            await self._espera(lambda: ("/preguntas", "1", {"modo": "silencio"}) in Falsa.visto)
+            await self._hasta(pg, "document.querySelector('[data-preguntas=silencio]').textContent === 'Silencio · 10 min' && " + oculta)
+            await pg.click("[data-preguntas='si']")
+            await self._hasta(pg, "document.querySelector('[data-preguntas=si]').classList.contains('on') && !" + oculta)
+            # Milkilla antigua a mitad: /respuesta contesta «no está». Ni tarjeta ni interruptor, y sin error.
+            Falsa.rutas141 = False
+            await pg.click("[data-estrella='3']")
+            await pg.click("#mk-p-enviar")
+            await self._hasta(pg, oculta + " && document.querySelector('#mk-preguntas').hidden")
+            await asyncio.sleep(3)
+            self.assertTrue(await pg.evaluate(oculta + " && document.querySelector('#mk-preguntas').hidden"))
+            # Los ocho de la v1 siguen ahí. Pantalla encendida: por http en la Wi-Fi el navegador no da wakeLock.
+            self.assertEqual(await pg.evaluate("[...document.querySelectorAll('[data-mk]')].filter((b) => !b.disabled).length"), 8)
+            self.assertEqual(await pg.evaluate("[window.isSecureContext, 'wakeLock' in navigator]"), [False, False])
             self.assertEqual(errores, [])
             await b.close()
 
