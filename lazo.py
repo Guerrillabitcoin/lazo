@@ -36,6 +36,7 @@ import despierto
 import llamada
 import avisar
 import reportar
+import milkilla
 import sobre
 import fluidez
 import nombres
@@ -818,6 +819,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/status":
             self._guard(lambda _body: {**control.status(), **pcapc.para_movil(), "version": VERSION,
+                                       "milkilla": milkilla.VIGIA.viva(),
                                        "movil_nombre": aprobacion.APODOS.get(self.peer or "", es_pc=False)})
             return
         if path == "/api/about":
@@ -1137,6 +1139,15 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     raise control.ControlError(str(exc)) from exc
             self._guard(_reportar)
+            return
+        if path == "/api/milkilla":
+            # Pastilla de Milkilla VJ: {} consulta qué se ve; {"que": ...} vota o reporta. Se queda en este PC.
+            def _milkilla(body: dict) -> dict:
+                try:
+                    return milkilla.hacer(body)
+                except ValueError as exc:
+                    raise control.ControlError(str(exc)) from exc
+            self._guard(_milkilla)
             return
         if path == "/api/patrocinios":
             # 0.64: saltar los patrocinios dentro del vídeo (SponsorBlock). Igual que /api/anuncios.
