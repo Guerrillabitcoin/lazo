@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.105";
+const PAGE_VERSION = "0.106";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -624,7 +624,9 @@ async function mkLeer() {
   const xf = Math.max(0, Math.min(127, Number(data.crossfade) || 0));
   mk("#mk-xf").firstElementChild.style.width = `${abierta ? Math.round((xf / 127) * 100) : 0}%`;
   mk("#mk-fijo").hidden = !(abierta && data.fijo === true);
+  mk("#mk-fijo").textContent = data.fijoVisuales === false ? "FIJADO · la mezcla sigue" : "FIJADO";
   mkDetalles(mkAhora);
+  mkEfectos(mkAhora);
   mkPreguntas(mkAhora);
   mkEventos(mkAhora);
   if (mkPantalla === "nota") mkSobrePintar();
@@ -680,6 +682,65 @@ mkBotones.forEach((button) => button.addEventListener("click", () => mkReporte(b
     if (await mkReporte(que)) mkLeer();
   });
 });
+
+/* ---- Efectos (0.106, Milkilla t143): un toque dura unos compases; con «Fijar» encendido, el que toques se queda.
+   Tocar uno que ya está fijo lo quita. Sin la clave "efectos" en /estado, la sección no aparece. ---- */
+const MK_FX = { onda: "Onda", caleido: "Caleido", infinito: "Infinito", mosaico: "Mosaico", rebanadas: "Rebanadas",
+  remolino: "Remolino", rasgado: "Rasgado", lente: "Lente", flor: "Flor", torsion: "Torsión", derretir: "Derretir" };
+let mkFxFijar = false;
+let mkFxFirma = "";
+
+function mkEfectos(data) {
+  const lista = Array.isArray(data.efectos) ? data.efectos.filter((e) => Object.prototype.hasOwnProperty.call(MK_FX, e)) : [];
+  const fijos = Array.isArray(data.efectosFijos) ? data.efectosFijos : [];
+  mk("#mk-efectos").hidden = !lista.length;
+  if (!lista.length) { mkFxFirma = ""; return; }
+  const firma = `${lista.join(",")}|${fijos.join(",")}|${mkFxFijar}`;
+  if (firma === mkFxFirma) return;  // sin cambios no se repinta: un toque no se pierde a medias
+  mkFxFirma = firma;
+  const caja = mk("#mk-fx-lista");
+  caja.textContent = "";
+  lista.forEach((fx) => {
+    const b = mkEl("button", "", MK_FX[fx]);
+    b.type = "button";
+    b.dataset.fx = fx;
+    b.setAttribute("aria-pressed", fijos.includes(fx) ? "true" : "false");
+    caja.appendChild(b);
+  });
+  mk("#mk-fx-fijar").setAttribute("aria-pressed", mkFxFijar ? "true" : "false");
+  mk("#mk-fx-ayuda").textContent = mkFxFijar
+    ? "Fijar encendido: el que toques se queda. Toca uno fijo para quitarlo."
+    : fijos.length ? "Un toque dura unos compases. Toca uno fijo para quitarlo."
+    : "Un toque dura unos compases. Con «Fijar», se quedan.";
+  mk("#mk-fx-fuera").hidden = !fijos.length;
+}
+
+async function mkEfecto(cuerpo) {
+  mkToque();
+  try {
+    const data = await api("/api/milkilla", { efecto: cuerpo });
+    mkDicho(data.detail || "Hecho");
+    if (Array.isArray(data.efectosFijos)) {
+      mkAhora.efectosFijos = data.efectosFijos;
+      mkEfectos(mkAhora);
+    }
+  } catch (err) {
+    mkDicho(err.message);
+    say(err.message);
+  }
+}
+
+mk("#mk-fx-lista").addEventListener("click", (event) => {
+  const b = event.target.closest("button[data-fx]");
+  if (!b) return;
+  mkEfecto(b.getAttribute("aria-pressed") === "true" ? { fx: b.dataset.fx, quita: true } : { fx: b.dataset.fx, fijar: mkFxFijar });
+});
+mk("#mk-fx-fijar").addEventListener("click", () => {
+  mkFxFijar = !mkFxFijar;
+  mkToque();
+  mkEfectos(mkAhora);
+});
+mk("#mk-fx-fuera").addEventListener("click", () => mkEfecto({ fuera: true }));
 
 /* ---- «Acaba de pasar»: los eventos de /estado (t141). Sin la clave "eventos", la sección no aparece. ---- */
 function mkEstrellasPintar(botones, n) {

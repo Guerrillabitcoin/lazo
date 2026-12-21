@@ -590,7 +590,11 @@ button[data-cursor] { min-height: 44px; }
 .mk2 .mk-rapidos button[aria-pressed="true"] { background: #232A08; border-color: var(--mk-lima); color: #D9FF4D; }
 .mk2 .mk-fallo button[aria-pressed="true"], .mk2 #mk-h-etiquetas button[aria-pressed="true"] { background: #2B1030; border-color: var(--mk-rosa); color: var(--mk-rosa-claro); }
 .mk-linea { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.mk-eventos h3, .mk-sub { font-size: 17px; font-weight: 700; }
+.mk-eventos h3, .mk-efectos h3, .mk-sub { font-size: 17px; font-weight: 700; }
+.mk-efectos { display: flex; flex-direction: column; gap: 6px; }
+.mk-efectos .mk-rapidos { margin-top: 2px; }
+.mk2 #mk-fx-fijar[aria-pressed="true"] { background: var(--mk-lima); border-color: var(--mk-lima); color: #0B0B10; font-weight: 800; }
+.mk2 #mk-fx-fuera { align-self: flex-start; }
 #mk-ev-lista { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 .mk-ev { background: var(--mk-caja); border: 1px solid var(--mk-borde); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .mk-ev.mk-juzgado { opacity: 0.55; }

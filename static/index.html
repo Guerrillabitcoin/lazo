@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>LaZoo 0.105</title>
-    <link rel="stylesheet" href="/app.css?v=0.105" />
+    <title>LaZoo 0.106</title>
+    <link rel="stylesheet" href="/app.css?v=0.106" />
     <link rel="icon" type="image/svg+xml" href="/img/infinito-naranja.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/img/icono-192.png" />
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
@@ -27,7 +27,7 @@
       <header id="status" class="top" data-link="off">
         <div class="brand-col">
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.105</p>
+          <p class="ver">0.106</p>
         </div>
         <div class="status-copy">
           <p id="link-label">Sin conexión</p>
@@ -409,6 +409,13 @@
                   <button type="button" data-mk="no_pega">No pega</button>
                 </div>
               </section>
+              <section id="mk-efectos" class="mk-efectos" aria-label="Efectos" hidden>
+                <div class="mk-linea"><h3>Efectos</h3>
+                  <button type="button" id="mk-fx-fijar" class="mk-chico" aria-pressed="false">Fijar</button></div>
+                <p id="mk-fx-ayuda" class="mk-tenue">Un toque dura unos compases. Con «Fijar», se quedan.</p>
+                <div id="mk-fx-lista" class="mk-rapidos"></div>
+                <button type="button" id="mk-fx-fuera" class="mk-chico" hidden>Quitar los fijos</button>
+              </section>
               <section id="mk-eventos" class="mk-eventos" aria-label="Acaba de pasar" hidden>
                 <div class="mk-linea"><h3>Acaba de pasar</h3><span class="mk-tenue">toca las estrellas · 5 = brutal</span></div>
                 <div id="mk-ev-lista"></div>
@@ -738,8 +745,8 @@
         </div>
       </section>
     </main>
-    <script src="/logo.js?v=0.105"></script>
-    <script src="/seal.js?v=0.105"></script>
-    <script src="/app.js?v=0.105"></script>
+    <script src="/logo.js?v=0.106"></script>
+    <script src="/seal.js?v=0.106"></script>
+    <script src="/app.js?v=0.106"></script>
   </body>
 </html>

@@ -704,12 +704,12 @@ class SinBucles(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.105")
-        self.assertEqual(pcapc.VERSION, "0.105")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.105")
-        self.assertIn('<p class="ver">0.105', MESA)
-        self.assertIn("<title>LaZoo 0.105</title>", HTML)
-        self.assertIn('const PAGE_VERSION = "0.105"', JS)
+        self.assertEqual(lazo.VERSION, "0.106")
+        self.assertEqual(pcapc.VERSION, "0.106")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.106")
+        self.assertIn('<p class="ver">0.106', MESA)
+        self.assertIn("<title>LaZoo 0.106</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.106"', JS)
         self.assertIn("Novedad 0.76", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertEqual(pcapc.KVM_VERSION, 4)
 

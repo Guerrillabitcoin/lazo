@@ -60,6 +60,10 @@ NOTA_REPORTE = 2000
 UID_MAX = 40
 ATAJOS_MAX = 6
 
+# 0.106: efectos desde el móvil (Milkilla t143 o posterior). Un toque dura unos compases; con «fijar», se quedan.
+EFECTOS = ("onda", "caleido", "infinito", "mosaico", "rebanadas",          # los de PLAY
+           "remolino", "rasgado", "lente", "flor", "torsion", "derretir")  # las distorsiones
+
 # Sin proxy del sistema: esto no puede salir del PC.
 _abridor = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -140,7 +144,15 @@ def _limpiar(st: dict[str, Any]) -> dict[str, Any]:
     if "rutas" in out:
         rutas = out["rutas"] if isinstance(out["rutas"], list) else []
         out["rutas"] = [t for t in (_texto(r, 60) for r in rutas[:8]) if t]
-    for clave in ("grabando", "fijo"):
+    # 0.106: efectos que se pueden pedir y los que están fijos. Sin la clave "efectos" (Milkilla anterior a la t143)
+    # el móvil no enseña la sección.
+    if "efectos" in out:
+        lista = out["efectos"] if isinstance(out["efectos"], list) else []
+        out["efectos"] = [e for e in EFECTOS if e in lista]
+        out["efectosFijos"] = _fijos(out.get("efectosFijos"), out["efectos"])
+    else:
+        out.pop("efectosFijos", None)
+    for clave in ("grabando", "fijo", "fijoVisuales", "eco"):
         if clave in out and not isinstance(out[clave], bool):
             del out[clave]
     for clave in ("segundo", "bpm", "crossfade"):
@@ -182,6 +194,11 @@ def _evento(crudo: Any) -> dict[str, Any] | None:
             "texto": _texto(crudo.get("texto"), PREGUNTA_MAX), "pregunta": _texto(crudo.get("pregunta"), PREGUNTA_MAX),
             "hace": int(_numero(crudo.get("hace"), HACE_S_MAX) or 0), "sonando": crudo.get("sonando") is True,
             "etiquetas": list(etiquetas), "juicio": juicio}
+
+
+def _fijos(valor: Any, de: Any = EFECTOS) -> list[str]:
+    """Los efectos fijos que dice Milkilla, solo los conocidos y en el orden de siempre."""
+    return [e for e in de if isinstance(valor, list) and e in valor]
 
 
 def _numero(valor: Any, tope: float) -> float | None:
@@ -557,7 +574,36 @@ def pedir(que: Any) -> dict[str, Any]:
     return {"ok": True, "resumen": res}
 
 
+def efecto(e: Any) -> dict[str, Any]:
+    """0.106: un efecto desde el móvil. {"fx": uno de EFECTOS, "fijar": bool} lo pone (un toque, o fijo);
+    {"fx": …, "quita": True} quita uno fijo; {"fuera": True} quita todos los fijos."""
+    if not isinstance(e, dict):
+        raise ValueError("No entiendo el efecto")
+    fuera, quita, fijar = e.get("fuera", False), e.get("quita", False), e.get("fijar", False)
+    if not all(isinstance(x, bool) for x in (fuera, quita, fijar)):
+        raise ValueError("No entiendo el efecto")
+    if fuera:
+        cuerpo: dict[str, Any] = {"que": "efectos_fuera"}
+    else:
+        fx = e.get("fx")
+        if not isinstance(fx, str) or fx not in EFECTOS:
+            raise ValueError("No conozco ese efecto")
+        if quita and fijar:
+            raise ValueError("O se fija o se quita, no las dos cosas")
+        cuerpo = {"que": "efecto_quita" if quita else "efecto", "fx": fx, "fijar": fijar}
+    try:
+        out = _pedir("/reporte", cuerpo)
+    except Cerrada as exc:
+        raise ValueError(str(exc)) from exc
+    dicho = _texto(out.get("dicho"), 200)
+    if dicho.lower().startswith("no conozco"):  # una Milkilla anterior a la t143 contesta eso a un reporte que no tiene
+        raise ValueError("Esta Milkilla no tiene efectos desde el móvil (hace falta la t143 o posterior)")
+    return {"ok": True, "detail": dicho or "Hecho", "efectosFijos": _fijos(out.get("fijos"))}
+
+
 def hacer(body: dict[str, Any]) -> dict[str, Any]:
+    if "efecto" in body:
+        return efecto(body["efecto"])
     if "evento" in body:
         return juzgar(body["evento"])
     if "nota_claude" in body:
