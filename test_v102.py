@@ -37,16 +37,16 @@ TITULO = "El hombre que hundió a Saylor - YouTube"
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.106")
-        self.assertEqual(pcapc.VERSION, "0.106")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.106")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.106")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.106")
-        self.assertTrue(README.startswith("# LaZoo 0.106"))
+        self.assertEqual(lazo.VERSION, "0.107")
+        self.assertEqual(pcapc.VERSION, "0.107")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.107")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.107")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.107")
+        self.assertTrue(README.startswith("# LaZoo 0.107"))
         self.assertIn("Novedad 0.102", README)
-        self.assertIn('const PAGE_VERSION = "0.106"', JS)
-        self.assertIn('<p class="ver">0.106', MESA)
-        self.assertIn("<title>LaZoo 0.106</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.107"', JS)
+        self.assertIn('<p class="ver">0.107', MESA)
+        self.assertIn("<title>LaZoo 0.107</title>", HTML)
 
 
 class PanelEnvia(unittest.TestCase):

@@ -6,6 +6,9 @@ habla con ella: habla con LaZoo (sellado y aprobado, como todo) y LaZoo le pasa 
 0.104: preguntas de Milkilla (t141 o posterior). /estado trae "pregunta" (null o una pregunta), "preguntas"
 (si | no | silencio) y "silencioHasta"; el móvil contesta por LaZoo (POST /respuesta) y elige el modo
 (POST /preguntas). Lo que viene de Milkilla y lo que manda el móvil se comprueba aquí antes de pasarlo.
+
+0.107: preguntas con opciones (tipo «opcion», Milkilla t148 o posterior): de 2 a 4 respuestas, se elige una. La
+cabecera X-Pastilla le dice a Milkilla que esta LaZoo las entiende; sin ella, solo manda las de estrellas.
 """
 from __future__ import annotations
 
@@ -26,7 +29,10 @@ TEXTO_MAX = 80        # mood y distorsión, tal como los enseña el móvil
 
 REPORTES = ("gusta", "no", "no_pega", "otro", "mas_mov", "menos_mov", "menos_parpadeo", "mas_distorsion", "nota",
             "oscura", "luminosa", "auto",  # 0.103: el mood (Milkilla t139 o posterior)
-            "sobra_efecto")                # 0.105: tiene botón en la pastilla v2
+            "sobra_efecto",                # 0.105: tiene botón en la pastilla v2
+            "parar")                       # 0.107: lo mismo que MUTE en el Jam (Milkilla t145)
+PUEDE = ("opcion", "parar")   # 0.107: lo que Milkilla dice que sabe hacer, en /estado
+PASTILLA = "2"        # 0.107: versión de la pastilla que se le dice a Milkilla (2 = entiende las preguntas con opciones)
 # 0.103: «Mood al revés». No se le manda a Milkilla: LaZoo lee el mood en /estado y manda oscura o luminosa.
 MOOD_REVES = "mood_reves"
 
@@ -34,7 +40,7 @@ CUERPO_MAX = 4096     # bytes: lo más que admite Milkilla en un cuerpo
 SIN_RUTA = "no está"  # el «error» con que Milkilla contesta 404 a una ruta que no tiene (PuertaLocal, desde la t128)
 
 # 0.104: preguntas
-TIPOS = ("drop", "efecto", "visuales", "cancion")
+TIPOS = ("drop", "efecto", "visuales", "cancion", "opcion")
 MODOS = ("si", "no", "silencio")
 ID_MAX = 64
 PREGUNTA_MAX = 200    # letras del texto de la pregunta
@@ -42,6 +48,8 @@ SOBRE_MAX = 120
 ETIQUETA_MAX = 30
 ETIQUETAS_MAX = 12    # las que se enseñan
 ELEGIDAS_MAX = 5      # las que se pueden marcar
+OPCION_MAX = 40       # 0.107
+OPCIONES_MAX = 4
 CADUCA_MAX = 3600     # s
 HACE_S_MAX = 86400    # s
 TARDA_MAX = 600000    # ms
@@ -86,7 +94,7 @@ def _pedir(ruta: str, cuerpo: dict[str, Any] | None = None) -> dict[str, Any]:
     if datos is not None and len(datos) > CUERPO_MAX:
         raise ValueError("Es demasiado largo para Milkilla")
     req = urllib.request.Request(f"http://127.0.0.1:{PUERTO}{ruta}", data=datos,
-                                 headers={"X-Milkilla": "1", "Content-Type": "application/json"})
+                                 headers={"X-Milkilla": "1", "X-Pastilla": PASTILLA, "Content-Type": "application/json"})
     try:
         with _abridor.open(req, timeout=ESPERA) as res:
             out = json.loads(res.read(65536).decode("utf-8"))
@@ -152,7 +160,9 @@ def _limpiar(st: dict[str, Any]) -> dict[str, Any]:
         out["efectosFijos"] = _fijos(out.get("efectosFijos"), out["efectos"])
     else:
         out.pop("efectosFijos", None)
-    for clave in ("grabando", "fijo", "fijoVisuales", "eco"):
+    if "puede" in out:
+        out["puede"] = [p for p in PUEDE if isinstance(out["puede"], list) and p in out["puede"]]
+    for clave in ("grabando", "fijo", "fijoVisuales", "eco", "parado"):
         if clave in out and not isinstance(out[clave], bool):
             del out[clave]
     for clave in ("segundo", "bpm", "crossfade"):
@@ -254,11 +264,22 @@ def _pregunta(cruda: Any) -> dict[str, Any] | None:
     out: dict[str, Any] = {"id": pid, "tipo": tipo, "texto": texto, "sobre": _texto(cruda.get("sobre"), SOBRE_MAX),
                            "hace": round(_numero(cruda.get("hace"), HACE_S_MAX) or 0, 1), "caduca": round(caduca, 1),
                            "etiquetas": list(etiquetas), "cambialo": cruda.get("cambialo") is True}
+    opciones: dict[str, str] = {}
+    if tipo == "opcion":
+        lista = cruda.get("opciones")
+        for opcion in lista if isinstance(lista, list) else []:
+            limpia = _texto(opcion, OPCION_MAX)
+            if limpia and limpia not in opciones:
+                opciones[limpia] = opcion
+        if not 2 <= len(opciones) <= OPCIONES_MAX:
+            return None
+        out.update(opciones=list(opciones), etiquetas=[], cambialo=False)
+        etiquetas = {}
     if tipo == "cancion" and _texto(cruda.get("mood")):
         out["mood"] = _texto(cruda.get("mood"))
     with _vistas_lock:
         _vistas.pop(_clave(pid), None)
-        _vistas[_clave(pid)] = {"pregunta": out, "etiquetas": etiquetas}
+        _vistas[_clave(pid)] = {"pregunta": out, "etiquetas": etiquetas, "opciones": opciones}
         while len(_vistas) > RECUERDA:
             del _vistas[next(iter(_vistas))]
     return out
@@ -311,7 +332,8 @@ def reportar(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def responder(r: Any) -> dict[str, Any]:
-    """La respuesta del móvil a una pregunta: {id, estrellas, saltada, etiquetas, mood, tarda, cambialo}.
+    """La respuesta del móvil a una pregunta: {id, estrellas, saltada, etiquetas, mood, tarda, cambialo}, o
+    {id, opcion, saltada, tarda} si es de opciones.
 
     Devuelve {"pregunta": "ok" | "caducada" | "contestada" | "sin_ruta"}: con las tres últimas el móvil quita
     la tarjeta sin dar error (y con «sin_ruta», Milkilla anterior a la t141, tampoco enseña el interruptor)."""
@@ -337,17 +359,29 @@ def responder(r: Any) -> dict[str, Any]:
         raise ValueError("Esa etiqueta no es de esta pregunta")
     if mood is not None and (not isinstance(mood, str) or mood not in ("ok", "reves") or pregunta["tipo"] != "cancion"):
         raise ValueError("No entiendo lo del mood")
+    opcion = r.get("opcion")
+    if pregunta["tipo"] == "opcion":
+        if estrellas is not None or etiquetas or mood is not None or cambialo:
+            raise ValueError("Esta pregunta se contesta con una opción")
+        if not saltada and (not isinstance(opcion, str) or opcion not in vista["opciones"]):
+            raise ValueError("Elige una opción o pulsa «Saltar»")
+    elif opcion is not None:
+        raise ValueError("Esta pregunta no tiene opciones")
     if saltada:
-        estrellas, etiquetas, mood, cambialo = None, [], None, False
+        estrellas, etiquetas, mood, cambialo, opcion = None, [], None, False, None
+    elif opcion is not None:
+        pass
     elif estrellas is None and not etiquetas and mood is None:
         raise ValueError("Elige algo o pulsa «Saltar»")
     if cambialo and not (pregunta["cambialo"] and estrellas in (1, 2)):
         raise ValueError("«Cámbialo» es solo para 1 o 2 estrellas, cuando Milkilla lo ofrece")
     tarda = _numero(r.get("tarda"), TARDA_MAX) or 0
+    cuerpo = {"id": pid, "estrellas": estrellas, "saltada": saltada, "etiquetas": [vista["etiquetas"][e] for e in etiquetas],
+              "mood": mood, "tarda": int(tarda), "cambialo": cambialo}
+    if opcion is not None:
+        cuerpo["opcion"] = vista["opciones"][opcion]
     try:
-        out = _pedir("/respuesta", {"id": pid, "estrellas": estrellas, "saltada": saltada,
-                                    "etiquetas": [vista["etiquetas"][e] for e in etiquetas], "mood": mood,
-                                    "tarda": int(tarda), "cambialo": cambialo})
+        out = _pedir("/respuesta", cuerpo)
     except Rechazo as exc:
         if exc.code == 409:
             return {"ok": True, "pregunta": "contestada"}

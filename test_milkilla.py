@@ -38,7 +38,7 @@ EFECTO = {"id": "p-17", "tipo": "efecto", "texto": "¿Qué tal este efecto?", "s
 CANCION = {"id": 23, "tipo": "cancion", "texto": "¿Qué tal los visuales de esta canción?", "sobre": "Hallucinogen - Solstice",
            "hace": 30, "caduca": 60, "etiquetas": ["encajan", "sosos"], "mood": "oscura / enérgica", "cambialo": False}
 # 0.105: los votos rápidos de la pastilla v2 (los de la v1 más «Sobra efecto»)
-VOTOS = ["gusta", "no", "otro", "mas_mov", "menos_mov", "menos_parpadeo", "mas_distorsion", "sobra_efecto", "no_pega"]
+VOTOS = ["gusta", "no", "otro", "parar", "mas_mov", "menos_mov", "menos_parpadeo", "mas_distorsion", "sobra_efecto", "no_pega"]
 EV_PARTIR = {"id": "e-7", "tipo": "partir", "titulo": "PARTIR", "texto": "Pantalla partida 2×2", "pregunta": "¿Qué tal la pantalla partida 2×2?",
              "hace": 12, "sonando": True, "juzgable": True, "etiquetas": ["Mareante", "Muy pronto", "Duró poco", "Encajó"], "juicio": None}
 EV_DROP = {"id": "e-8", "tipo": "drop", "titulo": "DROP", "texto": "Drop de verdad tras 8 compases sin bombo", "pregunta": "¿Qué tal el drop?",

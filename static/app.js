@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.106";
+const PAGE_VERSION = "0.107";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -627,6 +627,7 @@ async function mkLeer() {
   mk("#mk-fijo").textContent = data.fijoVisuales === false ? "FIJADO · la mezcla sigue" : "FIJADO";
   mkDetalles(mkAhora);
   mkEfectos(mkAhora);
+  mkPuede(mkAhora);
   mkPreguntas(mkAhora);
   mkEventos(mkAhora);
   if (mkPantalla === "nota") mkSobrePintar();
@@ -649,6 +650,14 @@ function mkDetalles(data) {
   const rutas = ver("#mk-ver-rutas", "Ruta", Array.isArray(data.rutas) ? data.rutas.join(" · ") : "");
   mk("#mk-detalles").hidden = !(dist || partir || rutas);
   mk("#mk-mood").hidden = !mood;  // sin mood no hay «al revés» ni «Auto»
+}
+
+/* 0.107: «Parar efectos» solo sale si Milkilla dice que sabe hacerlo («puede», t148). */
+function mkPuede(data) {
+  const puede = Array.isArray(data.puede) ? data.puede : [];
+  const parar = mk('[data-mk="parar"]');
+  parar.hidden = !puede.includes("parar");
+  parar.textContent = data.parado ? "Efectos parados · soltar" : "Parar efectos";
 }
 
 /* El botón de ajustes guarda el interruptor de las preguntas. Sin preguntas (Milkilla anterior a la t141), no sale. */
@@ -1057,6 +1066,7 @@ const mkP = {
   total: 0,          // ms de vida que le quedaban al llegar: el largo de la barra
   caducaEn: 0,
   estrellas: null,
+  opcion: null,      // 0.107: la elegida en una pregunta con opciones
   etiquetas: new Set(),
   mood: null,
   toque: 0,          // último toque: de ahí sale «tarda»
@@ -1105,7 +1115,7 @@ function mkPreguntas(data) {
 function mkPMostrar(p) {
   const ahora = performance.now();
   Object.assign(mkP, { actual: p, llegada: ahora, total: p.caduca * 1000, caducaEn: ahora + p.caduca * 1000,
-                       estrellas: null, mood: null, toque: ahora, enviarEn: 0 });
+                       estrellas: null, opcion: null, mood: null, toque: ahora, enviarEn: 0 });
   mkP.etiquetas = new Set();
   document.querySelector("#mk-p-texto").textContent = p.texto;
   document.querySelector("#mk-p-sobre").textContent = p.sobre || "";
@@ -1124,6 +1134,19 @@ function mkPMostrar(p) {
       mkPToque();
     });
     caja.appendChild(button);
+  });
+  document.querySelector("#mk-p-estrellas").hidden = p.tipo === "opcion";
+  const opciones = document.querySelector("#mk-p-opciones");
+  opciones.textContent = "";
+  (p.tipo === "opcion" ? p.opciones || [] : []).forEach((nombre) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = nombre;
+    button.addEventListener("click", () => {
+      mkP.opcion = mkP.opcion === nombre ? null : nombre;
+      mkPToque();
+    });
+    opciones.appendChild(button);
   });
   document.querySelector("#mk-p-mood").hidden = p.tipo !== "cancion";
   document.querySelector("#mk-p-mood-texto").textContent = p.mood ? `¿Acertó el mood? (${p.mood})` : "¿Acertó el mood?";
@@ -1144,6 +1167,11 @@ function mkPPintar() {
     button.classList.toggle("on", button.dataset.pMood === mkP.mood);
     button.setAttribute("aria-pressed", button.dataset.pMood === mkP.mood ? "true" : "false");
   });
+  document.querySelectorAll("#mk-p-opciones button").forEach((button) => {
+    const mia = button.textContent === mkP.opcion;
+    button.classList.toggle("on", mia);
+    button.setAttribute("aria-pressed", mia ? "true" : "false");
+  });
   const p = mkP.actual;
   document.querySelector("#mk-p-cambialo").hidden = !(p && p.cambialo && (mkP.estrellas === 1 || mkP.estrellas === 2));
   document.querySelector("#mk-p-enviar").hidden = !mkP.enviarEn;
@@ -1151,7 +1179,7 @@ function mkPPintar() {
 
 function mkPToque() {
   mkP.toque = performance.now();
-  const algo = mkP.estrellas !== null || mkP.etiquetas.size > 0 || mkP.mood !== null;
+  const algo = mkP.estrellas !== null || mkP.etiquetas.size > 0 || mkP.mood !== null || mkP.opcion !== null;
   mkP.enviarEn = algo ? mkP.toque + MK_P_ESPERA : 0;
   mkPPintar();
   mkPTic();
@@ -1191,6 +1219,7 @@ async function mkPEnviar(extra) {
   const cuerpo = { id: p.id, estrellas: mkP.estrellas, saltada: false, etiquetas: [...mkP.etiquetas], mood: mkP.mood,
                    tarda: Math.max(0, Math.round(mkP.toque - mkP.llegada)), cambialo: false, ...extra };
   if (cuerpo.saltada) Object.assign(cuerpo, { estrellas: null, etiquetas: [], mood: null, cambialo: false });
+  if (p.tipo === "opcion" && !cuerpo.saltada) cuerpo.opcion = mkP.opcion;
   mkP.hechas.add(String(p.id));
   mkPQuitar();  // la tarjeta se va al momento; si caducó (404) o ya estaba contestada (409), no se dice nada
   const dicho = document.querySelector("#mk-dicho");
