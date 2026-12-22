@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.107";
+const PAGE_VERSION = "0.108";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -584,13 +584,61 @@ function mkIr(pantalla) {
   mk("#mk-hoja").hidden = pantalla !== "hoja";
   mk("#mk-nota-pantalla").hidden = pantalla !== "nota";
   mk("#mk-reporte-pantalla").hidden = pantalla !== "reporte";
-  const vista = mk("#view-milkilla");
+  const vista = mk({ hoja: "#mk-hoja", nota: "#mk-nota-pantalla", reporte: "#mk-reporte-pantalla" }[pantalla] || "#mk-directo");
   if (vista && pantalla !== "directo") vista.scrollTop = 0;
 }
+
+/* ---- 0.108: nada se mueve bajo el dedo ----
+   La pregunta sale abajo, fuera de lo que se desliza: lo de arriba no cambia de sitio. Lo que aparece o se mueve no
+   hace caso a los toques durante MK_GUARDA ms: un toque que ya iba en camino no puntúa otra cosa. Y con el dedo
+   puesto no se cambia nada: la pregunta o el evento nuevo espera a la consulta siguiente. */
+const MK_GUARDA = 700;
+const mkGuarda = { pregunta: 0, eventos: 0, rollo: 0, desdeY: 0, tapado: false, dedo: 0 };
+const mkRollo = mk("#mk-rollo");
+
+function mkDedoPuesto() {  // con límite: si el navegador se come el «pointerup», no se queda esperando
+  return mkGuarda.dedo > 0 && performance.now() - mkGuarda.dedo < 3000;
+}
+mk("#view-milkilla").addEventListener("pointerdown", (event) => {
+  const ahora = performance.now();
+  mkGuarda.dedo = ahora;
+  const en = (id) => !!event.target.closest(id);
+  mkGuarda.tapado = (ahora < mkGuarda.pregunta && en("#mk-pregunta"))
+    || (ahora < mkGuarda.eventos && (en("#mk-eventos") || en(".mk-nav")))
+    || (ahora < mkGuarda.rollo && en("#mk-rollo") && event.clientY >= mkGuarda.desdeY);
+}, true);
+["pointerup", "pointercancel"].forEach((tipo) => window.addEventListener(tipo, () => { mkGuarda.dedo = 0; }, true));
+mk("#view-milkilla").addEventListener("click", (event) => {
+  if (!mkGuarda.tapado || event.detail === 0) return;  // detail 0: teclado o lector de pantalla
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+
+/* Pantalla completa dentro de LaZoo: se esconden su cabecera y su barra de abajo mientras la pastilla está abierta.
+   Si se corta la conexión, la cabecera vuelve sola (app.css). Se recuerda en este móvil. */
+const MK_LLENA = "lazo-mk-llena";
+function mkLlena() {
+  const on = tab === "milkilla" && mkGuardado(MK_LLENA, false) === true;
+  document.body.classList.toggle("mk-llena", on);
+  mk("#mk-llena").setAttribute("aria-pressed", on ? "true" : "false");
+  mk("#mk-llena").setAttribute("aria-label", on ? "Salir de pantalla completa" : "Pantalla completa");
+}
+mk("#mk-llena").addEventListener("click", () => {
+  mkGuardar(MK_LLENA, mkGuardado(MK_LLENA, false) !== true);
+  mkLlena();
+});
+/* Tocar la canción enseña u oculta el detalle: tiempo, quién decidió el mood, distorsión, partir y rutas. */
+mk("#mk-mas-boton").addEventListener("click", () => {
+  const on = mk("#mk-mas").hidden;
+  mk("#mk-mas").hidden = !on;
+  mk("#mk-directo").classList.toggle("mk-abierto", on);
+  mk("#mk-mas-boton").setAttribute("aria-expanded", on ? "true" : "false");
+});
 
 function mkMirar(on) {
   window.clearInterval(mkTimer);
   mkTimer = 0;
+  mkLlena();
   mkDespierta(on);
   if (!on) return;
   mkLeer();
@@ -650,6 +698,10 @@ function mkDetalles(data) {
   const rutas = ver("#mk-ver-rutas", "Ruta", Array.isArray(data.rutas) ? data.rutas.join(" · ") : "");
   mk("#mk-detalles").hidden = !(dist || partir || rutas);
   mk("#mk-mood").hidden = !mood;  // sin mood no hay «al revés» ni «Auto»
+  // Su fila guarda el sitio mientras sea la misma Milkilla: entre canciones el mood puede faltar un momento.
+  const sitio = mk("#mk-mood-sitio");
+  if (mood) sitio.dataset.version = data.version || "";
+  sitio.classList.toggle("mk-guardado", sitio.dataset.version !== undefined && sitio.dataset.version === (data.version || ""));
 }
 
 /* 0.107: «Parar efectos» solo sale si Milkilla dice que sabe hacerlo («puede», t148). */
@@ -769,12 +821,23 @@ function mkEventos(data) {
     lista.dataset.firma = firma;
     return;
   }
+  const ids = data.eventos.map((e) => String(e.id));
+  const antes = [...lista.children].map((c) => c.dataset.id);
+  const cambian = antes.length > 0 && ids.join("|") !== antes.join("|");
+  if (cambian && mkDedoPuesto()) return;  // con el dedo puesto no se mueve la lista: en la próxima consulta
+  // Si la lista ya sube por encima de lo que se ve, lo que se está mirando se queda en su sitio.
+  const borde = mkRollo.getBoundingClientRect().top + mk(".mk-cab-fija").offsetHeight;
+  const ancla = cambian && lista.getBoundingClientRect().top < borde
+    ? [...lista.children].find((c) => ids.includes(c.dataset.id) && c.getBoundingClientRect().bottom > borde) : null;
+  const anclaId = ancla ? ancla.dataset.id : null;
+  const anclaY = ancla ? ancla.getBoundingClientRect().top : 0;
   lista.dataset.firma = firma;
   lista.dataset.quieta = quieta;
   lista.textContent = "";
   data.eventos.forEach((e) => {
     const juicio = mkJuicios[e.id] !== undefined ? mkJuicios[e.id] : e.juicio;
     const caja = mkEl("article", "mk-ev" + (juicio !== null && juicio !== undefined ? " mk-juzgado" : ""));
+    caja.dataset.id = String(e.id);
     const cab = mkEl("div");
     const tipo = mkEl("span", "mk-tipo", e.titulo);
     tipo.dataset.tipo = e.tipo;
@@ -811,6 +874,10 @@ function mkEventos(data) {
     }
     lista.append(caja);
   });
+  if (!cambian) return;
+  const misma = anclaId === null ? null : [...lista.children].find((c) => c.dataset.id === anclaId);
+  if (misma) mkRollo.scrollTop += misma.getBoundingClientRect().top - anclaY;
+  if (!misma || Math.abs(misma.getBoundingClientRect().top - anclaY) > 2) mkGuarda.eventos = performance.now() + MK_GUARDA;
 }
 
 async function mkJuzgar(e, juicio) {
@@ -1108,6 +1175,7 @@ function mkPreguntas(data) {
     mkP.caducaEn = Math.min(mkP.caducaEn, performance.now() + p.caduca * 1000);
     return;
   }
+  if (mkDedoPuesto()) return;  // con el dedo puesto no aparece ni cambia: sale en la próxima consulta
   if (mkP.actual && mkP.enviarEn) mkPEnviar({});  // llega otra: lo elegido en la anterior no se pierde
   mkPMostrar(p);
 }
@@ -1151,8 +1219,12 @@ function mkPMostrar(p) {
   document.querySelector("#mk-p-mood").hidden = p.tipo !== "cancion";
   document.querySelector("#mk-p-mood-texto").textContent = p.mood ? `¿Acertó el mood? (${p.mood})` : "¿Acertó el mood?";
   mkPPintar();
+  mkPCaja.classList.toggle("mk-con-cambialo", !!p.cambialo);
+  mkPCaja.hidden = true;   // aunque ya hubiera otra: vuelve a aparecer poco a poco
+  void mkPCaja.offsetHeight;
   mkPCaja.hidden = false;
-  if (mkPCaja.scrollIntoView) mkPCaja.scrollIntoView({ block: "nearest" });
+  mkPCaja.scrollTop = 0;
+  mkGuarda.pregunta = performance.now() + MK_GUARDA;
   try { if (navigator.vibrate) navigator.vibrate([70, 90, 70]); } catch (_err) { /* sin vibración */ }
   window.clearInterval(mkP.tic);
   mkP.tic = window.setInterval(mkPTic, 250);
@@ -1210,7 +1282,12 @@ function mkPQuitar() {
   mkP.tic = 0;
   mkP.actual = null;
   mkP.enviarEn = 0;
+  if (mkPCaja.hidden) return;
+  const y = mkPCaja.getBoundingClientRect().top;
+  const rollo = mkRollo.scrollTop;
   mkPCaja.hidden = true;
+  mkGuarda.rollo = performance.now() + MK_GUARDA;  // lo que estaba tapado, un momento sin hacer caso
+  mkGuarda.desdeY = mkRollo.scrollTop === rollo ? y : 0;
 }
 
 async function mkPEnviar(extra) {
