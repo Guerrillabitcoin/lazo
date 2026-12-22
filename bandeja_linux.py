@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import os
 import threading
-import shlex
+import re
 import shutil
 import subprocess
 import sys
@@ -47,13 +47,22 @@ def autostart_file(home: Path | None = None) -> Path:
 
 
 def autostart_command() -> str:
-    """Lo que arranca LaZoo con la sesión: la AppImage, el ejecutable o Python + este archivo."""
+    """Lo que arranca LaZoo con la sesión: la AppImage, el ejecutable o Python + arranque_linux.py
+    (0.109: espera al escritorio, reintenta si se cae y apunta qué pasó)."""
     appimage = os.environ.get("APPIMAGE")
     if appimage:
-        return shlex.quote(appimage)
+        return _comillas(appimage)
     if getattr(sys, "frozen", False):
-        return shlex.quote(sys.executable)
-    return f"{shlex.quote(sys.executable)} {shlex.quote(str(ROOT / 'bandeja_linux.py'))} --sin-ventana"
+        return _comillas(sys.executable)
+    return f"{_comillas(sys.executable)} {_comillas(str(ROOT / 'arranque_linux.py'))}"
+
+
+def _comillas(ruta: str) -> str:
+    """0.109: como pide el estándar de los .desktop: comillas dobles (las simples no valen) y %%."""
+    if re.fullmatch(r"[A-Za-z0-9_./+:@,=-]+", ruta):
+        return ruta
+    ruta = re.sub(r'(["`$\\])', r"\\\1", ruta).replace("\\", "\\\\")  # el estándar escapa dos veces
+    return '"' + ruta.replace("%", "%%") + '"'
 
 
 def desktop_entry(command: str, icon: str) -> str:
@@ -62,7 +71,32 @@ def desktop_entry(command: str, icon: str) -> str:
 
 
 def autostart_enabled(home: Path | None = None) -> bool:
-    return autostart_file(home).is_file()
+    """0.109: solo si de verdad va a arrancar. Un archivo apagado por el escritorio («Aplicaciones al
+    inicio» deja X-GNOME-Autostart-enabled=false) salía marcado en el menú y no arrancaba."""
+    try:
+        texto = autostart_file(home).read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return False
+    claves = dict(x.split("=", 1) for x in texto.splitlines() if "=" in x)
+    if claves.get("Hidden", "").strip().lower() == "true":
+        return False
+    return claves.get("X-GNOME-Autostart-enabled", "true").strip().lower() != "false"
+
+
+def reparar_autostart(home: Path | None = None) -> bool:
+    """0.109: si está marcado, que arranque ESTE LaZoo. Cada versión de Linux se descomprime en su
+    carpeta y el inicio seguía apuntando a la vieja (borrada o antigua). True si lo cambió."""
+    f = autostart_file(home)
+    if not autostart_enabled(home):
+        return False
+    bueno = desktop_entry(autostart_command(), str(icon_path("naranja")))
+    try:
+        if f.read_text(encoding="utf-8") == bueno:
+            return False
+        f.write_text(bueno, encoding="utf-8")
+        return True
+    except (OSError, UnicodeError):
+        return False
 
 
 def set_autostart(on: bool, home: Path | None = None) -> None:
@@ -371,8 +405,15 @@ class LinuxTray:
                 f"Carpeta de recibidos: {folder}\nSolo red local: sí\n"
                 f"Dispositivos nuevos: {'entran sin aprobación (modo pruebas)' if L.APPROVALS.auto else 'hay que aceptarlos en este PC'}\n"
                 f"Recordar dispositivos: {'sí' if L.STORE.enabled() else 'no'}\n"
-                f"Iniciar con el sistema: {'sí' if autostart_enabled() else 'no'}\n"
+                f"Iniciar con el sistema: {'sí' if autostart_enabled() else 'no'}{self._ultimo_arranque()}\n"
                 f"Escritorio: {os.environ.get('XDG_CURRENT_DESKTOP', '?')} · sesión {os.environ.get('XDG_SESSION_TYPE', '?')}")
+
+    @staticmethod
+    def _ultimo_arranque() -> str:
+        import arranque_linux
+
+        linea = arranque_linux.ultimo_arranque()
+        return f" · último: {linea} (más en {arranque_linux.ruta_log()})" if linea else ""
 
     def command(self, ident: int) -> str:
         if ident == bandeja.ID_AUTORUN:  # en Linux, el autoarranque de freedesktop
@@ -688,6 +729,8 @@ class LinuxTray:
             print(f"El icono de la bandeja no está listo: {exc}. El Panel y el salto entre PCs siguen.", flush=True)
         if not os.environ.get("WAYLAND_DISPLAY"):  # 0.69: en Xorg, el portapapeles lo lleva GTK
             self.lazo.control.GTK_CLIP = GtkClip(self.Gtk, self.GLib)
+        if self.port_wanted == 8787:  # el de siempre, no una copia de pruebas
+            reparar_autostart()
         self.balloon("LaZoo está en marcha", f"Puerto {self.lazo.PORT}. El menú está en el icono de la bandeja.")
         if open_panel:
             self.open(self.url("/mesa"))

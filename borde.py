@@ -400,7 +400,42 @@ def _linux_pantallas() -> list[dict[str, Any]]:
         rows = parse_kscreen_doctor(run(["kscreen-doctor", "-o"]))
         if rows:
             return rows
-    return []
+    return _x_pantallas()
+
+
+def _x_pantallas() -> list[dict[str, Any]]:
+    """0.109: sin el programa xrandr, las pantallas se preguntan a X (o XWayland) directamente."""
+    if not os.environ.get("DISPLAY"):
+        return []
+    try:
+        import ctypes as C
+
+        x11, d = _x_display()
+        if not d:
+            return []
+        xr = C.CDLL("libXrandr.so.2")
+
+        class Monitor(C.Structure):
+            _fields_ = [("name", C.c_ulong), ("primary", C.c_int), ("automatic", C.c_int), ("noutput", C.c_int),
+                        ("x", C.c_int), ("y", C.c_int), ("w", C.c_int), ("h", C.c_int), ("mw", C.c_int),
+                        ("mh", C.c_int), ("outputs", C.c_void_p)]
+
+        xr.XRRGetMonitors.restype = C.POINTER(Monitor)
+        xr.XRRGetMonitors.argtypes = [C.c_void_p, C.c_ulong, C.c_int, C.POINTER(C.c_int)]
+        xr.XRRFreeMonitors.argtypes = [C.c_void_p]
+        with _x_lock:
+            if _x_cerrado or _x_disp is not d:
+                return []
+            n = C.c_int(0)
+            ms = xr.XRRGetMonitors(d, x11.XDefaultRootWindow(d), 1, C.byref(n))
+            if not ms:
+                return []
+            rows = [{"n": i + 1, "x": ms[i].x, "y": ms[i].y, "w": ms[i].w, "h": ms[i].h,
+                     "primary": bool(ms[i].primary)} for i in range(max(0, n.value))]
+            xr.XRRFreeMonitors(ms)
+        return limpiar_pantallas(rows)
+    except (OSError, AttributeError):
+        return []
 
 
 def parse_wlr_randr(text: str) -> list[dict[str, Any]]:
@@ -484,8 +519,29 @@ def leer_cursor() -> tuple[int, int] | None:
             return None
         return None
     if sys.platform.startswith("linux"):
+        if _wayland():  # 0.109: XWayland contesta con una posición vieja; solo valen las franjas
+            import borde_wayland
+
+            return borde_wayland.FRANJAS.leer()
         return _linux_cursor()
     return None
+
+
+def _wayland() -> bool:
+    try:
+        import borde_wayland
+
+        return borde_wayland.es_wayland()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _franjas(quien: str, lados: Any) -> None:
+    """0.109: en Wayland, las franjas que avisan de que el puntero está en el borde."""
+    if _wayland():
+        import borde_wayland
+
+        borde_wayland.FRANJAS.quiere(quien, lados)
 
 
 def poner_cursor(x: int, y: int) -> bool:
@@ -502,6 +558,10 @@ def poner_cursor(x: int, y: int) -> bool:
         except (OSError, AttributeError):
             return False
     if sys.platform.startswith("linux"):
+        if _wayland():  # 0.109: XWarpPointer en XWayland decía que sí y no movía nada
+            import linux_kvm
+
+            return linux_kvm.ABSOLUTO.ir(x, y, caja(pantallas_de_este())) or _ydotool_ir_a(x, y)
         return _linux_ir_a(x, y)
     return False
 
@@ -703,6 +763,7 @@ def ver(ajustes: Any = None, pcs: list[dict[str, Any]] | None = None,
             costuras.append(s)
     sueltos = [{"id": p["id"], "nombre": p.get("nombre") or p.get("host") or p["id"]}
                for p in lista if p["id"] not in mapa["pcs"]]
+    aviso_linux = aviso_wayland(bool(getattr(aj, "borde", False)) and bool(colocados))
     return {
         "on": bool(getattr(aj, "borde", False)),
         "puede": bool(colocados),
@@ -713,8 +774,28 @@ def ver(ajustes: Any = None, pcs: list[dict[str, Any]] | None = None,
         "costuras": costuras,
         "aviso": ("Mantén el ratón un momento en el borde naranja, o empújalo un poco, para pasar "
                   "al otro PC. El portapapeles (texto e imágenes) va contigo, igual que con "
-                  f"{getattr(aj, 'tecla', 'Ctrl+Alt+L')}. Entre las pantallas de este PC no se cambia."),
+                  f"{getattr(aj, 'tecla', 'Ctrl+Alt+L')}. Entre las pantallas de este PC no se cambia."
+                  + (f" {aviso_linux}" if aviso_linux else "")),
     }
+
+
+def aviso_wayland(encendido: bool, puede: Callable[[], tuple[bool, str]] | None = None, franjas: Any = None) -> str:
+    """0.109: en un Linux con Wayland, por qué no se podría salir de este PC por el borde ("" = todo bien)."""
+    if not encendido or not _wayland():
+        return ""
+    try:
+        import borde_wayland
+        import linux_kvm
+
+        ok, motivo = (puede or linux_kvm.puede_capturar)()
+        if not ok:
+            return f"OJO, en este Linux falta un permiso para salir hacia el otro PC: {motivo}"
+        error = (franjas or borde_wayland.FRANJAS).error
+        if error:
+            return f"OJO, en este Linux no puedo vigilar el borde ({error}): usa la tecla rápida."
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
 
 
 def aplicar_suyo(aj: Any, de_quien: str, data: Any) -> None:
@@ -794,6 +875,9 @@ class Vigilante:
         self._pos = None
         self._panta: list[dict[str, Any]] = []
         self._panta_at = 0.0
+        # 0.109: tras un salto (o de vuelta en este PC) el puntero puede seguir en el borde: hay que
+        # alejarse antes de poder saltar otra vez. Si no, volver con Ctrl+Alt+L rebotaba.
+        self._salir = False
 
     def arrancar(self) -> None:
         if "unittest" in sys.modules or "pytest" in sys.modules:
@@ -827,19 +911,24 @@ class Vigilante:
         ctl = self.control if self.control is not None else pcapc.CONTROL
         if not getattr(pcapc.AJUSTES, "borde", False) or not getattr(pcapc.AJUSTES, "mapa", None):
             self.empuje.reset()
+            _franjas("vigilante", ())
             return False
+        _franjas("vigilante", {f["lado"] for f in limpiar_mapa(pcapc.AJUSTES.mapa)["pcs"].values()})
         if getattr(ctl, "estado", "libre") != "libre":
             self.empuje.reset()
+            self._salir = True
             return False
         rec = getattr(pcapc, "RECEPCION", None)
         if rec is not None and getattr(rec, "actual", None) is not None:
             # Nos están controlando: el retorno lo lleva EN_BORDE (con histéresis), no este vigilante.
             self.empuje.reset()
+            self._salir = True
             return False
         pos = self.leer()
         if pos is None:
             return False
         movio = self._pos is not None and pos != self._pos
+        empujon = self._empujon(ctl)
         self._pos = pos
         ahora = self.reloj()
         if ahora - self._panta_at > 2.0 or not self._panta:
@@ -862,18 +951,40 @@ class Vigilante:
             if conocidos and pid not in conocidos:
                 continue
             if punto_en_borde(pos[0], pos[1], c, fila["lado"]):
-                if self.empuje.tocar(True, self.reloj(), fila["lado"], movio=movio):
+                if self._salir:
+                    self.empuje.reset()
+                    break
+                if self.empuje.tocar(True, self.reloj(), fila["lado"], movio=movio or hacia(empujon, fila["lado"])):
                     toca = (pid, fila["lado"], pos)
                 break
         else:
             self.empuje.reset()
+            self._salir = False
         if toca is None:
             return cerca
         self.empuje.reset()
+        self._salir = True
         self.ultimo = toca[0]
         if hasattr(ctl, "pedir_borde"):
             ctl.pedir_borde(toca[0], toca[1], toca[2][0], toca[2][1])
         return cerca
+
+    @staticmethod
+    def _empujon(ctl: Any) -> tuple[int, int]:
+        """0.109: lo que el ratón ha empujado aunque el puntero ya no avance (solo si la captura lo
+        lee de /dev/input). En el borde, el escritorio no cuenta nada."""
+        fn = getattr(getattr(ctl, "captura", None), "empujon", None)
+        try:
+            dx, dy = fn() if callable(fn) else (0, 0)
+            return int(dx), int(dy)
+        except Exception:  # noqa: BLE001
+            return 0, 0
+
+
+def hacia(mov: tuple[int, int], lado: str) -> bool:
+    """¿Ese movimiento empuja hacia ese lado?"""
+    dx, dy = mov
+    return {"izquierda": dx < 0, "derecha": dx > 0, "arriba": dy < 0, "abajo": dy > 0}[lado_ok(lado)]
 
 
 VIGILANTE = Vigilante()
@@ -884,6 +995,7 @@ def instalar(control: Any = None) -> None:
     import pcapc
 
     VIGILANTE.control = control if control is not None else pcapc.CONTROL
+    VIGILANTE._salir = True  # 0.109: si al arrancar el puntero ya está en el borde, no salta solo
     # 0.101: al arrancar, limpia del mapa los ids que ya no están en otros-pcs.
     try:
         conocidos = ids_de_pcs(pcapc.PCS.listar())

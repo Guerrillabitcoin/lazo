@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>LaZoo 0.105</title>
-    <link rel="stylesheet" href="/app.css?v=0.105" />
+    <title>LaZoo 0.109</title>
+    <link rel="stylesheet" href="/app.css?v=0.109" />
     <link rel="icon" type="image/svg+xml" href="/img/infinito-naranja.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/img/icono-192.png" />
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
@@ -27,7 +27,7 @@
       <header id="status" class="top" data-link="off">
         <div class="brand-col">
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.105</p>
+          <p class="ver">0.109</p>
         </div>
         <div class="status-copy">
           <p id="link-label">Sin conexión</p>
@@ -338,39 +338,77 @@
         <div id="view-milkilla" class="view" hidden>
           <article class="deck mk2">
             <div id="mk-directo">
-              <header class="mk-cab">
-                <h2 class="mk-marca">MILKILLA</h2>
-                <span class="mk-estado"><i id="mk-rec" hidden></i><span id="mk-cab-texto">Buscando…</span></span>
+              <div id="mk-rollo" class="mk-rollo">
+              <header class="mk-cab mk-cab-fija">
+                <button type="button" id="mk-mas-boton" class="mk-suena" aria-expanded="false" aria-controls="mk-mas">
+                  <span id="mk-cancion" class="mk-cancion">Milkilla</span>
+                  <span class="mk-estado"><b id="mk-fijo" class="mk-fijo" hidden>FIJADO</b><i id="mk-rec" hidden></i><span id="mk-cab-texto">Buscando…</span></span>
+                </button>
                 <button type="button" id="mk-ajustes" class="mk-icono" aria-label="Ajustes de la pastilla" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+                <button type="button" id="mk-llena" class="mk-icono" aria-label="Pantalla completa" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="mk-abrir" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="mk-cerrar" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
               </header>
-              <p id="mk-aviso" class="mk-aviso" role="status" hidden>Milkilla no responde</p>
               <div id="mk-preguntas" class="mk-preguntas" hidden role="group" aria-label="Preguntas de Milkilla">
                 <span>Preguntas</span>
                 <button type="button" data-preguntas="si">Sí</button>
                 <button type="button" data-preguntas="no">No</button>
                 <button type="button" data-preguntas="silencio">Silencio 10 min</button>
               </div>
-              <section class="mk-caja" aria-label="Lo que suena">
-                <p id="mk-min" class="mk-rotulo">Ahora suena</p>
-                <p id="mk-cancion" class="mk-cancion">Milkilla</p>
+              <section class="mk-ahora" aria-label="Lo que suena">
+                <p id="mk-aviso" class="mk-aviso" role="status" hidden>Milkilla no responde</p>
+                <div class="mk-decks">
+                  <div><span class="mk-rotulo" aria-label="Deck 1">1</span><b id="mk-deck1"></b></div>
+                  <div><span class="mk-rotulo" aria-label="Deck 2">2</span><b id="mk-deck2"></b></div>
+                </div>
+                <div id="mk-xf" class="mk-xf" role="img" aria-label="Crossfade"><i></i></div>
+                <div id="mk-mood-sitio" class="mk-mood-sitio">
                 <div id="mk-mood" class="mk-mood" hidden>
                   <span id="mk-ver-mood" class="mk-pastilla"></span>
-                  <span id="mk-fuente" class="mk-tenue"></span>
                   <button type="button" id="mk-auto" class="mk-chico" title="Que Milkilla vuelva a decidir el mood">Auto</button>
                   <button type="button" id="mk-reves">Mood al revés</button>
                 </div>
-                <div class="mk-decks">
-                  <div><span class="mk-rotulo">DECK 1</span><b id="mk-deck1"></b></div>
-                  <div><span class="mk-rotulo">DECK 2</span><b id="mk-deck2"></b></div>
                 </div>
-                <div id="mk-xf" class="mk-xf" role="img" aria-label="Crossfade"><i></i></div>
-                <p id="mk-detalles" class="mk-detalles" hidden>
-                  <span id="mk-ver-distorsion" hidden></span>
-                  <span id="mk-ver-partir" hidden></span>
-                  <span id="mk-ver-rutas" hidden></span>
-                </p>
-                <p id="mk-fijo" class="mk-fijo" hidden>FIJADO</p>
+                <div id="mk-mas" class="mk-mas" hidden>
+                  <p id="mk-min" class="mk-tenue">Ahora suena</p>
+                  <p id="mk-fuente" class="mk-tenue"></p>
+                  <p id="mk-detalles" class="mk-detalles" hidden>
+                    <span id="mk-ver-distorsion" hidden></span>
+                    <span id="mk-ver-partir" hidden></span>
+                    <span id="mk-ver-rutas" hidden></span>
+                  </p>
+                </div>
               </section>
+              <section aria-label="Votar lo que se ve">
+                <div class="mk-botones">
+                  <button type="button" data-mk="gusta" class="mk-si">Me gusta</button>
+                  <button type="button" data-mk="no" class="mk-no">No me gusta</button>
+                </div>
+                <div class="mk-rapidos mk-votos">
+                  <button type="button" data-mk="otro">Otro visual</button>
+                  <button type="button" data-mk="parar" hidden>Parar efectos</button>
+                  <button type="button" data-mk="mas_mov">Más movimiento</button>
+                  <button type="button" data-mk="menos_mov">Menos movimiento</button>
+                  <button type="button" data-mk="menos_parpadeo">Menos parpadeo</button>
+                  <button type="button" data-mk="mas_distorsion">Más distorsión</button>
+                  <button type="button" data-mk="sobra_efecto">Sobra efecto</button>
+                  <button type="button" data-mk="no_pega">No pega</button>
+                </div>
+              </section>
+              <section id="mk-efectos" class="mk-efectos" aria-label="Efectos" hidden>
+                <div class="mk-linea mk-fx-cab"><h3>Efectos</h3>
+                  <button type="button" id="mk-fx-fuera" class="mk-chico" hidden>Quitar los fijos</button>
+                  <button type="button" id="mk-fx-fijar" class="mk-chico" aria-pressed="false">Fijar</button></div>
+                <p id="mk-fx-ayuda" class="mk-tenue">Un toque dura unos compases. Con «Fijar», se quedan.</p>
+                <div id="mk-fx-lista" class="mk-rapidos"></div>
+              </section>
+              <section id="mk-eventos" class="mk-eventos" aria-label="Acaba de pasar" hidden>
+                <div class="mk-linea"><h3>Acaba de pasar</h3><span class="mk-tenue">toca las estrellas · 5 = brutal</span></div>
+                <div id="mk-ev-lista"></div>
+              </section>
+              <nav class="mk-botones mk-nav" aria-label="Pastilla">
+                <button type="button" id="mk-ir-nota" class="mk-claro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Nota para Claude</button>
+                <button type="button" id="mk-ir-reporte">Reporte de sesión</button>
+              </nav>
+              </div>
               <section id="mk-pregunta" class="mk-pregunta" hidden aria-live="polite">
                 <p id="mk-p-texto" class="mk-p-texto"></p>
                 <p class="mk-p-pie"><span id="mk-p-sobre"></span><span id="mk-p-hace"></span></p>
@@ -381,6 +419,7 @@
                 <button type="button" data-estrella="4" aria-label="4 estrellas">★</button>
                 <button type="button" data-estrella="5" aria-label="5 estrellas">★</button>
                 </div>
+                <div id="mk-p-opciones" class="mk-p-opciones" role="group" aria-label="Opciones"></div>
                 <div id="mk-p-etiquetas" class="mk-p-etiquetas"></div>
                 <div id="mk-p-mood" class="mk-p-mood" hidden>
                   <span id="mk-p-mood-texto">¿Acertó el mood?</span>
@@ -394,29 +433,6 @@
                 </div>
                 <div class="mk-p-barra" aria-hidden="true"><i id="mk-p-queda"></i></div>
               </section>
-              <section aria-label="Votar lo que se ve">
-                <div class="mk-botones">
-                  <button type="button" data-mk="gusta" class="mk-si">Me gusta</button>
-                  <button type="button" data-mk="no" class="mk-no">No me gusta</button>
-                </div>
-                <div class="mk-rapidos">
-                  <button type="button" data-mk="otro">Otro visual</button>
-                  <button type="button" data-mk="mas_mov">Más movimiento</button>
-                  <button type="button" data-mk="menos_mov">Menos movimiento</button>
-                  <button type="button" data-mk="menos_parpadeo">Menos parpadeo</button>
-                  <button type="button" data-mk="mas_distorsion">Más distorsión</button>
-                  <button type="button" data-mk="sobra_efecto">Sobra efecto</button>
-                  <button type="button" data-mk="no_pega">No pega</button>
-                </div>
-              </section>
-              <section id="mk-eventos" class="mk-eventos" aria-label="Acaba de pasar" hidden>
-                <div class="mk-linea"><h3>Acaba de pasar</h3><span class="mk-tenue">toca las estrellas · 5 = brutal</span></div>
-                <div id="mk-ev-lista"></div>
-              </section>
-              <nav class="mk-botones mk-nav" aria-label="Pastilla">
-                <button type="button" id="mk-ir-nota" class="mk-claro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Nota para Claude</button>
-                <button type="button" id="mk-ir-reporte">Reporte de sesión</button>
-              </nav>
             </div>
 
             <section id="mk-hoja" class="mk-hoja" role="dialog" aria-label="Juzgar un evento" hidden>
@@ -738,8 +754,8 @@
         </div>
       </section>
     </main>
-    <script src="/logo.js?v=0.105"></script>
-    <script src="/seal.js?v=0.105"></script>
-    <script src="/app.js?v=0.105"></script>
+    <script src="/logo.js?v=0.109"></script>
+    <script src="/seal.js?v=0.109"></script>
+    <script src="/app.js?v=0.109"></script>
   </body>
 </html>

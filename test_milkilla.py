@@ -38,7 +38,7 @@ EFECTO = {"id": "p-17", "tipo": "efecto", "texto": "¿Qué tal este efecto?", "s
 CANCION = {"id": 23, "tipo": "cancion", "texto": "¿Qué tal los visuales de esta canción?", "sobre": "Hallucinogen - Solstice",
            "hace": 30, "caduca": 60, "etiquetas": ["encajan", "sosos"], "mood": "oscura / enérgica", "cambialo": False}
 # 0.105: los votos rápidos de la pastilla v2 (los de la v1 más «Sobra efecto»)
-VOTOS = ["gusta", "no", "otro", "mas_mov", "menos_mov", "menos_parpadeo", "mas_distorsion", "sobra_efecto", "no_pega"]
+VOTOS = ["gusta", "no", "otro", "parar", "mas_mov", "menos_mov", "menos_parpadeo", "mas_distorsion", "sobra_efecto", "no_pega"]
 EV_PARTIR = {"id": "e-7", "tipo": "partir", "titulo": "PARTIR", "texto": "Pantalla partida 2×2", "pregunta": "¿Qué tal la pantalla partida 2×2?",
              "hace": 12, "sonando": True, "juzgable": True, "etiquetas": ["Mareante", "Muy pronto", "Duró poco", "Encajó"], "juicio": None}
 EV_DROP = {"id": "e-8", "tipo": "drop", "titulo": "DROP", "texto": "Drop de verdad tras 8 compases sin bombo", "pregunta": "¿Qué tal el drop?",
@@ -561,8 +561,7 @@ class Interfaz(unittest.TestCase):
         self.assertIn('data.grabando === false', JS)  # la t140 no lo manda: no decir que no se graba
 
     def test_preguntas_en_la_pagina(self):
-        tarjeta, botones = HTML.index('id="mk-pregunta"'), HTML.index('class="mk-botones"')
-        self.assertLess(tarjeta, botones)  # la tarjeta, encima de los votos
+        self.assertLess(HTML.index('id="mk-ir-reporte"'), HTML.index('id="mk-pregunta"'))  # 0.109: fija abajo, fuera de lo que se desliza
         self.assertIn('id="mk-pregunta" class="mk-pregunta" hidden', HTML)
         self.assertIn('id="mk-preguntas" class="mk-preguntas" hidden', HTML)
         self.assertIn('id="mk-ajustes"', HTML)  # 0.105: el interruptor se abre con el botón de ajustes
@@ -738,7 +737,7 @@ class EnChrome(unittest.TestCase):
             desde = time.time()
             await asyncio.sleep(5)
             self.assertGreaterEqual(len([t for t in Falsa.estados if t >= desde]), 4)
-            # Llega una: tarjeta negra encima de los botones, doble vibración, etiquetas, barra y «hace X s».
+            # Llega una: tarjeta negra fija abajo (0.108), doble vibración, etiquetas, barra y «hace X s».
             Falsa.estado = {**T141, "pregunta": EFECTO}
             await self._hasta(pg, "!" + oculta, que="la tarjeta")
             self.assertEqual(await pg.evaluate("window.__vib"), [[70, 90, 70]])
@@ -746,12 +745,13 @@ class EnChrome(unittest.TestCase):
             self.assertRegex(await pg.evaluate("document.querySelector('#mk-p-hace').textContent"), r"^hace \d+ s$")
             self.assertEqual(await pg.evaluate("[...document.querySelectorAll('#mk-p-etiquetas button')].map((b) => b.textContent)"), ETIQUETAS)
             self.assertEqual(await pg.evaluate("getComputedStyle(document.querySelector('#mk-pregunta')).backgroundColor"), "rgb(0, 0, 0)")
-            self.assertTrue(await pg.evaluate("document.querySelector('#mk-pregunta').getBoundingClientRect().bottom <= document.querySelector('.mk-botones').getBoundingClientRect().top"))
+            self.assertTrue(await pg.evaluate("document.querySelector('#mk-pregunta').getBoundingClientRect().top >= document.querySelector('.mk-botones').getBoundingClientRect().bottom"))
             self.assertTrue(await pg.evaluate("document.querySelector('[data-estrella=\"3\"]').offsetHeight >= 60"))
             self.assertTrue(await pg.evaluate("document.querySelector('#mk-p-mood').hidden && document.querySelector('#mk-p-cambialo').hidden && document.querySelector('#mk-p-enviar').hidden"))
             ancho = await pg.evaluate("parseFloat(document.querySelector('#mk-p-queda').style.width)")
             self.assertTrue(80 < ancho <= 100, ancho)
             # 4 estrellas: no hay «Cámbialo». 2 estrellas: sí. Con una etiqueta, «Cámbialo» manda todo.
+            await asyncio.sleep(0.8)  # 0.108: recién aparecida no hace caso a los toques
             await pg.click("[data-estrella='4']")
             self.assertTrue(await pg.evaluate("document.querySelector('#mk-p-cambialo').hidden && !document.querySelector('#mk-p-enviar').hidden"))
             await pg.click("[data-estrella='2']")
@@ -768,6 +768,7 @@ class EnChrome(unittest.TestCase):
             Falsa.estado = {**T141, "pregunta": CANCION}
             await self._hasta(pg, "!" + oculta + " && !document.querySelector('#mk-p-mood').hidden")
             self.assertIn("oscura / enérgica", await pg.evaluate("document.querySelector('#mk-p-mood-texto').textContent"))
+            await asyncio.sleep(0.8)  # 0.108: recién aparecida no hace caso a los toques
             await pg.click("[data-estrella='5']")
             await pg.click("[data-p-mood='reves']")
             t0 = time.time()
@@ -778,6 +779,7 @@ class EnChrome(unittest.TestCase):
             # «Saltar».
             Falsa.estado = {**T141, "pregunta": {**EFECTO, "id": "p-18"}}
             await self._hasta(pg, "!" + oculta)
+            await asyncio.sleep(0.8)  # 0.108: recién aparecida no hace caso a los toques
             await pg.click("#mk-p-saltar")
             await self._espera(lambda: len(self._resp()) == 3)
             self.assertEqual({k: v for k, v in self._resp()[2].items() if k != "tarda"},
@@ -794,14 +796,15 @@ class EnChrome(unittest.TestCase):
             Falsa.contestadas.add("p-20")
             Falsa.estado = {**T141, "pregunta": {**EFECTO, "id": "p-20"}}
             await self._hasta(pg, "!" + oculta)
+            await asyncio.sleep(0.8)  # 0.108: recién aparecida no hace caso a los toques
             await pg.click("[data-estrella='3']")
             await pg.click("#mk-p-enviar")
             await self._espera(lambda: len(self._resp()) == 4)
             Falsa.estado = {**T141, "pregunta": {**EFECTO, "id": "p-21"}}
             await self._hasta(pg, "!" + oculta)
             Falsa.estado = {**T141, "pregunta": {**EFECTO, "id": "p-22"}}  # Milkilla ya va por otra
-            await pg.click("[data-estrella='3']")
-            await pg.click("#mk-p-enviar")
+            # Los dos toques seguidos, sin una consulta en medio.
+            await pg.evaluate("document.querySelector('[data-estrella=\"3\"]').click(); document.querySelector('#mk-p-enviar').click()")
             await self._espera(lambda: len(self._resp()) == 5)
             await asyncio.sleep(0.5)
             self.assertEqual(await pg.evaluate("document.querySelector('#mk-dicho').textContent"), "")
@@ -814,13 +817,14 @@ class EnChrome(unittest.TestCase):
             await self._hasta(pg, "document.querySelector('[data-preguntas=si]').classList.contains('on') && !" + oculta)
             # Milkilla antigua a mitad: /respuesta contesta «no está». Ni tarjeta ni interruptor, y sin error.
             Falsa.rutas141 = False
+            await asyncio.sleep(0.8)  # 0.108: recién aparecida no hace caso a los toques
             await pg.click("[data-estrella='3']")
             await pg.click("#mk-p-enviar")
             await self._hasta(pg, oculta + " && document.querySelector('#mk-preguntas').hidden && document.querySelector('#mk-ajustes').hidden")
             await asyncio.sleep(3)
             self.assertTrue(await pg.evaluate(oculta + " && document.querySelector('#mk-preguntas').hidden"))
             # Los votos siguen ahí. Pantalla encendida: por http en la Wi-Fi el navegador no da wakeLock.
-            self.assertEqual(await pg.evaluate("[...document.querySelectorAll('[data-mk]')].filter((b) => !b.disabled).length"), 9)
+            self.assertEqual(await pg.evaluate("[...document.querySelectorAll('[data-mk]')].filter((b) => !b.disabled && !b.hidden).length"), 9)
             self.assertEqual(await pg.evaluate("[window.isSecureContext, 'wakeLock' in navigator]"), [False, False])
             self.assertEqual(errores, [])
             await b.close()
@@ -895,7 +899,7 @@ class EnChrome(unittest.TestCase):
             milkilla.PUERTO = 9
             await self._hasta(pg, "document.querySelector('#mk-cab-texto').textContent === 'Cerrada'", secs=20)
             await pg.type("#mk-n-texto", "Esto me encanta, y Milkilla estaba cerrada.")
-            await pg.evaluate("document.querySelector('#view-milkilla').scrollTop = 0")
+            await pg.evaluate("document.querySelector('#mk-nota-pantalla').scrollTop = 0")
             await foto("3-nota-para-claude")
             await pg.click("#mk-n-guardar")
             await self._hasta(pg, "document.querySelectorAll('#mk-n-lista .mk-pendiente').length === 1", secs=15, que="la nota pendiente")

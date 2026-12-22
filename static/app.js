@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.105";
+const PAGE_VERSION = "0.109";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -584,13 +584,61 @@ function mkIr(pantalla) {
   mk("#mk-hoja").hidden = pantalla !== "hoja";
   mk("#mk-nota-pantalla").hidden = pantalla !== "nota";
   mk("#mk-reporte-pantalla").hidden = pantalla !== "reporte";
-  const vista = mk("#view-milkilla");
+  const vista = mk({ hoja: "#mk-hoja", nota: "#mk-nota-pantalla", reporte: "#mk-reporte-pantalla" }[pantalla] || "#mk-directo");
   if (vista && pantalla !== "directo") vista.scrollTop = 0;
 }
+
+/* ---- 0.108: nada se mueve bajo el dedo ----
+   La pregunta sale abajo, fuera de lo que se desliza: lo de arriba no cambia de sitio. Lo que aparece o se mueve no
+   hace caso a los toques durante MK_GUARDA ms: un toque que ya iba en camino no puntúa otra cosa. Y con el dedo
+   puesto no se cambia nada: la pregunta o el evento nuevo espera a la consulta siguiente. */
+const MK_GUARDA = 700;
+const mkGuarda = { pregunta: 0, eventos: 0, rollo: 0, desdeY: 0, tapado: false, dedo: 0 };
+const mkRollo = mk("#mk-rollo");
+
+function mkDedoPuesto() {  // con límite: si el navegador se come el «pointerup», no se queda esperando
+  return mkGuarda.dedo > 0 && performance.now() - mkGuarda.dedo < 3000;
+}
+mk("#view-milkilla").addEventListener("pointerdown", (event) => {
+  const ahora = performance.now();
+  mkGuarda.dedo = ahora;
+  const en = (id) => !!event.target.closest(id);
+  mkGuarda.tapado = (ahora < mkGuarda.pregunta && en("#mk-pregunta"))
+    || (ahora < mkGuarda.eventos && (en("#mk-eventos") || en(".mk-nav")))
+    || (ahora < mkGuarda.rollo && en("#mk-rollo") && event.clientY >= mkGuarda.desdeY);
+}, true);
+["pointerup", "pointercancel"].forEach((tipo) => window.addEventListener(tipo, () => { mkGuarda.dedo = 0; }, true));
+mk("#view-milkilla").addEventListener("click", (event) => {
+  if (!mkGuarda.tapado || event.detail === 0) return;  // detail 0: teclado o lector de pantalla
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+
+/* Pantalla completa dentro de LaZoo: se esconden su cabecera y su barra de abajo mientras la pastilla está abierta.
+   Si se corta la conexión, la cabecera vuelve sola (app.css). Se recuerda en este móvil. */
+const MK_LLENA = "lazo-mk-llena";
+function mkLlena() {
+  const on = tab === "milkilla" && mkGuardado(MK_LLENA, false) === true;
+  document.body.classList.toggle("mk-llena", on);
+  mk("#mk-llena").setAttribute("aria-pressed", on ? "true" : "false");
+  mk("#mk-llena").setAttribute("aria-label", on ? "Salir de pantalla completa" : "Pantalla completa");
+}
+mk("#mk-llena").addEventListener("click", () => {
+  mkGuardar(MK_LLENA, mkGuardado(MK_LLENA, false) !== true);
+  mkLlena();
+});
+/* Tocar la canción enseña u oculta el detalle: tiempo, quién decidió el mood, distorsión, partir y rutas. */
+mk("#mk-mas-boton").addEventListener("click", () => {
+  const on = mk("#mk-mas").hidden;
+  mk("#mk-mas").hidden = !on;
+  mk("#mk-directo").classList.toggle("mk-abierto", on);
+  mk("#mk-mas-boton").setAttribute("aria-expanded", on ? "true" : "false");
+});
 
 function mkMirar(on) {
   window.clearInterval(mkTimer);
   mkTimer = 0;
+  mkLlena();
   mkDespierta(on);
   if (!on) return;
   mkLeer();
@@ -624,7 +672,10 @@ async function mkLeer() {
   const xf = Math.max(0, Math.min(127, Number(data.crossfade) || 0));
   mk("#mk-xf").firstElementChild.style.width = `${abierta ? Math.round((xf / 127) * 100) : 0}%`;
   mk("#mk-fijo").hidden = !(abierta && data.fijo === true);
+  mk("#mk-fijo").textContent = data.fijoVisuales === false ? "FIJADO · la mezcla sigue" : "FIJADO";
   mkDetalles(mkAhora);
+  mkEfectos(mkAhora);
+  mkPuede(mkAhora);
   mkPreguntas(mkAhora);
   mkEventos(mkAhora);
   if (mkPantalla === "nota") mkSobrePintar();
@@ -647,6 +698,18 @@ function mkDetalles(data) {
   const rutas = ver("#mk-ver-rutas", "Ruta", Array.isArray(data.rutas) ? data.rutas.join(" · ") : "");
   mk("#mk-detalles").hidden = !(dist || partir || rutas);
   mk("#mk-mood").hidden = !mood;  // sin mood no hay «al revés» ni «Auto»
+  // Su fila guarda el sitio mientras sea la misma Milkilla: entre canciones el mood puede faltar un momento.
+  const sitio = mk("#mk-mood-sitio");
+  if (mood) sitio.dataset.version = data.version || "";
+  sitio.classList.toggle("mk-guardado", sitio.dataset.version !== undefined && sitio.dataset.version === (data.version || ""));
+}
+
+/* 0.107: «Parar efectos» solo sale si Milkilla dice que sabe hacerlo («puede», t148). */
+function mkPuede(data) {
+  const puede = Array.isArray(data.puede) ? data.puede : [];
+  const parar = mk('[data-mk="parar"]');
+  parar.hidden = !puede.includes("parar");
+  parar.textContent = data.parado ? "Efectos parados · soltar" : "Parar efectos";
 }
 
 /* El botón de ajustes guarda el interruptor de las preguntas. Sin preguntas (Milkilla anterior a la t141), no sale. */
@@ -681,6 +744,65 @@ mkBotones.forEach((button) => button.addEventListener("click", () => mkReporte(b
   });
 });
 
+/* ---- Efectos (0.106, Milkilla t143): un toque dura unos compases; con «Fijar» encendido, el que toques se queda.
+   Tocar uno que ya está fijo lo quita. Sin la clave "efectos" en /estado, la sección no aparece. ---- */
+const MK_FX = { onda: "Onda", caleido: "Caleido", infinito: "Infinito", mosaico: "Mosaico", rebanadas: "Rebanadas",
+  remolino: "Remolino", rasgado: "Rasgado", lente: "Lente", flor: "Flor", torsion: "Torsión", derretir: "Derretir" };
+let mkFxFijar = false;
+let mkFxFirma = "";
+
+function mkEfectos(data) {
+  const lista = Array.isArray(data.efectos) ? data.efectos.filter((e) => Object.prototype.hasOwnProperty.call(MK_FX, e)) : [];
+  const fijos = Array.isArray(data.efectosFijos) ? data.efectosFijos : [];
+  mk("#mk-efectos").hidden = !lista.length;
+  if (!lista.length) { mkFxFirma = ""; return; }
+  const firma = `${lista.join(",")}|${fijos.join(",")}|${mkFxFijar}`;
+  if (firma === mkFxFirma) return;  // sin cambios no se repinta: un toque no se pierde a medias
+  mkFxFirma = firma;
+  const caja = mk("#mk-fx-lista");
+  caja.textContent = "";
+  lista.forEach((fx) => {
+    const b = mkEl("button", "", MK_FX[fx]);
+    b.type = "button";
+    b.dataset.fx = fx;
+    b.setAttribute("aria-pressed", fijos.includes(fx) ? "true" : "false");
+    caja.appendChild(b);
+  });
+  mk("#mk-fx-fijar").setAttribute("aria-pressed", mkFxFijar ? "true" : "false");
+  mk("#mk-fx-ayuda").textContent = mkFxFijar
+    ? "Fijar encendido: el que toques se queda. Toca uno fijo para quitarlo."
+    : fijos.length ? "Un toque dura unos compases. Toca uno fijo para quitarlo."
+    : "Un toque dura unos compases. Con «Fijar», se quedan.";
+  mk("#mk-fx-fuera").hidden = !fijos.length;
+}
+
+async function mkEfecto(cuerpo) {
+  mkToque();
+  try {
+    const data = await api("/api/milkilla", { efecto: cuerpo });
+    mkDicho(data.detail || "Hecho");
+    if (Array.isArray(data.efectosFijos)) {
+      mkAhora.efectosFijos = data.efectosFijos;
+      mkEfectos(mkAhora);
+    }
+  } catch (err) {
+    mkDicho(err.message);
+    say(err.message);
+  }
+}
+
+mk("#mk-fx-lista").addEventListener("click", (event) => {
+  const b = event.target.closest("button[data-fx]");
+  if (!b) return;
+  mkEfecto(b.getAttribute("aria-pressed") === "true" ? { fx: b.dataset.fx, quita: true } : { fx: b.dataset.fx, fijar: mkFxFijar });
+});
+mk("#mk-fx-fijar").addEventListener("click", () => {
+  mkFxFijar = !mkFxFijar;
+  mkToque();
+  mkEfectos(mkAhora);
+});
+mk("#mk-fx-fuera").addEventListener("click", () => mkEfecto({ fuera: true }));
+
 /* ---- «Acaba de pasar»: los eventos de /estado (t141). Sin la clave "eventos", la sección no aparece. ---- */
 function mkEstrellasPintar(botones, n) {
   botones.forEach((b, i) => b.classList.toggle("on", typeof n === "number" && i < n));
@@ -699,12 +821,23 @@ function mkEventos(data) {
     lista.dataset.firma = firma;
     return;
   }
+  const ids = data.eventos.map((e) => String(e.id));
+  const antes = [...lista.children].map((c) => c.dataset.id);
+  const cambian = antes.length > 0 && ids.join("|") !== antes.join("|");
+  if (cambian && mkDedoPuesto()) return;  // con el dedo puesto no se mueve la lista: en la próxima consulta
+  // Si la lista ya sube por encima de lo que se ve, lo que se está mirando se queda en su sitio.
+  const borde = mkRollo.getBoundingClientRect().top + mk(".mk-cab-fija").offsetHeight;
+  const ancla = cambian && lista.getBoundingClientRect().top < borde
+    ? [...lista.children].find((c) => ids.includes(c.dataset.id) && c.getBoundingClientRect().bottom > borde) : null;
+  const anclaId = ancla ? ancla.dataset.id : null;
+  const anclaY = ancla ? ancla.getBoundingClientRect().top : 0;
   lista.dataset.firma = firma;
   lista.dataset.quieta = quieta;
   lista.textContent = "";
   data.eventos.forEach((e) => {
     const juicio = mkJuicios[e.id] !== undefined ? mkJuicios[e.id] : e.juicio;
     const caja = mkEl("article", "mk-ev" + (juicio !== null && juicio !== undefined ? " mk-juzgado" : ""));
+    caja.dataset.id = String(e.id);
     const cab = mkEl("div");
     const tipo = mkEl("span", "mk-tipo", e.titulo);
     tipo.dataset.tipo = e.tipo;
@@ -741,6 +874,10 @@ function mkEventos(data) {
     }
     lista.append(caja);
   });
+  if (!cambian) return;
+  const misma = anclaId === null ? null : [...lista.children].find((c) => c.dataset.id === anclaId);
+  if (misma) mkRollo.scrollTop += misma.getBoundingClientRect().top - anclaY;
+  if (!misma || Math.abs(misma.getBoundingClientRect().top - anclaY) > 2) mkGuarda.eventos = performance.now() + MK_GUARDA;
 }
 
 async function mkJuzgar(e, juicio) {
@@ -996,6 +1133,7 @@ const mkP = {
   total: 0,          // ms de vida que le quedaban al llegar: el largo de la barra
   caducaEn: 0,
   estrellas: null,
+  opcion: null,      // 0.107: la elegida en una pregunta con opciones
   etiquetas: new Set(),
   mood: null,
   toque: 0,          // último toque: de ahí sale «tarda»
@@ -1037,6 +1175,7 @@ function mkPreguntas(data) {
     mkP.caducaEn = Math.min(mkP.caducaEn, performance.now() + p.caduca * 1000);
     return;
   }
+  if (mkDedoPuesto()) return;  // con el dedo puesto no aparece ni cambia: sale en la próxima consulta
   if (mkP.actual && mkP.enviarEn) mkPEnviar({});  // llega otra: lo elegido en la anterior no se pierde
   mkPMostrar(p);
 }
@@ -1044,7 +1183,7 @@ function mkPreguntas(data) {
 function mkPMostrar(p) {
   const ahora = performance.now();
   Object.assign(mkP, { actual: p, llegada: ahora, total: p.caduca * 1000, caducaEn: ahora + p.caduca * 1000,
-                       estrellas: null, mood: null, toque: ahora, enviarEn: 0 });
+                       estrellas: null, opcion: null, mood: null, toque: ahora, enviarEn: 0 });
   mkP.etiquetas = new Set();
   document.querySelector("#mk-p-texto").textContent = p.texto;
   document.querySelector("#mk-p-sobre").textContent = p.sobre || "";
@@ -1064,11 +1203,28 @@ function mkPMostrar(p) {
     });
     caja.appendChild(button);
   });
+  document.querySelector("#mk-p-estrellas").hidden = p.tipo === "opcion";
+  const opciones = document.querySelector("#mk-p-opciones");
+  opciones.textContent = "";
+  (p.tipo === "opcion" ? p.opciones || [] : []).forEach((nombre) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = nombre;
+    button.addEventListener("click", () => {
+      mkP.opcion = mkP.opcion === nombre ? null : nombre;
+      mkPToque();
+    });
+    opciones.appendChild(button);
+  });
   document.querySelector("#mk-p-mood").hidden = p.tipo !== "cancion";
   document.querySelector("#mk-p-mood-texto").textContent = p.mood ? `¿Acertó el mood? (${p.mood})` : "¿Acertó el mood?";
   mkPPintar();
+  mkPCaja.classList.toggle("mk-con-cambialo", !!p.cambialo);
+  mkPCaja.hidden = true;   // aunque ya hubiera otra: vuelve a aparecer poco a poco
+  void mkPCaja.offsetHeight;
   mkPCaja.hidden = false;
-  if (mkPCaja.scrollIntoView) mkPCaja.scrollIntoView({ block: "nearest" });
+  mkPCaja.scrollTop = 0;
+  mkGuarda.pregunta = performance.now() + MK_GUARDA;
   try { if (navigator.vibrate) navigator.vibrate([70, 90, 70]); } catch (_err) { /* sin vibración */ }
   window.clearInterval(mkP.tic);
   mkP.tic = window.setInterval(mkPTic, 250);
@@ -1083,6 +1239,11 @@ function mkPPintar() {
     button.classList.toggle("on", button.dataset.pMood === mkP.mood);
     button.setAttribute("aria-pressed", button.dataset.pMood === mkP.mood ? "true" : "false");
   });
+  document.querySelectorAll("#mk-p-opciones button").forEach((button) => {
+    const mia = button.textContent === mkP.opcion;
+    button.classList.toggle("on", mia);
+    button.setAttribute("aria-pressed", mia ? "true" : "false");
+  });
   const p = mkP.actual;
   document.querySelector("#mk-p-cambialo").hidden = !(p && p.cambialo && (mkP.estrellas === 1 || mkP.estrellas === 2));
   document.querySelector("#mk-p-enviar").hidden = !mkP.enviarEn;
@@ -1090,7 +1251,7 @@ function mkPPintar() {
 
 function mkPToque() {
   mkP.toque = performance.now();
-  const algo = mkP.estrellas !== null || mkP.etiquetas.size > 0 || mkP.mood !== null;
+  const algo = mkP.estrellas !== null || mkP.etiquetas.size > 0 || mkP.mood !== null || mkP.opcion !== null;
   mkP.enviarEn = algo ? mkP.toque + MK_P_ESPERA : 0;
   mkPPintar();
   mkPTic();
@@ -1121,7 +1282,12 @@ function mkPQuitar() {
   mkP.tic = 0;
   mkP.actual = null;
   mkP.enviarEn = 0;
+  if (mkPCaja.hidden) return;
+  const y = mkPCaja.getBoundingClientRect().top;
+  const rollo = mkRollo.scrollTop;
   mkPCaja.hidden = true;
+  mkGuarda.rollo = performance.now() + MK_GUARDA;  // lo que estaba tapado, un momento sin hacer caso
+  mkGuarda.desdeY = mkRollo.scrollTop === rollo ? y : 0;
 }
 
 async function mkPEnviar(extra) {
@@ -1130,6 +1296,7 @@ async function mkPEnviar(extra) {
   const cuerpo = { id: p.id, estrellas: mkP.estrellas, saltada: false, etiquetas: [...mkP.etiquetas], mood: mkP.mood,
                    tarda: Math.max(0, Math.round(mkP.toque - mkP.llegada)), cambialo: false, ...extra };
   if (cuerpo.saltada) Object.assign(cuerpo, { estrellas: null, etiquetas: [], mood: null, cambialo: false });
+  if (p.tipo === "opcion" && !cuerpo.saltada) cuerpo.opcion = mkP.opcion;
   mkP.hechas.add(String(p.id));
   mkPQuitar();  // la tarjeta se va al momento; si caducó (404) o ya estaba contestada (409), no se dice nada
   const dicho = document.querySelector("#mk-dicho");

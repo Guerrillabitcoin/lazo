@@ -590,7 +590,11 @@ button[data-cursor] { min-height: 44px; }
 .mk2 .mk-rapidos button[aria-pressed="true"] { background: #232A08; border-color: var(--mk-lima); color: #D9FF4D; }
 .mk2 .mk-fallo button[aria-pressed="true"], .mk2 #mk-h-etiquetas button[aria-pressed="true"] { background: #2B1030; border-color: var(--mk-rosa); color: var(--mk-rosa-claro); }
 .mk-linea { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.mk-eventos h3, .mk-sub { font-size: 17px; font-weight: 700; }
+.mk-eventos h3, .mk-efectos h3, .mk-sub { font-size: 17px; font-weight: 700; }
+.mk-efectos { display: flex; flex-direction: column; gap: 6px; }
+.mk-efectos .mk-rapidos { margin-top: 2px; }
+.mk2 #mk-fx-fijar[aria-pressed="true"] { background: var(--mk-lima); border-color: var(--mk-lima); color: #0B0B10; font-weight: 800; }
+.mk2 #mk-fx-fuera { align-self: flex-start; }
 #mk-ev-lista { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 .mk-ev { background: var(--mk-caja); border: 1px solid var(--mk-borde); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .mk-ev.mk-juzgado { opacity: 0.55; }
@@ -643,6 +647,12 @@ button[data-cursor] { min-height: 44px; }
 .mk-p-estrellas { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
 .mk2 .mk-p-estrellas button { min-height: 64px; padding: 0; font-size: 40px; line-height: 1; background: #0d0b09; color: #3f372f; }
 .mk2 .mk-p-estrellas button.on { color: #b8622f; }
+/* 0.107: opciones de un toque */
+.mk-p-opciones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.mk-p-opciones:empty { display: none; }
+.mk2 .mk-p-opciones button { min-height: 60px; padding: 8px 10px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.mk2 .mk-p-opciones button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.mk2 .mk-p-opciones button.on { border-color: #8a4a24; background: #2b1a10; color: #d08a5a; }
 .mk-p-etiquetas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .mk-p-etiquetas:empty { display: none; }
 .mk2 .mk-p-etiquetas button { border-radius: 999px; padding: 6px 14px; }
@@ -916,3 +926,63 @@ button.lapiz { flex: none; width: 44px; min-height: 44px; padding: 0; font-size:
 #yt-sb-online-caja[hidden] { display: none; }
 .yt-sb-hist .estado.ya_retirado { color: #c4b8aa; }
 #yt-sb-online-nota { margin: 6px 0 0; font-size: 12px; }
+
+/* ---- 0.108: Milkilla compacta, pregunta fija abajo y pantalla completa ---- */
+.view > .deck.mk2 { flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; padding: 0; }
+.mk2 > div, .mk2 > section { flex: 1 1 0; min-height: 0; }
+.mk2 > section { overflow-y: auto; padding: 12px; }
+.mk2 .mk-hoja { margin: 0; border: 0; border-radius: 0; }
+.mk2 > div { gap: 0; }
+.mk-rollo { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 12px; }
+.mk-rollo > * { flex: none; }
+.mk-rollo > [hidden] { display: none; }
+.mk-cab-fija { position: sticky; top: 0; z-index: 2; margin: 0 -12px -6px; padding: 6px 8px 4px 12px; gap: 6px; background: var(--mk-fondo); }
+.mk2 .mk-suena { flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.mk-suena .mk-cancion { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-suena .mk-estado { padding: 0; border: 0; background: none; font-size: 12px; min-width: 0; color: var(--mk-tenue); }
+.mk-suena .mk-estado > * { flex: none; }
+.mk-suena #mk-cab-texto { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-suena .mk-fijo { padding: 1px 6px; border-radius: 5px; font-size: 11px; letter-spacing: 0.02em; }
+.mk-suena .mk-fijo[hidden], .mk-suena i[hidden] { display: none; }
+.mk2 .mk-cab-fija .mk-icono { border-color: transparent; background: transparent; }
+.mk2 .mk-cab-fija .mk-icono[hidden] { display: none; }
+.mk-cerrar { display: none; }
+[aria-pressed="true"] > svg .mk-cerrar { display: inline; }
+[aria-pressed="true"] > svg .mk-abrir { display: none; }
+.mk-ahora { display: flex; flex-direction: column; gap: 6px; }
+.mk-ahora .mk-aviso { line-height: 20px; }
+.mk-aviso:not([hidden]) + .mk-decks { display: none; }
+.mk-ahora .mk-decks div { flex-direction: row; align-items: baseline; gap: 6px; padding: 0; background: none; line-height: 20px; }
+.mk-ahora .mk-decks b { font-size: 13px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-abierto .mk-decks b, .mk-abierto .mk-suena .mk-cancion { white-space: normal; }
+.mk-ahora .mk-xf { height: 4px; }
+.mk-mood-sitio.mk-guardado { min-height: 44px; }
+.mk-ahora .mk-mood { flex-wrap: nowrap; }
+.mk-ahora .mk-mood[hidden] { display: none; }
+.mk-ahora .mk-pastilla { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-ahora .mk-mood button { flex: none; }
+.mk-mas { display: flex; flex-direction: column; gap: 6px; }
+.mk-mas[hidden], .mk-mas p:empty { display: none; }
+/* Botones en cuadrícula: que uno cambie de texto no recoloca los demás. */
+.mk-votos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mk2 .mk-votos button { padding: 4px 6px; font-size: 13px; line-height: 1.2; }
+.mk-fx-cab { align-items: center; }
+.mk-fx-cab h3 { margin-right: auto !important; }
+#mk-fx-ayuda { min-height: 2.8em; }
+/* La pregunta: mismo formato, en su sitio fijo abajo. */
+.mk2 .mk-pregunta { flex: none; max-height: 72%; overflow-y: auto; margin: 0; border-width: 1px 0 0; border-radius: 14px 14px 0 0; animation: mk-llega 0.7s ease-out; }
+.mk2 .mk-pregunta[hidden] { display: none; }
+@keyframes mk-llega { from { opacity: 0.25; } to { opacity: 1; } }
+/* Cada botón de abajo tiene su hueco: «Enviar» no sale donde estaba «Saltar». */
+.mk-p-acciones { display: grid; grid-template-columns: 1fr 1fr; }
+.mk-con-cambialo .mk-p-acciones { grid-template-columns: 1fr 1fr 1fr; }
+#mk-p-saltar { grid-column: 1; grid-row: 1; }
+#mk-p-cambialo { grid-column: 2; grid-row: 1; }
+#mk-p-enviar { grid-column: -2; grid-row: 1; }
+.mk2 .mk-dicho { position: absolute; z-index: 3; top: 58px; left: 50%; transform: translateX(-50%); max-width: 86%; min-height: 0; margin: 0; padding: 6px 14px; border-radius: 99px; background: #232A08; pointer-events: none; }
+.mk2 .mk-dicho:empty { display: none; }
+/* Pantalla completa: fuera la cabecera y la barra de LaZoo. Sin conexión, la cabecera vuelve. */
+body.mk-llena .top[data-link="on"], body.mk-llena .top[data-link="on"] + .pc-bar:not(:empty), body.mk-llena .dock { display: none !important; }
+body.mk-llena .phone { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); max-width: 560px; }
+body.mk-llena .deck.mk2 { border: 0; border-radius: 0; }
+.mk-abierto .mk-suena .mk-estado { flex-wrap: wrap; }
