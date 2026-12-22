@@ -561,7 +561,7 @@ class Interfaz(unittest.TestCase):
         self.assertIn('data.grabando === false', JS)  # la t140 no lo manda: no decir que no se graba
 
     def test_preguntas_en_la_pagina(self):
-        self.assertLess(HTML.index('id="mk-ir-reporte"'), HTML.index('id="mk-pregunta"'))  # 0.109: fija abajo, fuera de lo que se desliza
+        self.assertLess(HTML.index('id="mk-ir-reporte"'), HTML.index('id="mk-pregunta"'))  # 0.110: fija abajo, fuera de lo que se desliza
         self.assertIn('id="mk-pregunta" class="mk-pregunta" hidden', HTML)
         self.assertIn('id="mk-preguntas" class="mk-preguntas" hidden', HTML)
         self.assertIn('id="mk-ajustes"', HTML)  # 0.105: el interruptor se abre con el botón de ajustes

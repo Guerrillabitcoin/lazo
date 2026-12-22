@@ -1,4 +1,4 @@
-# LaZoo 0.109
+# LaZoo 0.110
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.110:** archivos entre tus PCs. En el Panel, cada archivo de la caja «Archivos» tiene ahora un botón «Enviar a…» por cada uno de tus otros PCs emparejados. Llega a la carpeta de recibidos del otro PC, donde sale con la etiqueta «de» y el nombre del PC que lo mandó. Va solo por tu red local, cifrado y a trozos: si se corta, sigue donde iba, y al final se comprueba que llegó entero. Vale el mismo tope por archivo que con el móvil (8 GB) y no se envía si no cabe en el disco. Nada se abre ni se ejecuta solo. Se puede apagar en cada PC con «Recibir archivos de mis otros PC». Hace falta la 0.110 en los dos. La App no cambia (sigue siendo la App 4).
 
 **Novedad 0.109:** de Linux a Windows, también por el borde. Con Wayland (el escritorio de Ubuntu 26.04) LaZoo no podía saber dónde estaba el ratón y el salto desde Linux no salía nunca; ahora pone una franja transparente de 2 píxeles en el borde por el que se cambia y pasa igual que desde Windows, con el texto o la imagen que hayas copiado. Las imágenes copiadas en Linux ya llegan (antes se mandaban como texto roto). Hace falta un permiso, una sola vez: Panel → «Arreglar», acepta también el de leer el teclado, y cierra sesión. «Iniciar con el sistema» en Linux espera a que haya escritorio, vuelve a intentarlo si se cae y apunta lo que pasó en `~/.cache/lazoo/arranque.log`; en Windows y en Linux arranca siempre la última versión que hayas abierto. SponsorBlock ya no se queda apagado hasta reiniciar por un mal momento de Windows. Entran además los arreglos de seguridad entre PCs de noviembre. Pon la 0.109 en todos tus PCs. La App no cambia (sigue siendo la App 4).
 

@@ -113,8 +113,16 @@ def atender(who: str, ip: str, data: Any) -> tuple[int, dict]:
         except Exception:  # noqa: BLE001
             pass
     comparte = bool(pcapc.AJUSTES.compartir_notas)
+    try:  # 0.110: archivos que esperan a que ese PC los recoja
+        import entrepcs
+
+        esperan = entrepcs.ENTRE.pendientes_para(who)
+    except Exception:  # noqa: BLE001
+        esperan = []
     ENTRANTES[who] = {"visto": time.time(), "pc_id": suyo["pc_id"], "comparte": bool(data.get("comparte")) and comparte}
     resp = paquete(completo=False)
+    if esperan:
+        resp["archivos"] = esperan
     try:
         import borde
 
@@ -261,6 +269,13 @@ class Sincro:
                 import borde
 
                 borde.aplicar_suyo(pcapc.AJUSTES, pid, r["borde"])
+            except Exception:  # noqa: BLE001
+                pass
+        if r.get("archivos"):  # 0.110: el otro PC nos tiene archivos preparados
+            try:
+                import entrepcs
+
+                entrepcs.ENTRE.recoger(fila, kd, r["archivos"], suyo["nombre"])
             except Exception:  # noqa: BLE001
                 pass
         firma_ok = ""

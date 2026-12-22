@@ -43,15 +43,17 @@ import nombres
 import sincro
 import pcapc
 import redes
+import entrepcs
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IMG_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
-VERSION = "0.109"
+VERSION = "0.110"
 pcapc.VERSION = VERSION  # 0.70: el User-Agent de «Controlar otro PC» lleva la versión
 PROTO = 2  # 0.57: versión del emparejamiento (saludo X25519 de 0.54). El móvil la compara.
 PAIRING = protocol.Pairing()
 APPROVALS = aprobacion.Approvals()
+entrepcs.ENTRE.aprobados = lambda: APPROVALS.listing()
 APPROVALS.auto = os.environ.get("LAZO_AUTOAPPROVE") == "1"  # SOLO pruebas; nunca por defecto
 REJECTS = aprobacion.RejectLog()
 STORE = recordar.Store()
@@ -62,6 +64,7 @@ VISITS_LOCK = threading.Lock()
 MESA_OPENED = False
 SCHEME = "http"
 UPLOADS = puente.Uploads(control.received_dir)
+entrepcs.ENTRE._uploads = lambda: UPLOADS  # 0.110: archivos entre PCs, en la misma carpeta de recibidos
 UP_PATH = re.compile(r"/api/up/([0-9a-f]{20})/(\d{1,7}|done|cancel)")
 GET_PATH = re.compile(r"/api/get/(nube)/([0-9A-Za-z_-]{1,40})/(\d{1,7}|info)")
 IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
@@ -535,6 +538,20 @@ class LazoServer(ThreadingHTTPServer):
         return False
 
 
+def _archivos_pc(body: dict) -> dict:
+    """0.110: órdenes del Panel para «Archivos entre PCs»."""
+    try:
+        if "recibir" in body:
+            pcapc.AJUSTES.set_archivos(body.get("recibir") is True)
+        elif "quitar" in body:
+            entrepcs.ENTRE.quitar(str(body.get("quitar", "")))
+        elif "enviar" in body:
+            entrepcs.ENTRE.enviar(str(body.get("enviar", "")), str(body.get("a", "")))
+    except entrepcs.ErrorArchivo as exc:
+        raise control.ControlError(str(exc)) from exc
+    return entrepcs.ENTRE.ver()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -771,6 +788,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/files":
             self._guard(lambda _body: control.list_files())
             return
+        if path == "/api/archivos-pc":
+            self._local_only(lambda _body: entrepcs.ENTRE.ver())
+            return
         if path == "/api/photos":
             self._guard(lambda _body: control.list_photos())
             return
@@ -989,6 +1009,47 @@ class Handler(BaseHTTPRequestHandler):
     def _pc_sync(self) -> None:
         """0.76: otro PC (aprobado aquí, «PC · …») sincroniza notas y nombres. Firmado con la clave
         de ESE dispositivo y sellado, también desde 127.0.0.1; no cuenta como móvil conectado."""
+        hecho = self._pc_firmado(sincro.RUTA, sincro.MAX_CUERPO)
+        if hecho is None:
+            return
+        who, raw = hecho
+        try:
+            body = sincro.leer_cuerpo(PAIRING.open(raw, who)) if raw.startswith(protocol.MAGIC) else None
+        except (protocol.ProtocolError, ValueError, UnicodeError):
+            body = None
+        if not isinstance(body, dict):
+            self._send(400, {"error": "Hace falta cifrado"})
+            return
+        try:
+            code, resp = sincro.atender(who, self.client_address[0], body)
+        except Exception:  # noqa: BLE001
+            code, resp = 500, {"error": "El PC no pudo sincronizar"}
+        self._send(code, resp)
+
+    def _pc_archivo(self) -> None:
+        """0.110: otro PC (aprobado aquí) manda un archivo a este o recoge uno que le espera. Misma
+        puerta que la sincronización: firmado con su clave y sellado, ida y vuelta."""
+        hecho = self._pc_firmado(entrepcs.RUTA, entrepcs.MAX_CUERPO)
+        if hecho is None:
+            return
+        who, raw = hecho
+        try:
+            cab, datos = entrepcs.desempaquetar(PAIRING.open(raw, who))
+        except (protocol.ProtocolError, ValueError, UnicodeError):
+            self._send(400, {"error": "Hace falta cifrado"})
+            return
+        code = 200
+        try:
+            cab, datos = entrepcs.ENTRE.atender(who, aprobacion.APODOS.get(who, es_pc=True) or "otro PC", cab, datos)
+        except entrepcs.ErrorArchivo as exc:
+            code, cab, datos = exc.code, {"error": str(exc)}, b""
+        except Exception:  # noqa: BLE001
+            code, cab, datos = 500, {"error": "El PC no pudo leer o escribir el disco"}, b""
+        self._send(code, body=PAIRING.seal(entrepcs.empaquetar(cab, datos), who), content_type="application/octet-stream")
+
+    def _pc_firmado(self, ruta: str, tope: int) -> tuple[str, bytes] | None:
+        """La puerta de las rutas entre PCs: firma de un dispositivo aprobado que sea un PC. Devuelve
+        (id, cuerpo aún sellado) o None si ya contestó con el motivo."""
         self.remote = True
         self.peer = None
         self.close_connection = True
@@ -1002,10 +1063,10 @@ class Handler(BaseHTTPRequestHandler):
             self._drain()
             self._send(401, {"error": "Falta la firma"}, seal=False)
             return
-        if not 0 < length <= sincro.MAX_CUERPO:
+        if not 0 < length <= tope:
             self._send(413, {"error": "Demasiado grande"}, seal=False)
-            return
-        self.denied = PAIRING.verify("POST", sincro.RUTA, length, *got, who=who)
+            return None
+        self.denied = PAIRING.verify("POST", ruta, length, *got, who=who)
         if self.denied in ("ok", "hora"):
             # 0.78: la firma es de su clave: lo que se le conteste («reloj distinto», «pendiente»)
             # va sellado para él, como en _authed. Antes iba con la clave general y el otro PC
@@ -1028,20 +1089,8 @@ class Handler(BaseHTTPRequestHandler):
         if not fila.get("es_pc"):
             self._drain()
             self._send(403, {"error": "Solo para otro PC con LaZoo"})
-            return
-        raw = self.rfile.read(length)
-        try:
-            body = sincro.leer_cuerpo(PAIRING.open(raw, who)) if raw.startswith(protocol.MAGIC) else None
-        except (protocol.ProtocolError, ValueError, UnicodeError):
-            body = None
-        if not isinstance(body, dict):
-            self._send(400, {"error": "Hace falta cifrado"})
-            return
-        try:
-            code, resp = sincro.atender(who, self.client_address[0], body)
-        except Exception:  # noqa: BLE001
-            code, resp = 500, {"error": "El PC no pudo sincronizar"}
-        self._send(code, resp)
+            return None
+        return who, self.rfile.read(length)
 
     def _pcapc_estado(self) -> dict:
         data = pcapc.estado()
@@ -1252,6 +1301,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == sincro.RUTA:  # 0.76: notas y nombres comunes con otro PC
             self._pc_sync()
+            return
+        if path == entrepcs.RUTA:  # 0.110: archivos entre PCs
+            self._pc_archivo()
+            return
+        if path == "/api/archivos-pc":  # 0.110: el Panel manda un archivo a otro PC (solo este PC)
+            self._local_only(_archivos_pc)
             return
         if path == "/api/nombre":  # 0.76: renombrar (Panel o móvil), nombre común
             if self._loopback() and self.headers.get(protocol.H_S) is None:
