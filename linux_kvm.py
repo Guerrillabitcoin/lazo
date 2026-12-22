@@ -276,6 +276,87 @@ class InyectorUinput:
             pass
 
 
+UI_ABS_SETUP = _ioc(1, "U", 4, 28)
+ABS_TOPE = 65535
+
+
+class PunteroAbsoluto:
+    """0.109: coloca el puntero en un punto exacto en Wayland. Un segundo dispositivo virtual en
+    /dev/uinput, de coordenadas absolutas (como el ratón de una máquina virtual): el escritorio lo
+    reparte en todo el conjunto de pantallas. Hace falta el mismo permiso que InyectorUinput."""
+
+    def __init__(self, ruta: str = "/dev/uinput", ioctl: Callable[..., Any] | None = None,
+                 abrir: Callable[..., int] = os.open, escribir: Callable[[int, bytes], int] = os.write,
+                 reloj: Callable[[], float] = time.monotonic, dormir: Callable[[float], None] = time.sleep) -> None:
+        self.ruta, self.ioctl, self.abrir, self.escribir = ruta, ioctl, abrir, escribir
+        self.reloj, self.dormir = reloj, dormir
+        self.fd: int | None = None
+        self._desde = 0.0
+        self._lock = threading.Lock()
+
+    def preparar(self) -> bool:
+        with self._lock:
+            return self._preparar()
+
+    def _preparar(self) -> bool:
+        if self.fd is not None:
+            return True
+        fd = None
+        try:
+            ioctl = self.ioctl
+            if ioctl is None:
+                import fcntl
+
+                ioctl = fcntl.ioctl
+            fd = self.abrir(self.ruta, os.O_WRONLY)
+            ioctl(fd, UI_SET_EVBIT, EV_KEY)
+            ioctl(fd, UI_SET_EVBIT, EV_ABS)
+            ioctl(fd, UI_SET_KEYBIT, BTN_LEFT)  # sin botón, udev no lo toma por un ratón (nunca se pulsa)
+            for eje in (ABS_X, ABS_Y):
+                ioctl(fd, UI_ABS_SETUP, struct.pack("<H2x6i", eje, 0, 0, ABS_TOPE, 0, 0, 0))
+            ioctl(fd, UI_DEV_SETUP, struct.pack("<HHHH80sI", BUS_VIRTUAL, 0x4C5A, 0x0109, 1,
+                                                (NOMBRE_DISPOSITIVO + " (posición)").encode(), 0))
+            ioctl(fd, UI_DEV_CREATE)
+        except (OSError, ImportError):
+            if fd is not None and self.abrir is os.open:
+                os.close(fd)
+            return False
+        self.fd, self._desde = fd, self.reloj()
+        return True
+
+    def ir(self, x: int, y: int, caja: dict | None) -> bool:
+        """Al punto (x, y) de las pantallas. False si no se puede (sin permiso o sin medidas)."""
+        if not caja:
+            return False
+        with self._lock:
+            if not self._preparar():
+                return False
+            falta = 0.3 - (self.reloj() - self._desde)
+            if falta > 0:
+                self.dormir(falta)  # el escritorio tarda un momento en ver el dispositivo nuevo
+            ax = self._eje(x - caja["x"], caja["w"])
+            ay = self._eje(y - caja["y"], caja["h"])
+            try:
+                # Dos veces: el núcleo se calla una coordenada igual a la última que se mandó, aunque
+                # el puntero ya esté en otro sitio.
+                for d in (1, 0):
+                    vx = ax + d if ax < ABS_TOPE else ax - d
+                    vy = ay + d if ay < ABS_TOPE else ay - d
+                    self.escribir(self.fd, EVENTO.pack(0, 0, EV_ABS, ABS_X, vx) + EVENTO.pack(0, 0, EV_ABS, ABS_Y, vy)
+                                  + EVENTO.pack(0, 0, EV_SYN, SYN_REPORT, 0))
+            except OSError:
+                self.fd = None
+                return False
+            return True
+
+    @staticmethod
+    def _eje(v: int, largo: int) -> int:
+        return max(0, min(ABS_TOPE, int(round((int(v) + 0.5) * (ABS_TOPE + 1) / max(1, int(largo))))))
+
+
+ABSOLUTO = PunteroAbsoluto()
+
+
 def version_ydotool(texto: str) -> str:
     """De la ayuda de `ydotool mousemove --help`: "1" (1.x), "0.1" (0.1.x) o "" (no se sabe)."""
     t = str(texto or "").lower()
@@ -597,6 +678,8 @@ def inyector_linux() -> Any:
             pass
     if uinput_escribible():
         try:
+            if ses == "wayland":  # 0.109: para entrar por el borde en su sitio
+                ABSOLUTO.preparar()
             return InyectorUinput()
         except OSError:
             pass
@@ -635,6 +718,13 @@ class Traductor:
         self.botones: dict[int, int] = {}
         self._dx = self._dy = 0
         self._toque: dict[Any, dict] = {}
+        self._emp = [0.0, 0.0]  # 0.109: movimiento con el ratón aún en este PC (para el borde)
+
+    def empujon(self) -> tuple[int, int]:
+        """0.109: lo que se ha movido el ratón desde la última vez que se preguntó."""
+        dx, dy = self._emp
+        self._emp = [0.0, 0.0]
+        return int(dx), int(dy)
 
     def configurar(self, mods: int, tecla: int | None) -> None:
         self.mods, self.tecla = mods, tecla
@@ -704,6 +794,8 @@ class Traductor:
             return None
         if tipo == EV_REL:
             if sink is None:
+                if code in (REL_X, REL_Y):
+                    self._emp[code] += valor
                 return None
             hires = getattr(dev, "hires", False)
             if code == REL_X:
@@ -746,6 +838,9 @@ class Traductor:
         mm_y = (t["y"] - t["py"]) / res_y
         t["px"], t["py"] = t["x"], t["y"]
         if sink is None:
+            if t["dedos"] == 1:
+                self._emp[0] += mm_x * TOQUE_PX_MM
+                self._emp[1] += mm_y * TOQUE_PX_MM
             return
         if t["dedos"] >= 2:  # desplazamiento «natural»: el contenido sigue a los dedos
             t["ry"] += mm_y * TOQUE_RUEDA_MM
@@ -889,6 +984,9 @@ class CapturaEvdev:
                     self._grab(d, False)
             self.cogido = False
 
+    def empujon(self) -> tuple[int, int]:
+        return self.trad.empujon()
+
     def algo_pulsado(self) -> bool:
         for d in list(self.devs.values()):
             try:
@@ -942,6 +1040,8 @@ class CapturaEvdev:
             self.trad.empezar(sink)
             self._quiere = self.reloj() + 2.0  # se coge en cuanto sueltes la tecla rápida
         self.instalada = True
+        if sesion() == "wayland":  # 0.109: listo para colocar el puntero a la vuelta
+            ABSOLUTO.preparar()
         return True
 
     def parar(self) -> None:

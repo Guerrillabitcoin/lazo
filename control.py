@@ -3958,6 +3958,16 @@ def fusionar_notas(remoto: Any) -> bool:
         return cambio
 
 
+def tipo_de_texto(tipos: list[str]) -> str:
+    """0.109: el mejor tipo de texto normal de los que ofrece el portapapeles ("" = no hay texto)."""
+    hay = [t.strip() for t in tipos if t.strip()]
+    for bueno in ("text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "TEXT"):
+        for t in hay:
+            if t.lower() == bueno.lower():
+                return t
+    return next((t for t in hay if t.lower().startswith("text/plain")), "")
+
+
 def _read_clipboard_text(sondeo: bool = False) -> str:
     """Texto del portapapeles. `sondeo=True` es la lectura periódica del vigilante de notas: en
     Linux NUNCA lanza procesos (wl-paste, xclip, xsel). 0.75: en GNOME Wayland, wl-paste no tiene
@@ -3979,9 +3989,16 @@ def _read_clipboard_text(sondeo: bool = False) -> str:
                 return got if isinstance(got, str) else ""
             return ""
         if os.environ.get("WAYLAND_DISPLAY") and _which("wl-paste"):
-            result = _run(["wl-paste", "-n"])
-            if result.returncode == 0:
-                return result.stdout
+            # 0.109: sin decir el tipo, wl-paste da lo primero que haya: con una IMAGEN copiada, sus
+            # bytes salían como texto («\ufffdPNG…»), se mandaban al otro PC y la imagen no iba nunca.
+            tipos = _run(["wl-paste", "--list-types"])
+            if tipos.returncode == 0:
+                tipo = tipo_de_texto(tipos.stdout.split("\n"))
+                if not tipo:
+                    return ""
+                result = _run(["wl-paste", "-n", "--type", tipo])
+                if result.returncode == 0:
+                    return result.stdout
         if GTK_CLIP is not None:  # 0.69: Xorg con la bandeja
             got = GTK_CLIP.leer()
             if got is not None:

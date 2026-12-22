@@ -323,6 +323,12 @@ def enlace(video: str, segundos: float | None) -> str:
     return f"https://www.youtube.com/watch?v={video}" + (f"&t={t}s" if t > 0 else "")
 
 
+def _sigues() -> Any:
+    import sigues
+
+    return sigues.Sigues
+
+
 class Mando:
     def __init__(self, probe: Callable[[str], dict] | None = None, clock: Callable[[], float] = time.monotonic) -> None:
         self.probe = probe
@@ -474,8 +480,11 @@ class Mando:
         except ValueError:
             return {"ok": False, "error": "respuesta rara"}
         if "error" in data and data.get("ok") is None:
-            self.disabled = True  # este Windows no tiene UI Automation o controles multimedia
+            _sigues()._descansar(self)  # 0.109: vuelve a probar; antes se quedaba apagado hasta reiniciar
         return data
+
+    def _despertar_de_fallo(self) -> None:
+        self.disabled = False
 
     def _programa_cierre(self) -> None:
         if self.cierre:

@@ -321,8 +321,22 @@ class Sigues:
         except ValueError:
             return {"ok": False, "error": "respuesta rara"}
         if "error" in data and data.get("ok") is None:
-            self.disabled = True  # sin UI Automation en este Windows
+            self._descansar()  # sin UI Automation o sin controles multimedia: ¿para siempre o un mal momento?
         return data
+
+    def _descansar(self) -> None:
+        """0.109: antes un solo fallo de Windows (p. ej. con el PC cargado al arrancar) apagaba esto
+        hasta cerrar LaZoo, sin decir nada: SponsorBlock «dejaba de saltar». Ahora descansa y vuelve
+        a probar: 30 s, 60 s… hasta 10 min. Lo apagado a propósito (--sin-…) no se enciende solo."""
+        self.disabled = True
+        self.fallos = getattr(self, "fallos", 0) + 1
+        t = threading.Timer(min(600, 30 * 2 ** min(self.fallos - 1, 5)), self._despertar_de_fallo)
+        t.daemon = True
+        self.descanso = t
+        t.start()
+
+    def _despertar_de_fallo(self) -> None:
+        self.disabled = False
 
     def _close(self) -> None:
         with self.lock:

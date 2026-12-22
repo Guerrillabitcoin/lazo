@@ -118,7 +118,7 @@ EMERGENCIA = "Ctrl+Alt+Esc"
 UA_PREFIJO = "LaZoo-PC/"
 ARCHIVO_PCS = "otros-pcs.json"
 MAX_PCS = 20
-VERSION = "0.108"
+VERSION = "0.109"
 
 MOVER, BOTON, RUEDA, TECLA, SOLTAR, LATIDO_EV, RESPUESTA, PIDE_PORTA = 1, 2, 3, 4, 5, 6, 7, 8
 PORTA = 9  # solo en tramas P1
@@ -991,6 +991,7 @@ class Receptor:
         if c is None:
             return
         x, y = borde.punto_de(c, lado, int(along))
+        borde._franjas("vuelta", {lado})  # 0.109: en Wayland, para saber cuándo vuelve al borde
 
         def _colocar(xx: int, yy: int) -> bool:
             if hasattr(self.iny, "ir_a"):
@@ -1193,6 +1194,13 @@ class Receptor:
         if self.suave is not None:
             self.suave.cerrar()
         self.soltar_todo()
+        if self.vuelta or self.histeresis is not None:
+            try:
+                import borde
+
+                borde._franjas("vuelta", ())
+            except Exception:  # noqa: BLE001
+                pass
         self.vuelta = ""
         with self._mcond:
             self._fin = True
@@ -2021,6 +2029,8 @@ class Control:
             self.estado = "controlando"
             self.pcs.set_ultimo(fila["id"])
         nombre = fila.get("nombre") or fila["host"]
+        if self._entrada and self.v4:  # 0.109: lo primero; leer el portapapeles puede tardar
+            self._colar_entrada(fila, nombre)
         texto = ""
         if AJUSTES.portapapeles:  # 0.71: lo copiado aquí se pega allí
             texto = self.porta_leer()
@@ -2030,8 +2040,6 @@ class Control:
                     self._porta_salida = trozos_porta(self._porta_id, texto)
                 self._despertar.set()
                 self.apuntar(texto)
-        if self._entrada and self.v4:
-            self._colar_entrada(fila, nombre)
         aviso = f"Controlando «{nombre}». {AJUSTES.tecla} vuelve a este PC; {EMERGENCIA} suelta siempre."
         if self._entrada:
             aviso = f"Controlando «{nombre}» (entraste por el borde). {AJUSTES.tecla} o el borde contrario vuelven a este PC."

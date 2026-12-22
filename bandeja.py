@@ -81,6 +81,30 @@ def set_autorun(on: bool) -> None:
                 pass
 
 
+def reparar_autorun(leer=None, poner=None) -> bool:
+    """0.109: si «Iniciar con Windows» está marcado, que arranque ESTE LaZoo.exe. Al instalar una
+    versión nueva en otra carpeta, Windows seguía abriendo la vieja. True si lo cambió."""
+    if leer is None:
+        if not AVAILABLE or not getattr(sys, "frozen", False):
+            return False
+
+        def leer():
+            import winreg
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+                    return winreg.QueryValueEx(key, RUN_NAME)[0]
+            except OSError:
+                return None
+    actual = leer()
+    if not actual or actual == autorun_command():
+        return False
+    try:
+        (poner or set_autorun)(True)
+        return True
+    except OSError:
+        return False
+
+
 def menu_model(listing: list[dict], pcs: list[dict] | None = None) -> dict:
     """Qué sale en el menú, sin Windows de por medio (se prueba en Linux)."""
     pending = [d for d in listing if d["state"] == "pendiente"]
@@ -646,6 +670,8 @@ def main(argv: list[str] | None = None) -> int:
         tray.info("No pude arrancar LaZoo: el puerto está ocupado o falta un permiso.")
         return 1
     tray.create()
+    if args.port == 8787:
+        reparar_autorun()
     tray.balloon("LaZoo está en marcha", f"Puerto {tray.lazo.PORT}. Clic derecho en el icono para el menú; doble clic abre el Panel de LaZoo.")
     if not args.sin_ventana:
         # 0.44: al arrancar (también con Windows) se abre el Panel de LaZoo con el QR y el PIN.
