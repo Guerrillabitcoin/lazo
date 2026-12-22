@@ -79,6 +79,15 @@
       li small { align-self: center; white-space: nowrap; }
       a.file { flex: 1; color: var(--texto); text-decoration: none; background: var(--hondo); border-radius: 12px; padding: 10px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #clips, #files { max-height: 52vh; overflow: auto; }
+      /* 0.110: archivos entre PCs */
+      #files li { flex-wrap: wrap; }
+      .a-pc { flex: 1 1 100%; min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 2px 0 4px; }
+      .a-pc-btn { min-height: 30px; padding: 0 10px; font-size: 12px; border-radius: 9px; color: var(--texto); }
+      .a-pc-estado { flex: 1 1 100%; min-width: 0; max-width: 100%; white-space: normal; color: var(--suave); overflow-wrap: anywhere; }
+      .a-pc-estado.bien { color: #7fc79a; }
+      .a-pc-estado.mal { color: var(--naranja); }
+      .a-pc-x { min-height: 24px; padding: 0 8px; font-size: 11px; border-radius: 8px; color: var(--texto); }
+      .recibir-pc { display: flex; width: 100%; border-radius: 12px; margin: 0 0 8px; white-space: normal; }
       /* 0.89: cada nota es un recuadro tipo post (texto a ancho completo; copiar/hora/borrar en el pie). */
       #clips { display: grid; gap: 8px; margin-top: 10px; overflow-wrap: normal; }
       #clips li {
@@ -295,7 +304,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.109</p>
+          <p class="ver">0.110</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -477,9 +486,11 @@
             <button id="change-fotos" type="button">Cambiar carpeta</button>
             <button id="open-fotos" type="button">Abrir</button>
           </div>
-          <div id="drop" class="drop" role="button" tabindex="0" aria-label="Suelta archivos o pulsa para elegir">Suelta archivos aquí · PC → móvil</div>
+          <div id="drop" class="drop" role="button" tabindex="0" aria-label="Suelta archivos o pulsa para elegir">Suelta archivos aquí · PC → móvil u otro PC</div>
           <input id="file" type="file" multiple aria-label="Elegir archivos para el móvil" hidden />
           <p id="up-stat" aria-live="polite"><small></small></p>
+          <label class="chip recibir-pc" id="recibir-pc-caja" hidden title="Tus otros PCs emparejados pueden dejar archivos en la carpeta de recibidos de este. Solo por tu red local, cifrado. Nada se abre solo.">
+            <input id="recibir-pc" type="checkbox" checked /> Recibir archivos de mis otros PC</label>
           <ul id="files"></ul>
         </section>
           </div>
@@ -720,6 +731,23 @@
         pathEl.title = photos.folder || "";
         ponTexto(pathEl, photos.count ? shortPath(photos.folder) + " · " + photos.count + " · " + size(photos.bytes || 0) : shortPath(photos.folder || ""));
 
+        // 0.110: archivos entre PCs
+        const entre = await fetch("/api/archivos-pc").then((res) => res.json()).catch(() => ({}));
+        const destinos = entre.destinos || [];
+        const envios = entre.envios || [];
+        const dePc = entre.recibidos || {};
+        document.querySelector("#recibir-pc-caja").hidden = !destinos.length;
+        const recibir = document.querySelector("#recibir-pc");
+        if (document.activeElement !== recibir) recibir.checked = entre.recibir !== false;
+        const mandarAPc = (cuerpo) => fetch("/api/archivos-pc", { method: "POST", headers: { "Content-Type": "application/json", "X-Lazo-Local": "1" }, body: JSON.stringify(cuerpo) })
+          .then((res) => res.json()).then((d) => { if (d.error) document.querySelector("#up-stat small").textContent = d.error; load(); }).catch(() => {});
+        const envioTexto = (e) => {
+          const pct = e.total ? Math.round((e.hecho / e.total) * 100) : 0;
+          if (e.estado === "enviando") return `→ ${e.a_nombre}: ${pct}%`;
+          if (e.estado === "esperando") return `→ ${e.a_nombre}: esperando a que lo recoja (hasta 5 s con LaZoo abierto allí)`;
+          if (e.estado === "hecho") return `→ ${e.a_nombre}: enviado${e.mensaje ? " · " + e.mensaje : ""}`;
+          return `→ ${e.a_nombre}: ${e.mensaje || "no se pudo enviar"}`;
+        };
         const mixed = [];
         for (const item of listed.files || []) {
           mixed.push({ kind: "out", at: item.at || 0, item });
@@ -728,13 +756,14 @@
           mixed.push({ kind: "in", at: item.at || 0, item });
         }
         mixed.sort((a, b) => (b.at || 0) - (a.at || 0));
-        pintaLista(files, mixed.map((r) => [r.kind, r.item.id || r.item.name, r.item.name, r.item.size]), () => {
+        pintaLista(files, [mixed.map((r) => [r.kind, r.item.id || r.item.name, r.item.name, r.item.size, dePc[r.item.name] || ""]),
+          destinos, envios.map((e) => [e.id, e.estado, e.hecho, e.mensaje])], () => {
         const filas = [];
         for (const row of mixed) {
           const li = document.createElement("li");
           const badge = document.createElement("span");
           badge.className = "badge" + (row.kind === "in" ? " in" : "");
-          badge.textContent = row.kind === "in" ? "móvil→PC" : "PC→móvil";
+          badge.textContent = row.kind === "in" ? (dePc[row.item.name] ? "de " + dePc[row.item.name] : "móvil→PC") : "PC→móvil";
           if (row.kind === "out") {
             const link = document.createElement("a");
             link.className = "file";
@@ -746,6 +775,35 @@
               load();
             });
             li.append(badge, link, remove);
+            // 0.110: un botón por cada uno de tus otros PCs, y debajo cómo va cada envío
+            if (destinos.length) {
+              const fila = document.createElement("div");
+              fila.className = "a-pc";
+              for (const d of destinos) {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "a-pc-btn";
+                b.textContent = "Enviar a " + d.nombre;
+                b.title = d.modo === "directo" ? "Se lo manda ahora mismo, por tu red local y cifrado" : "Ese PC lo recoge solo en unos segundos, por tu red local y cifrado";
+                b.addEventListener("click", () => { b.disabled = true; mandarAPc({ enviar: row.item.id, a: d.id }); });
+                fila.append(b);
+              }
+              for (const e of envios.filter((x) => x.archivo === row.item.id)) {
+                const p = document.createElement("small");
+                p.className = "a-pc-estado" + (e.estado === "error" ? " mal" : e.estado === "hecho" ? " bien" : "");
+                p.textContent = envioTexto(e);
+                if (e.estado === "enviando" || e.estado === "esperando") {
+                  const x = document.createElement("button");
+                  x.type = "button";
+                  x.className = "a-pc-x";
+                  x.textContent = "Cancelar";
+                  x.addEventListener("click", () => mandarAPc({ quitar: e.id }));
+                  p.append(" ", x);
+                }
+                fila.append(p);
+              }
+              li.append(fila);
+            }
           } else {
             const label = document.createElement("span");
             label.className = "file";
@@ -808,6 +866,9 @@
       document.querySelector("#file").addEventListener("change", (event) => {
         for (const file of event.target.files) upload(file);
         event.target.value = "";
+      });
+      document.querySelector("#recibir-pc").addEventListener("change", (event) => {
+        fetch("/api/archivos-pc", { method: "POST", headers: { "Content-Type": "application/json", "X-Lazo-Local": "1" }, body: JSON.stringify({ recibir: event.target.checked }) }).then(load).catch(() => {});
       });
       document.querySelector("#open-fotos").addEventListener("click", () => {
         fetch("/api/photos/open", { method: "POST" });
@@ -1972,6 +2033,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.109"></script>
+    <script src="/logo.js?v=0.110"></script>
   </body>
 </html>

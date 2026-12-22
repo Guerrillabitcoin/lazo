@@ -118,7 +118,7 @@ EMERGENCIA = "Ctrl+Alt+Esc"
 UA_PREFIJO = "LaZoo-PC/"
 ARCHIVO_PCS = "otros-pcs.json"
 MAX_PCS = 20
-VERSION = "0.109"
+VERSION = "0.110"
 
 MOVER, BOTON, RUEDA, TECLA, SOLTAR, LATIDO_EV, RESPUESTA, PIDE_PORTA = 1, 2, 3, 4, 5, 6, 7, 8
 PORTA = 9  # solo en tramas P1
@@ -368,6 +368,7 @@ class Ajustes:
         self.portapapeles = True
         self.nombre = ""  # 0.72: nombre de este PC para los móviles («Renombrar» en el Panel)
         self.suavizar = True  # 0.74: «Suavizar ratón entre PCs» (lo aplica el PC controlado)
+        self.archivos = True  # 0.110: «Recibir archivos de mis otros PC»
         self.compartir_notas = True  # 0.76: «Compartir historial y notas entre mis dispositivos»
         self.pc_id = ""  # 0.76: id fijo de este PC para el registro común de nombres (nombres.py)
         self.borde = False  # 0.79: cambiar de PC con el ratón en el borde (apagado de serie)
@@ -389,6 +390,7 @@ class Ajustes:
         self.portapapeles = data.get("otro_pc_portapapeles") is not False
         self.suavizar = data.get("otro_pc_suavizar") is not False
         self.compartir_notas = data.get("compartir_notas") is not False
+        self.archivos = data.get("otro_pc_archivos") is not False
         self.borde = data.get("otro_pc_borde") is True
         self.avisos_salto = data.get("otro_pc_avisos_salto") is True
         try:
@@ -578,6 +580,11 @@ class Ajustes:
         self.compartir_notas = on is True
         self._guardar(compartir_notas=self.compartir_notas)
         return self.compartir_notas
+
+    def set_archivos(self, on: Any) -> bool:
+        self.archivos = on is True
+        self._guardar(otro_pc_archivos=self.archivos)
+        return self.archivos
 
     def set_tecla(self, texto: str) -> str:
         mods, vk, limpio = leer_tecla(texto)
@@ -1556,17 +1563,17 @@ def _post(ip: str, puerto: int, ruta: str, cuerpo: dict, timeout: float = 6.0) -
         con.close()
 
 
-def peticion(fila: dict, ruta: str, cuerpo: dict, kd: bytes, timeout: float = 8.0,
-             max_resp: int = 4_000_000) -> tuple[int, dict]:
-    """0.76: petición de este PC a otro como un dispositivo aprobado allí: firmada con la clave de
-    ese dispositivo (X-Lazo-*, como el móvil) y con el cuerpo y la respuesta sellados (LZ2). Solo
-    a la red local. La usa sincro.py. Devuelve (código, JSON)."""
+def peticion_bytes(fila: dict, ruta: str, plano: bytes, kd: bytes, timeout: float = 8.0,
+                   max_resp: int = 4_000_000) -> tuple[int, bytes]:
+    """0.76 (0.110: en bytes): petición de este PC a otro como un dispositivo aprobado allí: firmada
+    con la clave de ese dispositivo (X-Lazo-*, como el móvil) y con el cuerpo y la respuesta sellados
+    (LZ2). Solo a la red local. Devuelve (código, respuesta ya abierta)."""
     import http.client
 
     puerto = int(fila["puerto"])
     ip = ip_de_lan(str(fila["host"]), puerto)
     firma_k, sello = claves(kd)
-    raw = protocol.seal(json.dumps(cuerpo, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), sello)
+    raw = protocol.seal(plano, sello)
     stamp = int(time.time() * 1000)
     nonce = secrets.token_hex(16)
     cabeceras = {"Content-Type": "application/octet-stream", "User-Agent": user_agent(), "X-Seal": "1",
@@ -1592,18 +1599,26 @@ def peticion(fila: dict, ruta: str, cuerpo: dict, kd: bytes, timeout: float = 8.
             # 0.78: un LaZoo anterior a la 0.76 no conoce la ruta y contesta su 404 sellado con su
             # clave general (no con la de este dispositivo): no se puede leer, pero el código basta
             # para saber que es «antiguo». Antes salía como error, cada 30 s y con un mensaje raro.
-            datos = b"{}"
+            datos = b""
     elif res.status == 200:
         # 0.78: un 200 solo vale sellado con la clave de ese PC. En claro podría venir de cualquier
         # equipo de la red que conteste en esa IP:puerto (un LaZoo falso, una IP reasignada) y
         # sincro lo fusionaría (vaciar todas las notas, meter notas o nombres falsos). Los errores
         # (401/403/404, seal=False en lazo._unauth) siguen llegando en claro, solo para el mensaje.
         raise ErrorPC("El otro PC contestó sin sellar: no me fío de esa respuesta")
+    return res.status, datos
+
+
+def peticion(fila: dict, ruta: str, cuerpo: dict, kd: bytes, timeout: float = 8.0,
+             max_resp: int = 4_000_000) -> tuple[int, dict]:
+    """Como `peticion_bytes`, con JSON de ida y de vuelta. La usa sincro.py. Devuelve (código, JSON)."""
+    plano = json.dumps(cuerpo, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    code, datos = peticion_bytes(fila, ruta, plano, kd, timeout, max_resp)
     try:
         data = json.loads(datos.decode("utf-8") or "{}")
     except (ValueError, UnicodeError):
         data = {}
-    return res.status, data if isinstance(data, dict) else {}
+    return code, data if isinstance(data, dict) else {}
 
 
 class Emparejar:
