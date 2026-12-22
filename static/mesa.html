@@ -1843,7 +1843,10 @@
       $("#pc-fluidez-ok").addEventListener("click", () => pcCall("fluidez", {}));
       $("#pc-arreglar").addEventListener("click", async () => {
         try {
-          const r = await devCall("/api/pcapc/arreglar", {});
+          // 0.78: el grupo «input» deja leer el teclado a cualquier programa tuyo: solo si lo aceptas aquí.
+          const d = pcData || {};
+          const emisor = !!d.falta_emisor && window.confirm((d.aviso_input || "") + "\n\n¿Dar también ese permiso? (Cancelar = solo lo necesario para que otro PC controle este)");
+          const r = await devCall("/api/pcapc/arreglar", { emisor });
           pcPinta(r);
           $("#pc-par").textContent = (r.arreglo || {}).mensaje || "";
           $("#pc-par").dataset.firma = "";

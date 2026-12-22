@@ -1006,6 +1006,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send(413, {"error": "Demasiado grande"}, seal=False)
             return
         self.denied = PAIRING.verify("POST", sincro.RUTA, length, *got, who=who)
+        if self.denied in ("ok", "hora"):
+            # 0.78: la firma es de su clave: lo que se le conteste («reloj distinto», «pendiente»)
+            # va sellado para él, como en _authed. Antes iba con la clave general y el otro PC
+            # no podía leer el motivo (salía «la respuesta no está sellada con su clave»).
+            self.peer = who
         if self.denied == "ok" and who in KICKED:
             self.denied = "expulsado"
         fila = None
@@ -1088,7 +1093,8 @@ class Handler(BaseHTTPRequestHandler):
                 import linux_kvm
 
                 data = self._pcapc_estado()
-                data["arreglo"] = linux_kvm.arreglar()
+                # 0.78: el grupo «input» (leer el teclado) solo si el Panel lo pide tras el aviso
+                data["arreglo"] = linux_kvm.arreglar(emisor=body.get("emisor") is True)
                 return data
             elif step == "diagnostico":
                 if sys.platform.startswith("linux"):

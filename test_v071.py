@@ -803,7 +803,7 @@ class ConServidor(unittest.TestCase):
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux")
     def test_api_arreglar_y_diagnostico(self):
         saved = lk.arreglar
-        lk.arreglar = lambda: {"ok": True, "mensaje": "Escribe tu contraseña"}
+        lk.arreglar = lambda **_k: {"ok": True, "mensaje": "Escribe tu contraseña"}
         try:
             code, data = _req(self.port, "POST", "/api/pcapc/arreglar", b"{}", LOCAL)
             self.assertEqual(code, 200)
