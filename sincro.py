@@ -127,6 +127,7 @@ def atender(who: str, ip: str, data: Any) -> tuple[int, dict]:
     try:  # 0.110: archivos que esperan a que ese PC los recoja
         import entrepcs
 
+        entrepcs.ENTRE.repartir(recoge=who)  # 0.113: lo que aún no tiene se pone a esperarle, solo
         esperan = entrepcs.ENTRE.pendientes_para(who)
     except Exception:  # noqa: BLE001
         esperan = []
@@ -290,6 +291,12 @@ class Sincro:
                 entrepcs.ENTRE.recoger(fila, kd, r["archivos"], suyo["nombre"])
             except Exception:  # noqa: BLE001
                 pass
+        try:  # 0.113: y lo de este PC que a él le falta, se le manda solo
+            import entrepcs
+
+            entrepcs.ENTRE.repartir(directo=pid)
+        except Exception:  # noqa: BLE001
+            pass
         firma_ok = ""
         desacuerdos = 0
         if comparte and r.get("comparte") is True:

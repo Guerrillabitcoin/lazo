@@ -48,7 +48,7 @@ import entrepcs
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IMG_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
-VERSION = "0.112"
+VERSION = "0.113"
 pcapc.VERSION = VERSION  # 0.70: el User-Agent de «Controlar otro PC» lleva la versión
 PROTO = 2  # 0.57: versión del emparejamiento (saludo X25519 de 0.54). El móvil la compara.
 PAIRING = protocol.Pairing()
@@ -67,6 +67,7 @@ UPLOADS = puente.Uploads(control.received_dir)
 control.set_desvio(pcapc.DesvioMovil())  # 0.111: con otro PC bajo control, el ratón del móvil va allí
 pcapc.APUNTAR = lambda texto: conn_log(texto)  # 0.112: lo que tarda este PC cuando lo controla otro
 entrepcs.ENTRE._uploads = lambda: UPLOADS  # 0.110: archivos entre PCs, en la misma carpeta de recibidos
+control.EXTRA_FILES = lambda: entrepcs.ENTRE.para_movil()  # 0.113: el móvil también baja lo que llegó de otro PC
 UP_PATH = re.compile(r"/api/up/([0-9a-f]{20})/(\d{1,7}|done|cancel)")
 GET_PATH = re.compile(r"/api/get/(nube)/([0-9A-Za-z_-]{1,40})/(\d{1,7}|info)")
 IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
@@ -540,11 +541,39 @@ class LazoServer(ThreadingHTTPServer):
         return False
 
 
+def _lista_archivos(remoto: bool) -> dict:
+    """La mesa. 0.113: para el móvil, también lo que llegó de otro PC (así ve lo mismo esté
+    conectado al PC que esté). El Panel ya lo enseña con los recibidos."""
+    data = control.list_files()
+    if not remoto:
+        return data
+    try:
+        extra = [{k: v for k, v in fila.items() if k != "ruta"} for fila in entrepcs.ENTRE.para_movil()]
+    except Exception:  # noqa: BLE001
+        extra = []
+    return {**data, "files": sorted(list(data.get("files", [])) + extra, key=lambda f: int(f.get("at") or 0), reverse=True)}
+
+
+def _archivo_nuevo(resultado: dict, del_movil: bool = False) -> dict:
+    """0.113: hay un archivo nuevo en este PC: se apunta si lo mandó un móvil y se avisa para que
+    vaya a los otros PCs en la vuelta siguiente."""
+    try:
+        if del_movil and isinstance(resultado, dict) and resultado.get("name") and not resultado.get("skipped"):
+            entrepcs.ENTRE.nuevo_del_movil(str(resultado["name"]))
+        sincro.SINCRO.avisar()
+    except Exception:  # noqa: BLE001
+        pass
+    return resultado
+
+
 def _archivos_pc(body: dict) -> dict:
     """0.110: órdenes del Panel para «Archivos entre PCs»."""
     try:
         if "recibir" in body:
             pcapc.AJUSTES.set_archivos(body.get("recibir") is True)
+        elif "compartir" in body:  # 0.113
+            pcapc.AJUSTES.set_compartir_archivos(body.get("compartir") is True)
+            sincro.SINCRO.avisar()
         elif "quitar" in body:
             entrepcs.ENTRE.quitar(str(body.get("quitar", "")))
         elif "enviar" in body:
@@ -788,7 +817,7 @@ class Handler(BaseHTTPRequestHandler):
             self._guard(lambda _body: control.clipboard_history())
             return
         if path == "/api/files":
-            self._guard(lambda _body: control.list_files())
+            self._guard(lambda _body: _lista_archivos(self.remote))
             return
         if path == "/api/archivos-pc":
             self._local_only(lambda _body: entrepcs.ENTRE.ver())
@@ -1273,7 +1302,7 @@ class Handler(BaseHTTPRequestHandler):
         if match:
             up_id, step = match.groups()
             if step == "done":
-                self._guard(lambda body: UPLOADS.finish(up_id, str(body.get("sha256", ""))))
+                self._guard(lambda body: _archivo_nuevo(UPLOADS.finish(up_id, str(body.get("sha256", ""))), del_movil=self.remote))
             elif step == "cancel":
                 self._guard(lambda _body: UPLOADS.cancel(up_id))
             else:
@@ -1516,7 +1545,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.remote and self.headers.get("X-Seal") != "1" and length > 8 * 1024 * 1024:
             # Desde la ventana del PC: sin sello y a disco a trozos, sin el tope de 80 MB.
             try:
-                self._send(200, control.save_file_stream(name, self.rfile, length, puente.MAX_FILE))
+                self._send(200, _archivo_nuevo(control.save_file_stream(name, self.rfile, length, puente.MAX_FILE)))
             except control.ControlError as exc:
                 self.close_connection = True
                 self._send(400, {"error": str(exc)})
@@ -1536,7 +1565,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(400, {"error": str(exc)})
                 return
         try:
-            self._send(200, control.save_file(name, data))
+            self._send(200, _archivo_nuevo(control.save_file(name, data)))
         except control.ControlError as exc:
             self._send(400, {"error": str(exc)})
 
@@ -1674,7 +1703,7 @@ class Handler(BaseHTTPRequestHandler):
                             break
                         out.write(chunk)
                         remaining -= len(chunk)
-            self._send(200, control.finish_photo(part, final, plain_size))
+            self._send(200, _archivo_nuevo(control.finish_photo(part, final, plain_size), del_movil=self.remote))
         except (control.ControlError, protocol.ProtocolError) as exc:
             self._send(400, {"error": str(exc)})
         except OSError:
@@ -1734,7 +1763,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authed():
             self._unauth()
             return
-        self._send(200, control.delete_file(path.rsplit("/", 1)[-1]))
+        try:
+            self._send(200, control.delete_file(path.rsplit("/", 1)[-1]))
+        except control.ControlError as exc:  # 0.113: lo que llegó de otro PC se borra en el Panel
+            self._send(400, {"error": str(exc)})
 
 
 _STATIC_CACHE: dict[str, tuple[float, int, bytes, str]] = {}

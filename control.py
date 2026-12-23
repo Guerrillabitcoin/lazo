@@ -4809,22 +4809,39 @@ def _add_file_row(row: dict[str, Any]) -> dict[str, Any]:
     return {"file": row}
 
 
+# 0.113: archivos que no están en la mesa pero el móvil también puede bajar (los que llegaron de otro
+# PC a la carpeta de recibidos). Lo pone lazo.py: filas {id (8 hex), name, size, at, raw: True, ruta}.
+EXTRA_FILES: Any = None
+
+
+def _extra_file(file_id: str) -> dict[str, Any] | None:
+    if EXTRA_FILES is None or not isinstance(file_id, str):
+        return None
+    try:
+        return next((dict(r) for r in EXTRA_FILES() if r.get("id") == file_id), None)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def file_path(file_id: str) -> tuple[dict[str, Any], Path]:
     row = _file_row(file_id)
     if row is None:
-        raise ControlError("ese archivo ya no está")
+        row = _extra_file(file_id)
+        if row is None:
+            raise ControlError("ese archivo ya no está")
+        return row, Path(row["ruta"])
     return row, _files_dir / row["id"]
 
 
 def read_file(file_id: str) -> tuple[str, bytes]:
-    row = _file_row(file_id)
-    if row is None:
-        raise ControlError("ese archivo ya no está")
-    data = (_files_dir / row["id"]).read_bytes()
+    row, path = file_path(file_id)
+    data = path.read_bytes()
     return row["name"], data if row.get("raw") else _open_seal(data)
 
 
 def delete_file(file_id: str) -> dict[str, Any]:
+    if _file_row(file_id) is None and _extra_file(file_id) is not None:
+        raise ControlError("Ese archivo vino de otro PC y está en la carpeta de recibidos: se borra desde el Panel del PC.")
     with _files_lock:
         row = _file_row(file_id)
         rows = [item for item in _file_rows() if item["id"] != file_id]

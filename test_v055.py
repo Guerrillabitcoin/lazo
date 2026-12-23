@@ -84,7 +84,7 @@ class Web(unittest.TestCase):
         for page in (HTML, MESA):
             self.assertIn('class="lz-logo', page)
             self.assertIn('data-estado="desconectado"', page)
-            self.assertIn("/logo.js?v=0.112", page)
+            self.assertIn("/logo.js?v=0.113", page)
         self.assertIn('rel="manifest"', HTML)
         self.assertIn("data-dinamico", MESA)
 
@@ -106,13 +106,13 @@ class Web(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.112")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.112")
-        self.assertIn("<title>LaZoo 0.112</title>", HTML)
-        self.assertIn("0.112", MESA)
+        self.assertEqual(lazo.VERSION, "0.113")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.113")
+        self.assertIn("<title>LaZoo 0.113</title>", HTML)
+        self.assertIn("0.113", MESA)
         self.assertIn('android:versionName="4"', APK)
         self.assertIn('android:versionCode="67"', APK)
-        self.assertIn("# LaZoo 0.112", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("# LaZoo 0.113", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("## Estado (0.61)", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 
 

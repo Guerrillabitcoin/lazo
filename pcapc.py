@@ -119,7 +119,7 @@ EMERGENCIA = "Ctrl+Alt+Esc"
 UA_PREFIJO = "LaZoo-PC/"
 ARCHIVO_PCS = "otros-pcs.json"
 MAX_PCS = 20
-VERSION = "0.112"
+VERSION = "0.113"
 
 MOVER, BOTON, RUEDA, TECLA, SOLTAR, LATIDO_EV, RESPUESTA, PIDE_PORTA = 1, 2, 3, 4, 5, 6, 7, 8
 PORTA = 9  # solo en tramas P1
@@ -457,6 +457,7 @@ class Ajustes:
         self.nombre = ""  # 0.72: nombre de este PC para los móviles («Renombrar» en el Panel)
         self.suavizar = True  # 0.74: «Suavizar ratón entre PCs» (lo aplica el PC controlado)
         self.archivos = True  # 0.110: «Recibir archivos de mis otros PC»
+        self.compartir_archivos = True  # 0.113: lo de la caja «Archivos» va solo a los otros PCs
         self.compartir_notas = True  # 0.76: «Compartir historial y notas entre mis dispositivos»
         self.pc_id = ""  # 0.76: id fijo de este PC para el registro común de nombres (nombres.py)
         self.borde = False  # 0.79: cambiar de PC con el ratón en el borde (apagado de serie)
@@ -479,6 +480,7 @@ class Ajustes:
         self.suavizar = data.get("otro_pc_suavizar") is not False
         self.compartir_notas = data.get("compartir_notas") is not False
         self.archivos = data.get("otro_pc_archivos") is not False
+        self.compartir_archivos = data.get("otro_pc_compartir_archivos") is not False
         self.borde = data.get("otro_pc_borde") is True
         self.avisos_salto = data.get("otro_pc_avisos_salto") is True
         try:
@@ -673,6 +675,11 @@ class Ajustes:
         self.archivos = on is True
         self._guardar(otro_pc_archivos=self.archivos)
         return self.archivos
+
+    def set_compartir_archivos(self, on: Any) -> bool:
+        self.compartir_archivos = on is True
+        self._guardar(otro_pc_compartir_archivos=self.compartir_archivos)
+        return self.compartir_archivos
 
     def set_tecla(self, texto: str) -> str:
         mods, vk, limpio = leer_tecla(texto)
