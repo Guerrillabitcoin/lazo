@@ -48,7 +48,7 @@ import entrepcs
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IMG_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
-VERSION = "0.110"
+VERSION = "0.112"
 pcapc.VERSION = VERSION  # 0.70: el User-Agent de «Controlar otro PC» lleva la versión
 PROTO = 2  # 0.57: versión del emparejamiento (saludo X25519 de 0.54). El móvil la compara.
 PAIRING = protocol.Pairing()
@@ -64,6 +64,8 @@ VISITS_LOCK = threading.Lock()
 MESA_OPENED = False
 SCHEME = "http"
 UPLOADS = puente.Uploads(control.received_dir)
+control.set_desvio(pcapc.DesvioMovil())  # 0.111: con otro PC bajo control, el ratón del móvil va allí
+pcapc.APUNTAR = lambda texto: conn_log(texto)  # 0.112: lo que tarda este PC cuando lo controla otro
 entrepcs.ENTRE._uploads = lambda: UPLOADS  # 0.110: archivos entre PCs, en la misma carpeta de recibidos
 UP_PATH = re.compile(r"/api/up/([0-9a-f]{20})/(\d{1,7}|done|cancel)")
 GET_PATH = re.compile(r"/api/get/(nube)/([0-9A-Za-z_-]{1,40})/(\d{1,7}|info)")
@@ -1914,7 +1916,10 @@ def start(argv: list[str] | None = None, console: bool = True):
     home = f"http://127.0.0.1:{PORT}/mesa"
     print()
     print(f"  LaZoo {VERSION}")
-    print(f"  PIN: {PAIRING.pin}")
+    if os.environ.get("LAZO_SIN_PIN") == "1":  # 0.112: en Linux, al arrancar con la sesión, esto va a un registro
+        print("  PIN: míralo en el Panel de LaZoo (no se escribe en el registro).")
+    else:
+        print(f"  PIN: {PAIRING.pin}")
     print("  En este PC abre, con http y no con https:")
     print(f"    {home}")
     print("  Misma Wi-Fi de casa. No hace falta VPN.")

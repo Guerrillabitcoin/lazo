@@ -145,9 +145,15 @@ class EntrePCs:
         """Tus otros PCs: «directo» si este PC tiene su clave; «recoge» si solo él nos añadió."""
         import pcapc
 
+        import sincro
+
+        def version(ident: str) -> str | None:
+            """La versión de LaZoo del otro PC: None = aún no ha sincronizado; "" = anterior a la 0.111."""
+            return sincro.VERSIONES.get(ident)
+
         out, vistos = [], set()
         for pc in pcapc.PCS.listar():
-            out.append({"id": "d:" + pc["id"], "nombre": pc.get("nombre") or pc["host"], "modo": "directo"})
+            out.append({"id": "d:" + pc["id"], "nombre": pc.get("nombre") or pc["host"], "modo": "directo", "version": version(pc["id"])})
             vistos.add(pc.get("clave") or "")
         try:
             filas = self.aprobados()
@@ -155,7 +161,8 @@ class EntrePCs:
             filas = []
         for d in filas:
             if d.get("es_pc") and d.get("state") == "aprobado" and not d.get("duplicado") and (d.get("clave") or "?") not in vistos:
-                out.append({"id": "r:" + d["id"], "nombre": d.get("apodo") or str(d.get("label") or d["id"][:4]).removeprefix("PC · "), "modo": "recoge"})
+                out.append({"id": "r:" + d["id"], "nombre": d.get("apodo") or str(d.get("label") or d["id"][:4]).removeprefix("PC · "), "modo": "recoge",
+                            "version": version(d["id"])})
         return out
 
     # --- mandar -----------------------------------------------------------------------------
