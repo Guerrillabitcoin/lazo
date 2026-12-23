@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.110";
+const PAGE_VERSION = "0.113";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -1820,7 +1820,13 @@ function renderFiles(items) {
       await lzFetch("/api/files/" + item.id, { method: "DELETE" });
       syncClipboard();
     });
-    row.append(link, remove);
+    if (item.de) {  // 0.113: llegó de otro de tus PC; está en su carpeta de recibidos y se borra en el Panel
+      const de = document.createElement("small");
+      de.textContent = "de " + item.de;
+      row.append(link, de);
+    } else {
+      row.append(link, remove);
+    }
     list.append(row);
   }
 }

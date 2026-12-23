@@ -218,8 +218,11 @@ class Arranque(unittest.TestCase):
         self.assertFalse(arr.esperar_escritorio({}, tope=5, systemd=dict, reloj=lambda: next(t), dormir=lambda s: None))
 
     def test_el_registro_no_guarda_el_pin(self):
+        # 0.112: la salida de LaZoo ya se guarda (hace falta para saber qué pasó), pero sin el PIN:
+        # arranque_linux pone LAZO_SIN_PIN y lazo.start() no lo escribe (test_v112.Registro).
         codigo = Path(arr.__file__).read_text(encoding="utf-8")
-        self.assertIn("stdout=subprocess.DEVNULL", codigo)
+        self.assertIn('env["LAZO_SIN_PIN"] = "1"', codigo)
+        self.assertNotIn("PAIRING", codigo)
 
     def test_marcado_solo_si_va_a_arrancar(self):
         bandeja_linux.set_autostart(True)
@@ -280,7 +283,7 @@ class Panel(unittest.TestCase):
             self.assertEqual(borde.aviso_wayland(False, lambda: (False, "x")), "")
 
     def test_version(self):
-        self.assertEqual((lazo.VERSION, pcapc.VERSION, (ROOT / "VERSION.txt").read_text().strip()), ("0.110",) * 3)
+        self.assertEqual((lazo.VERSION, pcapc.VERSION, (ROOT / "VERSION.txt").read_text().strip()), ("0.113",) * 3)
         self.assertIn("Novedad 0.109", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("- 0.109 (rama `claude/linux-windows-borde`", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 

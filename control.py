@@ -166,11 +166,48 @@ def backend_for(system: str, display: str | None, wayland: str | None, ydotool_r
     return "pynput"
 
 
+_desvio = None      # 0.111: pcapc.DesvioMovil; mientras este PC controla a otro, el móvil va allí
+_empuje = [0, 0]    # 0.111: lo que el móvil ha movido desde la última vez que lo miró el vigilante del borde
+
+
+def set_desvio(obj) -> None:
+    global _desvio
+    _desvio = obj
+
+
+def _desviado():
+    d = _desvio
+    try:
+        return d if d is not None and d.activo() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _al_otro(fn, *args) -> None:
+    try:
+        fn(*args)
+    except ValueError as exc:
+        raise ControlError(str(exc)) from exc
+
+
+def empujon_movil() -> tuple[int, int]:
+    """0.111: lo que el móvil ha empujado el ratón (aunque el puntero ya no avance, en el borde)."""
+    dx, dy = _empuje
+    _empuje[0] = _empuje[1] = 0
+    return dx, dy
+
+
 def move_mouse(dx: int, dy: int) -> None:
     dx = max(-4000, min(4000, int(dx)))
     dy = max(-4000, min(4000, int(dy)))
     if dx == 0 and dy == 0:
         return
+    otro = _desviado()
+    if otro is not None:
+        otro.mover(dx, dy)
+        return
+    _empuje[0] += dx
+    _empuje[1] += dy
     _mark_injected()
     if _move_hook is not None:
         _move_hook(dx, dy)
@@ -986,6 +1023,12 @@ def _linux_xtest(dx: int, dy: int) -> bool:
 
 def mouse_click(button: str, count: int = 1) -> None:
     count = max(1, min(3, int(count)))
+    otro = _desviado()
+    if otro is not None:
+        for _ in range(count):
+            _al_otro(otro.boton, button, True)
+            _al_otro(otro.boton, button, False)
+        return
     CONTINUO.flush()
     SMOOTHER.flush()
     with _mouse_lock:
@@ -994,6 +1037,9 @@ def mouse_click(button: str, count: int = 1) -> None:
 
 
 def mouse_down(button: str) -> None:
+    otro = _desviado()
+    if otro is not None:
+        return _al_otro(otro.boton, button, True)
     CONTINUO.flush()
     SMOOTHER.flush()
     with _mouse_lock:
@@ -1002,6 +1048,9 @@ def mouse_down(button: str) -> None:
 
 
 def mouse_up(button: str) -> None:
+    otro = _desviado()
+    if otro is not None:
+        return _al_otro(otro.boton, button, False)
     CONTINUO.flush()
     SMOOTHER.flush()
     with _mouse_lock:
@@ -1023,6 +1072,9 @@ def scroll_mouse(dy: int) -> None:
     steps = scroll_steps(dy)
     if steps == 0:
         return
+    otro = _desviado()
+    if otro is not None:
+        return _al_otro(otro.rueda, steps)
     CONTINUO.flush()
     SMOOTHER.flush()
     with _mouse_lock:
@@ -1033,14 +1085,20 @@ def scroll_mouse(dy: int) -> None:
 def press_key(name: str) -> None:
     if not isinstance(name, str) or not name or len(name) > 32:
         raise ControlError("tecla no válida")
+    otro = _desviado()
+    if otro is not None:
+        return _al_otro(otro.tecla, name)
     with _lock:
         _keyboard_send(name)
 
 
-def type_text(text: str) -> None:
+def type_text(text: str, desviar: bool = True) -> None:
     if not isinstance(text, str):
         raise ControlError("texto no válido")
     text = text[:400]
+    otro = _desviado() if desviar else None
+    if otro is not None:
+        return _al_otro(otro.texto, text) if text else None
     with _lock:
         _mouse, keyboard = _input()
         keyboard.type(text)
@@ -4751,22 +4809,39 @@ def _add_file_row(row: dict[str, Any]) -> dict[str, Any]:
     return {"file": row}
 
 
+# 0.113: archivos que no están en la mesa pero el móvil también puede bajar (los que llegaron de otro
+# PC a la carpeta de recibidos). Lo pone lazo.py: filas {id (8 hex), name, size, at, raw: True, ruta}.
+EXTRA_FILES: Any = None
+
+
+def _extra_file(file_id: str) -> dict[str, Any] | None:
+    if EXTRA_FILES is None or not isinstance(file_id, str):
+        return None
+    try:
+        return next((dict(r) for r in EXTRA_FILES() if r.get("id") == file_id), None)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def file_path(file_id: str) -> tuple[dict[str, Any], Path]:
     row = _file_row(file_id)
     if row is None:
-        raise ControlError("ese archivo ya no está")
+        row = _extra_file(file_id)
+        if row is None:
+            raise ControlError("ese archivo ya no está")
+        return row, Path(row["ruta"])
     return row, _files_dir / row["id"]
 
 
 def read_file(file_id: str) -> tuple[str, bytes]:
-    row = _file_row(file_id)
-    if row is None:
-        raise ControlError("ese archivo ya no está")
-    data = (_files_dir / row["id"]).read_bytes()
+    row, path = file_path(file_id)
+    data = path.read_bytes()
     return row["name"], data if row.get("raw") else _open_seal(data)
 
 
 def delete_file(file_id: str) -> dict[str, Any]:
+    if _file_row(file_id) is None and _extra_file(file_id) is not None:
+        raise ControlError("Ese archivo vino de otro PC y está en la carpeta de recibidos: se borra desde el Panel del PC.")
     with _files_lock:
         row = _file_row(file_id)
         rows = [item for item in _file_rows() if item["id"] != file_id]

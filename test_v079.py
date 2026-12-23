@@ -180,7 +180,7 @@ class Protocolo(unittest.TestCase):
             pcapc.decodificar(pcapc.codificar(3, [(pcapc.ENTRAR, 9, 0)]))
 
     def test_version_del_canal(self):
-        self.assertEqual(pcapc.KVM_VERSION, 4)
+        self.assertEqual(pcapc.KVM_VERSION, 5)  # 0.113: texto del móvil
         self.assertGreater(pcapc.ENTRAR, pcapc.PIDE_TODO)
 
     def test_receptor_coloca_y_no_rebota_al_entrar(self):
@@ -233,8 +233,8 @@ class Interfaz(unittest.TestCase):
     def test_version(self):
         import lazo
 
-        self.assertEqual(lazo.VERSION, "0.110")
-        self.assertIn("0.110", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
+        self.assertEqual(lazo.VERSION, "0.113")
+        self.assertIn("0.113", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
         self.assertIn("Novedad 0.79", (ROOT / "README.md").read_text(encoding="utf-8"))
 
 

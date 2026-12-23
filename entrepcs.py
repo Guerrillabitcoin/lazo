@@ -8,6 +8,12 @@ Quién habla con quién (igual que sincro.py)
     - Si no (solo el otro añadió a este): el archivo espera aquí y el otro lo recoge solo en su
       siguiente sincronización (cada 5 s), con la misma ruta.
 
+0.113: «compartir». Lo que entra en la caja «Archivos» de un PC (lo que se suelta en su Panel y lo
+que le manda un móvil) va solo a sus otros PCs, por el camino que funcione: si el otro nos está
+visitando (sincroniza con este cada 5 s), lo recoge él; si no, se le empuja; y si empujar falla
+(su dirección cambió, ya no nos acepta), espera a que lo recoja. Lo que llegó de otro PC no se
+reenvía (cada PC comparte lo suyo). Borrar es cosa de cada PC: lo borrado no vuelve.
+
 El que recibe lo guarda en su carpeta de recibidos con `puente.Uploads`: a trozos en disco, con
 el tope por archivo y el margen de disco del puente, nombre saneado y SHA-256 comprobado al
 final. Un envío cortado se retoma donde iba. Nada se abre ni se ejecuta. Se puede apagar con
@@ -36,6 +42,12 @@ MAX_CUERPO = puente.CHUNK + 16384  # un trozo sellado y su cabecera
 MAX_ENVIOS = 30                    # los que recuerda el Panel
 MAX_RECIBIDOS = 200
 ARCHIVO_RECIBIDOS = "recibidos-de-pc.json"
+ARCHIVO_COMPARTIDOS = "archivos-compartidos.json"  # 0.113: qué tiene ya cada PC y qué mandó un móvil
+RECIENTE = 20.0        # s desde la última visita de un PC: su camino («recoge») se da por bueno
+REINTENTO = 60.0       # s antes de volver a intentar solo un envío que falló
+MAX_AUTO = 2           # envíos automáticos a la vez con cada PC
+MAX_COMPARTIDOS = 600  # huellas que se recuerdan por PC
+MAX_DEL_MOVIL = 200
 ANTIGUO = "El otro PC tiene un LaZoo anterior a la 0.110: actualízalo para pasarle archivos."
 
 
@@ -80,31 +92,52 @@ def pedir(fila: dict, kd: bytes, cab: dict, datos: bytes = b"", timeout: float =
 
 
 class Fuente:
-    """Un archivo de la caja «Archivos» de este PC, leído a trozos."""
+    """Un archivo de este PC, leído a trozos. `ref` es el id de la mesa (lo soltado en el Panel) o,
+    0.113, «m:nombre»: uno que mandó un móvil a la carpeta de recibidos."""
 
-    def __init__(self, file_id: str) -> None:
+    def __init__(self, ref: str) -> None:
         import control
 
-        fila, ruta = control.file_path(file_id)
-        self.nombre, self.size = str(fila["name"]), int(fila["size"])
-        self._ruta: Path | None = ruta if fila.get("raw") else None
-        # Los pequeños están cifrados en disco (hasta 80 MB): se abren una vez en memoria.
-        self._datos = None if self._ruta else control.read_file(file_id)[1]
-        self.total = max(1, (self.size + puente.CHUNK - 1) // puente.CHUNK)
-        self.huella = f"{file_id}:{self.size}:{int(fila.get('at') or 0)}"
+        self.ref = str(ref)
+        self._datos: bytes | None = None
         self._sha = ""
+        if self.ref.startswith("m:"):
+            carpeta = Path(control.received_dir()).resolve()
+            ruta = (carpeta / self.ref[2:]).resolve()
+            if ruta.parent != carpeta or not ruta.is_file():
+                raise ErrorArchivo("ese archivo ya no está")
+            st = ruta.stat()
+            self.nombre, self.size, self._ruta = ruta.name, int(st.st_size), ruta
+            self.huella = f"m:{ruta.name}:{st.st_size}:{int(st.st_mtime)}"
+        else:
+            fila, ruta = control.file_path(self.ref)
+            self.nombre, self.size = str(fila["name"]), int(fila["size"])
+            self._ruta = ruta if fila.get("raw") else None
+            self.huella = f"{self.ref}:{self.size}:{int(fila.get('at') or 0)}"
+        self.total = max(1, (self.size + puente.CHUNK - 1) // puente.CHUNK)
+
+    def _abierto(self) -> bytes:
+        # Los pequeños están cifrados en disco (hasta 80 MB): se abren en memoria solo al mandarlos.
+        if self._datos is None:
+            import control
+
+            self._datos = control.read_file(self.ref)[1]
+        return self._datos
 
     def trozo(self, i: int) -> bytes:
         if not 0 <= i < self.total:
             raise ErrorArchivo("Trozo fuera de rango")
         if self._ruta is not None:
             return puente.read_chunk(self._ruta, i)
-        return self._datos[i * puente.CHUNK:(i + 1) * puente.CHUNK]
+        return self._abierto()[i * puente.CHUNK:(i + 1) * puente.CHUNK]
 
     def sha256(self) -> str:
         if not self._sha:
-            self._sha = puente.file_sha256(self._ruta) if self._ruta is not None else hashlib.sha256(self._datos).hexdigest()
+            self._sha = puente.file_sha256(self._ruta) if self._ruta is not None else hashlib.sha256(self._abierto()).hexdigest()
         return self._sha
+
+    def soltar(self) -> None:
+        self._datos = None
 
 
 class EntrePCs:
@@ -120,6 +153,7 @@ class EntrePCs:
         self._mios: dict[str, set[str]] = {}   # PC que manda → subidas que empezó aquí
         self._recogiendo: set[str] = set()
         self._recibidos: dict[str, str] | None = None
+        self._comp: dict[str, Any] | None = None  # 0.113: {"hechos": {pc: [huellas]}, "movil": [nombres]}
 
     # --- piezas de fuera -----------------------------------------------------------------
     def uploads(self) -> Any:
@@ -140,46 +174,93 @@ class EntrePCs:
 
         return bool(getattr(pcapc.AJUSTES, "archivos", True))
 
-    # --- a quién se puede mandar ------------------------------------------------------------
-    def destinos(self) -> list[dict]:
-        """Tus otros PCs: «directo» si este PC tiene su clave; «recoge» si solo él nos añadió."""
+    @staticmethod
+    def _comparte() -> bool:
         import pcapc
 
-        out, vistos = [], set()
+        return bool(getattr(pcapc.AJUSTES, "compartir_archivos", True))
+
+    # --- a quién se puede mandar ------------------------------------------------------------
+    def destinos(self) -> list[dict]:
+        """Tus otros PCs, uno por PC. `directo` = su id en «Controlar otro PC» (este PC tiene su
+        clave y le empuja); `recoge` = su id como dispositivo aprobado aquí (él nos visita y se lo
+        lleva). 0.113: un PC puede tener los dos caminos; antes solo se probaba el directo."""
+        import pcapc
+
+        import sincro
+
+        def version(*ids: str) -> str | None:
+            """La versión de LaZoo del otro PC: None = aún no ha sincronizado; "" = anterior a la 0.111."""
+            return next((v for v in (sincro.VERSIONES.get(i) for i in ids if i) if v is not None), None)
+
+        out: dict[str, dict] = {}
         for pc in pcapc.PCS.listar():
-            out.append({"id": "d:" + pc["id"], "nombre": pc.get("nombre") or pc["host"], "modo": "directo"})
-            vistos.add(pc.get("clave") or "")
+            clave = pc.get("clave") or "d:" + pc["id"]
+            out[clave] = {"id": "d:" + pc["id"], "pc": clave, "nombre": pc.get("nombre") or pc["host"], "modo": "directo",
+                          "directo": pc["id"], "recoge": "", "version": version(pc["id"])}
         try:
             filas = self.aprobados()
         except Exception:  # noqa: BLE001
             filas = []
         for d in filas:
-            if d.get("es_pc") and d.get("state") == "aprobado" and not d.get("duplicado") and (d.get("clave") or "?") not in vistos:
-                out.append({"id": "r:" + d["id"], "nombre": d.get("apodo") or str(d.get("label") or d["id"][:4]).removeprefix("PC · "), "modo": "recoge"})
-        return out
+            if not (d.get("es_pc") and d.get("state") == "aprobado" and not d.get("duplicado")):
+                continue
+            clave = d.get("clave") or "r:" + d["id"]
+            if clave in out:
+                out[clave]["recoge"] = d["id"]
+                out[clave]["version"] = version(out[clave]["directo"], d["id"])
+            else:
+                out[clave] = {"id": "r:" + d["id"], "pc": clave, "modo": "recoge", "directo": "", "recoge": d["id"],
+                              "nombre": d.get("apodo") or str(d.get("label") or d["id"][:4]).removeprefix("PC · "),
+                              "version": version(d["id"])}
+        return list(out.values())
+
+    @staticmethod
+    def _visita_reciente(who: str) -> bool:
+        import sincro
+
+        fila = sincro.ENTRANTES.get(who) if who else None
+        return bool(fila) and time.time() - float(fila.get("visto") or 0) < RECIENTE
+
+    def _camino(self, dest: dict) -> str:
+        """Por dónde va: si ese PC nos está visitando ahora, que lo recoja (es el camino que se sabe
+        que funciona); si no, directo si se puede."""
+        if dest["recoge"] and (not dest["directo"] or self._visita_reciente(dest["recoge"])):
+            return "recoge"
+        return "directo"
 
     # --- mandar -----------------------------------------------------------------------------
-    def enviar(self, file_id: str, destino: str, hilo: bool = True) -> dict:
-        dest = next((d for d in self.destinos() if d["id"] == destino), None)
+    def enviar(self, file_id: str, destino: str, hilo: bool = True, auto: bool = False, camino: str = "") -> dict:
+        dest = next((d for d in self.destinos() if destino in (d["id"], d["pc"], "d:" + d["directo"], "r:" + d["recoge"])), None)
         if dest is None:
             raise ErrorArchivo("Ese PC ya no está en la lista")
         try:
             fuente = Fuente(str(file_id))
+        except ErrorArchivo:
+            raise
         except Exception as exc:  # noqa: BLE001 (ControlError: ya no está)
             raise ErrorArchivo(str(exc) or "ese archivo ya no está") from exc
+        if camino not in ("directo", "recoge") or not dest[camino]:
+            camino = self._camino(dest)
         with self.lock:
             for e in self.envios:
-                if e["archivo"] == file_id and e["a"] == destino and e["estado"] in ("enviando", "esperando"):
+                if e["archivo"] == fuente.ref and e["pc"] == dest["pc"] and e["estado"] in ("enviando", "esperando"):
                     return dict(e)
-            envio = {"id": secrets.token_hex(8), "archivo": str(file_id), "nombre": fuente.nombre, "size": fuente.size,
-                     "a": destino, "a_nombre": dest["nombre"], "modo": dest["modo"], "hecho": 0, "total": fuente.total,
-                     "estado": "enviando" if dest["modo"] == "directo" else "esperando", "mensaje": "", "at": int(time.time())}
+            for e in [e for e in self.envios if e["archivo"] == fuente.ref and e["pc"] == dest["pc"]]:
+                self.envios.remove(e)  # el intento anterior con ese PC (error, hecho): lo sustituye este
+                self._fuentes.pop(e["id"], None)
+            envio = {"id": secrets.token_hex(8), "archivo": fuente.ref, "nombre": fuente.nombre, "size": fuente.size,
+                     "a": ("d:" + dest["directo"]) if camino == "directo" else ("r:" + dest["recoge"]), "a_nombre": dest["nombre"],
+                     "modo": camino, "pc": dest["pc"], "huella": fuente.huella, "auto": bool(auto),
+                     "otra": ("r:" + dest["recoge"]) if camino == "directo" and dest["recoge"] else "",
+                     "hecho": 0, "total": fuente.total, "estado": "enviando" if camino == "directo" else "esperando",
+                     "mensaje": "", "at": int(time.time())}
             self.envios.insert(0, envio)
             self._fuentes[envio["id"]] = fuente
             for viejo in self.envios[MAX_ENVIOS:]:
                 self._fuentes.pop(viejo["id"], None)
             del self.envios[MAX_ENVIOS:]
-        if dest["modo"] == "directo":
+        if camino == "directo":
             if hilo:
                 threading.Thread(target=self._empujar, args=(envio,), name="lazo-archivo-pc", daemon=True).start()
             else:
@@ -190,7 +271,23 @@ class EntrePCs:
         with self.lock:
             envio["estado"], envio["mensaje"] = estado, mensaje
             if estado != "esperando":
-                self._fuentes.pop(envio["id"], None)
+                fuente = self._fuentes.pop(envio["id"], None)
+                if hasattr(fuente, "soltar"):
+                    fuente.soltar()
+            if estado == "error":
+                envio["at"] = int(time.time())  # desde cuándo cuenta el reintento
+        if estado == "hecho":
+            self._marcar(envio.get("pc", ""), envio.get("huella", ""))
+
+    def _esperar_a_que_recoja(self, envio: dict, por: str) -> bool:
+        """0.113: no se pudo empujar; si ese PC también nos visita, que lo recoja él."""
+        with self.lock:
+            otra = envio.get("otra")
+            if not otra or envio["estado"] != "enviando":
+                return False
+            envio.update(a=otra, otra="", modo="recoge", estado="esperando", hecho=0,
+                         mensaje=f"No llego a él directamente ({por}): espera a que lo recoja.")
+        return True
 
     def _empujar(self, envio: dict) -> None:
         import pcapc
@@ -202,9 +299,16 @@ class EntrePCs:
             if fila is None or fila["id"] != pid:
                 raise ErrorArchivo("Ese PC ya no está en la lista")
             kd = pcapc.PCS.clave(pid)
-            code, r, _ = self.pedir(fila, kd, {"que": "empieza", "nombre": fuente.nombre, "size": fuente.size, "huella": fuente.huella})
+            try:
+                code, r, _ = self.pedir(fila, kd, {"que": "empieza", "nombre": fuente.nombre, "size": fuente.size, "huella": fuente.huella})
+            except (pcapc.ErrorPC, OSError) as exc:  # no se llega: ¿cambió su dirección? ¿apagado?
+                if self._esperar_a_que_recoja(envio, "no contesta en " + str(fila.get("host") or "su dirección")):
+                    return
+                raise ErrorArchivo(str(exc)) from exc
             if code == 404:
                 raise ErrorArchivo(ANTIGUO)
+            if code == 401 and self._esperar_a_que_recoja(envio, "ya no acepta a este PC"):
+                return
             if code != 200:
                 raise ErrorArchivo(pcapc.mensaje_error(code, r))
             if r.get("ya"):
@@ -236,6 +340,7 @@ class EntrePCs:
                         e["estado"] = "cancelado"
                     self.envios.remove(e)
                     self._fuentes.pop(e["id"], None)
+                    self._marcar(e.get("pc", ""), e.get("huella", ""))  # 0.113: lo cancelado no se manda solo otra vez
         return {"ok": True}
 
     # --- lo que pide el otro PC (lazo.py: ya firmado, aprobado y de un PC) -----------------
@@ -305,7 +410,7 @@ class EntrePCs:
         """Lo que espera a que ese PC lo recoja (va en la respuesta de la sincronización)."""
         with self.lock:
             return [{"id": e["id"], "nombre": e["nombre"], "size": e["size"], "total": e["total"]}
-                    for e in self.envios if e["a"] == "r:" + who and e["estado"] == "esperando"][:10]
+                    for e in self.envios if e["a"] == "r:" + who and e["estado"] in ("esperando", "enviando")][:10]
 
     # --- recoger lo que el otro PC nos tiene preparado (desde sincro.py) -------------------
     def recoger(self, fila: dict, kd: bytes, lista: Any, nombre_pc: str = "", hilo: bool = True) -> int:
@@ -397,11 +502,179 @@ class EntrePCs:
             except OSError:
                 pass
 
+    # --- 0.113: compartir solo -------------------------------------------------------------------
+    def _estado_comp(self) -> dict[str, Any]:
+        with self.lock:
+            if self._comp is None:
+                hechos: dict[str, list[str]] = {}
+                movil: list[str] = []
+                try:
+                    f = self._archivo_recibidos().with_name(ARCHIVO_COMPARTIDOS)
+                    data = json.loads(f.read_text(encoding="utf-8"))
+                    if isinstance(data, dict):
+                        h = data.get("hechos")
+                        hechos = {str(k)[:80]: [str(x)[:300] for x in v][-MAX_COMPARTIDOS:] for k, v in h.items() if isinstance(v, list)} if isinstance(h, dict) else {}
+                        movil = [str(x)[:255] for x in data.get("movil", []) if isinstance(x, str)][-MAX_DEL_MOVIL:]
+                except (OSError, ValueError):
+                    pass
+                self._comp = {"hechos": hechos, "movil": movil}
+            return self._comp
+
+    def _guardar_comp(self) -> None:
+        if "unittest" in sys.modules and self._carpeta is None:
+            return
+        try:
+            f = self._archivo_recibidos().with_name(ARCHIVO_COMPARTIDOS)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_name(f.name + ".tmp")
+            tmp.write_text(json.dumps(self._comp, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(f)
+        except OSError:
+            pass
+
+    def _marcar(self, pc: str, huella: str) -> None:
+        """Ese PC ya tiene (o ya no quiere) ese archivo: no se le vuelve a mandar solo."""
+        if not pc or not huella:
+            return
+        with self.lock:
+            lista = self._estado_comp()["hechos"].setdefault(pc, [])
+            if huella not in lista:
+                lista.append(huella)
+                del lista[:-MAX_COMPARTIDOS]
+                self._guardar_comp()
+
+    def nuevo_del_movil(self, nombre: str) -> None:
+        """Un móvil acaba de dejar ese archivo en la carpeta de recibidos (lo dice lazo.py). Solo lo
+        apuntado aquí se comparte: nunca el resto de lo que haya en esa carpeta."""
+        nombre = str(nombre or "")
+        if not nombre or "/" in nombre or "\\" in nombre:  # lo subido dentro de una carpeta no se comparte solo
+            return
+        with self.lock:
+            lista = self._estado_comp()["movil"]
+            if nombre in lista:
+                lista.remove(nombre)
+            lista.append(nombre)
+            del lista[:-MAX_DEL_MOVIL]
+            self._guardar_comp()
+
+    def locales(self) -> list[dict]:
+        """Lo que este PC pone en común: lo soltado en su Panel y lo que le mandó un móvil. Lo que
+        llegó de otro PC no (lo comparte quien lo tiene de origen)."""
+        import control
+
+        out: list[dict] = []
+        try:
+            for f in control.list_files().get("files", []):
+                out.append({"ref": str(f["id"]), "nombre": str(f["name"]), "size": int(f["size"]),
+                            "huella": f"{f['id']}:{int(f['size'])}:{int(f.get('at') or 0)}"})
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            carpeta = Path(control.received_dir())
+            de_pc = self.recibidos()
+            with self.lock:
+                nombres = list(self._estado_comp()["movil"])
+            for nombre in reversed(nombres):
+                if nombre in de_pc:
+                    continue
+                try:
+                    st = (carpeta / nombre).stat()
+                except OSError:
+                    continue
+                out.append({"ref": "m:" + nombre, "nombre": nombre, "size": int(st.st_size),
+                            "huella": f"m:{nombre}:{st.st_size}:{int(st.st_mtime)}"})
+        except Exception:  # noqa: BLE001
+            pass
+        return out
+
+    def repartir(self, directo: str = "", recoge: str = "", hilo: bool = True) -> int:
+        """Manda solo lo que a ese PC le falta. Se llama cuando se sabe que está: tras sincronizar
+        con él (`directo`: su id en «Controlar otro PC») o cuando nos visita (`recoge`: su id de
+        dispositivo). Como mucho MAX_AUTO a la vez; el resto, en las vueltas siguientes."""
+        if not self._comparte() or not (directo or recoge):
+            return 0
+        dest = next((d for d in self.destinos() if (directo and d["directo"] == directo) or (recoge and d["recoge"] == recoge)), None)
+        if dest is None:
+            return 0
+        ahora = time.time()
+        with self.lock:
+            ya = set(self._estado_comp()["hechos"].get(dest["pc"], ()))
+            suyos = [e for e in self.envios if e.get("pc") == dest["pc"]]
+        cupo = MAX_AUTO - sum(1 for e in suyos if e["estado"] in ("enviando", "esperando"))
+        mandados = 0
+        for f in self.locales():
+            if cupo <= 0:
+                break
+            if f["huella"] in ya:
+                continue
+            previo = next((e for e in suyos if e["archivo"] == f["ref"]), None)
+            if previo is not None and previo["estado"] in ("enviando", "esperando"):
+                continue
+            if previo is not None and previo["estado"] == "error" and ahora - float(previo.get("at") or 0) < REINTENTO:
+                continue
+            if previo is not None and previo["estado"] == "hecho" and previo.get("huella") == f["huella"]:
+                continue
+            try:
+                self.enviar(f["ref"], dest["id"], hilo=hilo, auto=True, camino="recoge" if recoge else "")
+            except ErrorArchivo:
+                continue
+            cupo -= 1
+            mandados += 1
+        return mandados
+
+    def para_movil(self) -> list[dict]:
+        """Lo que llegó de otro PC y sigue en la carpeta de recibidos, con forma de fila de la mesa
+        para que el móvil también pueda bajarlo desde este PC (lazo.py lo añade a su lista)."""
+        import control
+
+        out: list[dict] = []
+        try:
+            carpeta = Path(control.received_dir()).resolve()
+        except OSError:
+            return out
+        for nombre, de in reversed(list(self.recibidos().items())):
+            ruta = carpeta / nombre
+            try:
+                if ruta.resolve().parent != carpeta or not ruta.is_file():
+                    continue
+                st = ruta.stat()
+            except OSError:
+                continue
+            out.append({"id": hashlib.sha256(("pc|" + nombre).encode("utf-8")).hexdigest()[:8], "name": nombre,
+                        "size": int(st.st_size), "at": int(st.st_mtime), "raw": True, "ruta": str(ruta), "de": de})
+            if len(out) >= 30:
+                break
+        return out
+
+    def reparto(self) -> dict[str, list[dict]]:
+        """Para el Panel: por cada archivo de este PC, cómo va con cada uno de los otros."""
+        dests = self.destinos()
+        if not dests:
+            return {}
+        with self.lock:
+            hechos = {k: set(v) for k, v in self._estado_comp()["hechos"].items()}
+            envios = [dict(e) for e in self.envios]
+        out: dict[str, list[dict]] = {}
+        for f in self.locales():
+            filas = []
+            for d in dests:
+                e = next((x for x in envios if x["archivo"] == f["ref"] and x.get("pc") == d["pc"]), None)
+                if e is not None and (e["estado"] != "hecho" or e.get("huella") == f["huella"]):
+                    filas.append({"pc": d["pc"], "nombre": d["nombre"], "estado": e["estado"], "envio": e["id"]})
+                elif f["huella"] in hechos.get(d["pc"], ()):
+                    filas.append({"pc": d["pc"], "nombre": d["nombre"], "estado": "hecho", "envio": ""})
+                else:
+                    filas.append({"pc": d["pc"], "nombre": d["nombre"], "estado": "pendiente", "envio": ""})
+            out[f["ref"]] = filas
+        return out
+
     # --- Panel ------------------------------------------------------------------------------
     def ver(self) -> dict:
         with self.lock:
             envios = [dict(e) for e in self.envios]
-        return {"destinos": self.destinos(), "envios": envios, "recibidos": self.recibidos(), "recibir": self._recibe()}
+        comparte = self._comparte()
+        return {"destinos": self.destinos(), "envios": envios, "recibidos": self.recibidos(), "recibir": self._recibe(),
+                "compartir": comparte, "reparto": self.reparto() if comparte else {}}
 
 
 ENTRE = EntrePCs()

@@ -704,14 +704,14 @@ class SinBucles(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.110")
-        self.assertEqual(pcapc.VERSION, "0.110")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.110")
-        self.assertIn('<p class="ver">0.110', MESA)
-        self.assertIn("<title>LaZoo 0.110</title>", HTML)
-        self.assertIn('const PAGE_VERSION = "0.110"', JS)
+        self.assertEqual(lazo.VERSION, "0.113")
+        self.assertEqual(pcapc.VERSION, "0.113")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.113")
+        self.assertIn('<p class="ver">0.113', MESA)
+        self.assertIn("<title>LaZoo 0.113</title>", HTML)
+        self.assertIn('const PAGE_VERSION = "0.113"', JS)
         self.assertIn("Novedad 0.76", (ROOT / "README.md").read_text(encoding="utf-8"))
-        self.assertEqual(pcapc.KVM_VERSION, 4)
+        self.assertEqual(pcapc.KVM_VERSION, 5)  # 0.113: texto del móvil
 
     def test_ci_compila_los_modulos_nuevos(self):
         ci = (ROOT / "ci" / "construir.yml").read_text(encoding="utf-8")
