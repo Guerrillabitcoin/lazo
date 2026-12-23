@@ -88,6 +88,7 @@ import base64
 import json
 import os
 import platform
+import queue
 import re
 import secrets
 import socket
@@ -118,7 +119,7 @@ EMERGENCIA = "Ctrl+Alt+Esc"
 UA_PREFIJO = "LaZoo-PC/"
 ARCHIVO_PCS = "otros-pcs.json"
 MAX_PCS = 20
-VERSION = "0.111"
+VERSION = "0.112"
 
 MOVER, BOTON, RUEDA, TECLA, SOLTAR, LATIDO_EV, RESPUESTA, PIDE_PORTA = 1, 2, 3, 4, 5, 6, 7, 8
 PORTA = 9  # solo en tramas P1
@@ -1186,6 +1187,11 @@ class Receptor:
         if numero <= self.numero:
             raise protocol.ProtocolError("trama repetida")
         self.numero = numero
+        return self.hacer(eventos)
+
+    def hacer(self, eventos: list[tuple], latidos: bool = True) -> list[tuple]:
+        """Aplica los eventos de una trama. 0.112: con `latidos=False` no contesta a los latidos (ya
+        los contestó quien lee la conexión, sin esperar a esto: ver `bucle_receptor`)."""
         respuestas: list[tuple] = []
         mx = my = 0
         for ev in eventos:
@@ -1218,7 +1224,8 @@ class Receptor:
                 continue
             if tipo == LATIDO_EV:
                 respuestas.extend(self._avisos_borde_ya())
-                respuestas.append((RESPUESTA, ev[1]))
+                if latidos:
+                    respuestas.append((RESPUESTA, ev[1]))
                 continue
             if tipo == RESPUESTA:
                 continue
@@ -1310,15 +1317,111 @@ class Receptor:
             self._mcond.notify()
 
 
+PACIENCIA = 0.25  # s que quien lee espera a que se aplique una trama antes de contestar su latido
+ATASCO = 10.0     # s aplicando UNA trama: ya no se contesta (el otro PC vuelve solo al suyo)
+LENTO = 1.0       # s: desde aquí se apunta en el diagnóstico qué tardó
+APUNTAR: Callable[[str], None] | None = None  # lazo.py pone su registro de conexión (sin secretos)
+_NOMBRE_EV = {MOVER: "mover", BOTON: "botón", RUEDA: "rueda", TECLA: "tecla", SOLTAR: "soltar", MOVER_T: "mover",
+              ENTRAR: "entrar por el borde", PORTA: "poner el portapapeles", IMAGEN: "poner una imagen",
+              PIDE_PORTA: "leer el portapapeles", PIDE_TODO: "leer el portapapeles", TEXTO: "escribir texto"}
+
+
+def _apuntar_lento(que: str, desde: float) -> None:
+    tardo = time.monotonic() - desde
+    if tardo < LENTO or APUNTAR is None:
+        return
+    try:
+        APUNTAR(f"aviso: este PC tardó {tardo:.1f} s en «{que}» mientras lo controla otro PC")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+class _Trama:
+    __slots__ = ("eventos", "hecho")
+
+    def __init__(self, eventos: list[tuple]) -> None:
+        self.eventos = eventos
+        self.hecho = threading.Event()
+
+
 def bucle_receptor(sock: socket.socket, receptor: Receptor, abrir: Callable[[bytes], bytes],
                    sellar: Callable[[bytes], bytes], vivo: Callable[[], bool], tocar: Callable[[], None] | None = None,
                    espera: float | None = None, porta_leer: Callable[[], str] | None = None,
-                   imagen_leer: Callable[[], bytes | None] | None = None) -> str:
+                   imagen_leer: Callable[[], bytes | None] | None = None,
+                   preparar: Callable[[], Any] | None = None) -> str:
     """Lee tramas del emisor hasta que cierra, calla `espera` s (SIN_RESPUESTA) o deja de estar
-    permitido. SIEMPRE suelta lo pulsado al salir. Devuelve el motivo."""
+    permitido. SIEMPRE suelta lo pulsado al salir. Devuelve el motivo.
+
+    0.112: este hilo solo lee y contesta a los latidos. Aplicar lo que llega (mover, pulsar, colocar
+    el puntero al entrar, poner o leer el portapapeles) lo hace otro hilo, en orden. Antes iba todo
+    aquí y un paso lento (en Linux, preguntar por las pantallas o el portapapeles puede tardar
+    segundos) dejaba los latidos sin contestar: el otro PC decía «no responde» a los 3 s y volvía."""
     sock.settimeout(SIN_RESPUESTA if espera is None else espera)
-    numero = 0
     motivo = "cerrado"
+    cola: queue.SimpleQueue = queue.SimpleQueue()
+    salida = threading.Lock()
+    numero = [0]
+    estado: dict[str, Any] = {"desde": 0.0, "fallo": ""}
+
+    def mandar(eventos: list[tuple] | None, trozo: tuple | None = None) -> None:
+        with salida:  # dos hilos escriben: el número y el envío van juntos
+            numero[0] += 1
+            crudo = codificar_porta(numero[0], *trozo) if trozo is not None else codificar(numero[0], eventos or [])
+            protocol.ws_send(sock, 0x2, sellar(crudo))
+
+    def cortar(por: str) -> None:
+        estado["fallo"] = estado["fallo"] or por
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def obrero() -> None:
+        if preparar is not None:
+            estado["desde"] = t0 = time.monotonic()
+            try:
+                preparar()
+            except Exception:  # noqa: BLE001
+                pass
+            estado["desde"] = 0.0
+            _apuntar_lento("mirar las pantallas", t0)
+        while True:
+            trama = cola.get()
+            if trama is None:
+                return
+            estado["desde"] = t0 = time.monotonic()
+            try:
+                respuestas = receptor.hacer(trama.eventos, latidos=False)
+                pedidos = [r for r in respuestas if r[0] in (PIDE_PORTA, PIDE_TODO)]
+                respuestas = [r for r in respuestas if r[0] not in (PIDE_PORTA, PIDE_TODO)]
+                if respuestas:
+                    mandar(respuestas)
+                estado["desde"] = 0.0
+                trama.hecho.set()
+                que = next((_NOMBRE_EV[e[0]] for e in trama.eventos if e[0] in (ENTRAR, PORTA, TEXTO)), "") or next(
+                    (_NOMBRE_EV.get(e[0], "") for e in trama.eventos if e[0] != LATIDO_EV), "")
+                _apuntar_lento(que or "aplicar", t0)
+                for tipo, ident in pedidos:  # 0.71: el emisor vuelve a su PC y se lleva este portapapeles
+                    t1 = time.monotonic()
+                    texto = porta_leer() if porta_leer is not None else ""
+                    trozos: list[tuple] = []
+                    if tipo == PIDE_TODO and not texto and imagen_leer is not None:  # 0.76: o la imagen
+                        trozos = trozos_imagen(ident, imagen_leer())
+                    for trozo in trozos or trozos_porta(ident, texto):
+                        mandar(None, trozo)
+                    _apuntar_lento(_NOMBRE_EV[tipo], t1)
+            except protocol.ProtocolError:
+                return cortar("trama no válida")
+            except OSError:
+                return cortar("conexión cortada")
+            except Exception as exc:  # noqa: BLE001 (el inyector falló: se suelta todo y se dice)
+                return cortar(f"fallo al aplicar ({exc.__class__.__name__})")
+            finally:
+                estado["desde"] = 0.0
+                trama.hecho.set()
+
+    hilo = threading.Thread(target=obrero, name="lazo-kvm-aplicar", daemon=True)
+    hilo.start()
     try:
         while True:
             try:
@@ -1329,7 +1432,8 @@ def bucle_receptor(sock: socket.socket, receptor: Receptor, abrir: Callable[[byt
             if opcode == 0x8:
                 break
             if opcode == 0x9:
-                protocol.ws_send(sock, 0xA, payload)
+                with salida:
+                    protocol.ws_send(sock, 0xA, payload)
                 continue
             if opcode != 0x2 or not payload.startswith(protocol.MAGIC):
                 motivo = "trama sin sellar"
@@ -1337,29 +1441,31 @@ def bucle_receptor(sock: socket.socket, receptor: Receptor, abrir: Callable[[byt
             if not vivo():
                 motivo = "no permitido"
                 break
-            respuestas = receptor.tratar(abrir(payload))
+            num, eventos = decodificar(abrir(payload))
+            if num <= receptor.numero:
+                raise protocol.ProtocolError("trama repetida")
+            receptor.numero = num
             if tocar is not None:
                 tocar()
-            pedidos = [r for r in respuestas if r[0] in (PIDE_PORTA, PIDE_TODO)]
-            respuestas = [r for r in respuestas if r[0] not in (PIDE_PORTA, PIDE_TODO)]
-            if respuestas:
-                numero += 1
-                protocol.ws_send(sock, 0x2, sellar(codificar(numero, respuestas)))
-            for tipo, ident in pedidos:  # 0.71: el emisor vuelve a su PC y se lleva este portapapeles
-                texto = porta_leer() if porta_leer is not None else ""
-                trozos: list[tuple] = []
-                if tipo == PIDE_TODO and not texto and imagen_leer is not None:  # 0.76: o la imagen
-                    trozos = trozos_imagen(ident, imagen_leer())
-                for trozo in trozos or trozos_porta(ident, texto):
-                    numero += 1
-                    protocol.ws_send(sock, 0x2, sellar(codificar_porta(numero, *trozo)))
+            trama = _Trama(eventos)
+            cola.put(trama)
+            latidos = [(RESPUESTA, ev[1]) for ev in eventos if ev[0] == LATIDO_EV]
+            if latidos:
+                # Lo normal: la trama se aplica en menos de 1 ms y el latido sale detrás, como siempre.
+                # Si lo que se está aplicando tarda, el latido sale igual: el otro PC sabe que seguimos.
+                trama.hecho.wait(PACIENCIA)
+                desde = estado["desde"]
+                if not (desde and time.monotonic() - desde > ATASCO):
+                    mandar(latidos)
     except protocol.ProtocolError:
         motivo = "trama no válida"
     except (OSError, EOFError, ValueError):
         motivo = "conexión cortada"
     finally:
+        cola.put(None)
+        hilo.join(2.0)
         receptor.cerrar()
-    return motivo
+    return estado["fallo"] or motivo
 
 
 class Recepcion:
@@ -1413,12 +1519,13 @@ class Recepcion:
         receptor = Receptor(self.inyector(), marcar, porta_poner=self.porta_poner if comparte else None,
                             suavizar=AJUSTES.suavizar, imagen_poner=self.imagen_poner if comparte else None,
                             candado=self.candado, escribir=escribir_local)
-        try:  # 0.79: las pantallas, UNA vez al empezar (no en el bucle de eventos)
+        def preparar() -> None:
+            # 0.79: las pantallas, UNA vez al empezar. 0.112: ya no antes de contestar al otro PC
+            # (en Linux puede tardar segundos): lo hace el hilo que aplica, antes de la primera trama.
             import borde
 
             receptor.caja_local = borde.caja(borde.pantallas_de_este())
-        except Exception:  # noqa: BLE001
-            pass
+
         yo = {"sock": sock, "who": who, "nombre": nombre}
         with self.lock:
             viejo, self.actual = self.actual, yo
@@ -1433,7 +1540,8 @@ class Recepcion:
         try:
             motivo = bucle_receptor(sock, receptor, abrir, sellar, vivo, tocar,
                                     porta_leer=(lambda: self.porta_leer() if AJUSTES.portapapeles else ""),
-                                    imagen_leer=(lambda: self.imagen_leer() if AJUSTES.portapapeles else None))
+                                    imagen_leer=(lambda: self.imagen_leer() if AJUSTES.portapapeles else None),
+                                    preparar=preparar)
         finally:
             fluidez.acelerar(False)
             receptor.cerrar()
