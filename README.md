@@ -1,4 +1,4 @@
-# LaZoo 0.110
+# LaZoo 0.111
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.111:** cambiar de PC también con el ratón del móvil. Si llevas el puntero al borde desde el móvil, LaZoo cambia de PC y el móvil sigue manejando el otro: ratón, clics, rueda, teclas y texto. Antes cambiaba, pero el móvil seguía moviendo el PC de siempre. Se vuelve igual que con el ratón del PC: por el borde contrario o con la tecla rápida. Para escribir en el otro PC desde el móvil hace falta la 0.111 en los dos. Además, la caja «Archivos» avisa si alguno de tus otros PCs tiene un LaZoo anterior o no contesta. La App no cambia (sigue siendo la App 4).
 
 **Novedad 0.110:** archivos entre tus PCs. En el Panel, cada archivo de la caja «Archivos» tiene ahora un botón «Enviar a…» por cada uno de tus otros PCs emparejados. Llega a la carpeta de recibidos del otro PC, donde sale con la etiqueta «de» y el nombre del PC que lo mandó. Va solo por tu red local, cifrado y a trozos: si se corta, sigue donde iba, y al final se comprueba que llegó entero. Vale el mismo tope por archivo que con el móvil (8 GB) y no se envía si no cabe en el disco. Nada se abre ni se ejecuta solo. Se puede apagar en cada PC con «Recibir archivos de mis otros PC». Hace falta la 0.110 en los dos. La App no cambia (sigue siendo la App 4).
 
