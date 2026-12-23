@@ -141,12 +141,12 @@ class Pagina(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.110")
-        self.assertEqual(pcapc.VERSION, "0.110")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.110")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.110")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.110")
-        self.assertIn('const PAGE_VERSION = "0.110"', JS)
+        self.assertEqual(lazo.VERSION, "0.111")
+        self.assertEqual(pcapc.VERSION, "0.111")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.111")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.111")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.111")
+        self.assertIn('const PAGE_VERSION = "0.111"', JS)
 
     def test_notas(self):
         self.assertIn("Novedad 0.107", README)

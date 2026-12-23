@@ -118,7 +118,7 @@ EMERGENCIA = "Ctrl+Alt+Esc"
 UA_PREFIJO = "LaZoo-PC/"
 ARCHIVO_PCS = "otros-pcs.json"
 MAX_PCS = 20
-VERSION = "0.110"
+VERSION = "0.111"
 
 MOVER, BOTON, RUEDA, TECLA, SOLTAR, LATIDO_EV, RESPUESTA, PIDE_PORTA = 1, 2, 3, 4, 5, 6, 7, 8
 PORTA = 9  # solo en tramas P1
@@ -126,7 +126,14 @@ PIDE_TODO = 13  # 0.76: solo si el receptor dice X-LaZoo-KVM: 3
 IMAGEN = 14     # 0.76: solo en tramas I1
 ENTRAR, EN_BORDE = 15, 16  # 0.79: solo si el receptor dice X-LaZoo-KVM: 4
 MOVER_T, PIDE_MEDIDA, MEDIDA = 10, 11, 12  # 0.74: solo si el receptor dice X-LaZoo-KVM: 2
-KVM_VERSION = 4  # 2 = 0.74 (MOVER_T); 3 = 0.76 (imágenes); 4 = 0.79 (borde)
+KVM_VERSION = 5  # 2 = 0.74 (MOVER_T); 3 = 0.76 (imágenes); 4 = 0.79 (borde); 5 = 0.111 (texto del móvil)
+TEXTO = 17  # 0.111: solo en tramas T1 y solo si el receptor dice X-LaZoo-KVM: 5
+CABECERA_TEXTO = b"T1"
+MAX_TEXTO = 2000  # bytes (UTF-8): lo que el móvil manda de una vez son 400 caracteres
+
+
+def codificar_texto(numero: int, texto: str) -> bytes:
+    return CABECERA_TEXTO + struct.pack("<I", numero & 0xFFFFFFFF) + texto.encode("utf-8")
 LATIDO_MEDIR = 0.1     # s entre latidos mientras se mide la fluidez (ida y vuelta)
 _FORMATOS = {MOVER: struct.Struct("<hh"), BOTON: struct.Struct("<BB"), RUEDA: struct.Struct("<Bh"),
              TECLA: struct.Struct("<HHB"), SOLTAR: struct.Struct(""), LATIDO_EV: struct.Struct("<I"),
@@ -254,6 +261,14 @@ def decodificar(datos: bytes) -> tuple[int, list[tuple]]:
         if not 0 < total <= MAX_IMAGEN or not trozo or len(trozo) > TROZO_PORTA or desde + len(trozo) > total:
             raise protocol.ProtocolError("trozo de imagen no válido")
         return numero, [(IMAGEN, ident, total, desde, trozo)]
+    if datos.startswith(CABECERA_TEXTO):  # 0.111: texto que el móvil escribe a través del otro PC
+        crudo = bytes(datos[6:])
+        if len(datos) < 7 or len(crudo) > MAX_TEXTO:
+            raise protocol.ProtocolError("texto no válido")
+        try:
+            return struct.unpack_from("<I", datos, 2)[0], [(TEXTO, crudo.decode("utf-8"))]
+        except UnicodeError as exc:
+            raise protocol.ProtocolError("texto no válido") from exc
     if datos.startswith(CABECERA_PORTA):
         if len(datos) < 2 + _PORTA.size:
             raise protocol.ProtocolError("trozo de portapapeles no válido")
@@ -292,6 +307,78 @@ def decodificar(datos: bytes) -> tuple[int, list[tuple]]:
 
 def trocear(eventos: list[tuple], tope: int = 150) -> list[list[tuple]]:
     return [eventos[i:i + tope] for i in range(0, len(eventos), tope)] or [[]]
+
+
+def tandas(eventos: list[tuple]) -> list[list[tuple]]:
+    """0.111: como `trocear`, pero cada texto (TEXTO) va solo en su trama y en su sitio."""
+    out: list[list[tuple]] = []
+    normal: list[tuple] = []
+    for ev in eventos:
+        if ev[0] == TEXTO:
+            if normal:
+                out.extend(trocear(normal))
+                normal = []
+            out.append([ev])
+        else:
+            normal.append(ev)
+    if normal or not out:
+        out.extend(trocear(normal))
+    return out
+
+
+def escribir_local(texto: str) -> None:
+    """0.111: escribe en este PC el texto que manda el móvil a través del PC que nos controla."""
+    import control
+
+    control.type_text(texto, desviar=False)
+
+
+class DesvioMovil:
+    """0.111: mientras este PC controla a otro, lo que manda el móvil (ratón, rueda, clics, teclas y
+    texto) va al otro PC por el mismo canal, en vez de moverse aquí. Antes el móvil llevaba el puntero
+    al borde, LaZoo cambiaba de PC y el móvil seguía moviendo este: parecía que no cambiaba.
+    Lo usa control.py (`control.set_desvio`)."""
+
+    BOTONES = {"left": 1, "right": 2, "middle": 3}
+    TECLAS = {"Enter": (0x0D, 0x1C, False), "Backspace": (0x08, 0x0E, False), "Tab": (0x09, 0x0F, False),
+              "Escape": (0x1B, 0x01, False), "ArrowLeft": (0x25, 0x4B, True), "ArrowRight": (0x27, 0x4D, True),
+              "ArrowUp": (0x26, 0x48, True), "ArrowDown": (0x28, 0x50, True), " ": (0x20, 0x39, False),
+              "Delete": (0x2E, 0x53, True), "Home": (0x24, 0x47, True), "End": (0x23, 0x4F, True),
+              "Shift": (0x10, 0x2A, False), "Control": (0x11, 0x1D, False), "Alt": (0x12, 0x38, False)}
+    ANTIGUO = "El otro PC tiene un LaZoo anterior a la 0.111: actualízalo para escribir en él desde el móvil."
+
+    def __init__(self, control_fn: Callable[[], Any] | None = None) -> None:
+        self._control = control_fn or (lambda: CONTROL)
+
+    def activo(self) -> bool:
+        c = self._control()
+        return c is not None and c.estado == "controlando" and c._sesion is not None
+
+    def mover(self, dx: int, dy: int) -> None:
+        self._control().mover(int(dx), int(dy))
+
+    def boton(self, nombre: str, abajo: bool) -> None:
+        b = self.BOTONES.get(nombre)
+        if b is None:
+            raise ValueError("botón no válido")
+        self._control().boton(b, bool(abajo))
+
+    def rueda(self, pasos: int) -> None:
+        self._control().rueda(0, int(pasos) * 120)
+
+    def tecla(self, nombre: str) -> None:
+        t = self.TECLAS.get(nombre)
+        if t is None:
+            if len(nombre) == 1:
+                return self.texto(nombre)
+            raise ValueError("tecla no válida")
+        c = self._control()
+        c.tecla(t[0], t[1], t[2], True)
+        c.tecla(t[0], t[1], t[2], False)
+
+    def texto(self, texto: str) -> None:
+        if not self._control().texto(texto):
+            raise ValueError(self.ANTIGUO)
 
 
 def trama_cliente(opcode: int, payload: bytes) -> bytes:
@@ -903,8 +990,9 @@ class Receptor:
     def __init__(self, inyector: Any, marcar: Callable[[], None] | None = None,
                  porta_poner: Callable[[str], Any] | None = None, suavizar: bool = False,
                  hilo_suave: bool = True, imagen_poner: Callable[[bytes], Any] | None = None,
-                 candado: Any = None) -> None:
+                 candado: Any = None, escribir: Callable[[str], Any] | None = None) -> None:
         self.iny = inyector
+        self.escribir = escribir  # 0.111: None = no se escribe texto (pruebas)
         self.marcar = marcar or (lambda: None)
         self.porta_poner = porta_poner  # None = este PC no comparte el portapapeles
         self.imagen_poner = imagen_poner  # 0.76: None = sin imágenes
@@ -1148,6 +1236,14 @@ class Receptor:
                     self.porta_poner(texto)
                 continue
             self._vaciar_mov()
+            if tipo == TEXTO:  # 0.111: en orden con las teclas (un Enter detrás llega después)
+                if self.escribir is not None:
+                    with self._ilock:
+                        try:
+                            self.escribir(ev[1])
+                        except Exception:  # noqa: BLE001 (sin teclado virtual: no tumba la sesión)
+                            pass
+                continue
             if tipo == SOLTAR:
                 self.soltar_todo()
                 continue
@@ -1316,7 +1412,7 @@ class Recepcion:
         comparte = AJUSTES.portapapeles
         receptor = Receptor(self.inyector(), marcar, porta_poner=self.porta_poner if comparte else None,
                             suavizar=AJUSTES.suavizar, imagen_poner=self.imagen_poner if comparte else None,
-                            candado=self.candado)
+                            candado=self.candado, escribir=escribir_local)
         try:  # 0.79: las pantallas, UNA vez al empezar (no en el bucle de eventos)
             import borde
 
@@ -1833,6 +1929,7 @@ class Control:
         self.v2 = False
         self.v3 = False  # 0.76: el receptor entiende imágenes (I1, PIDE_TODO)
         self.v4 = False  # 0.79: el receptor entiende ENTRAR / EN_BORDE
+        self.v5 = False  # 0.111: el receptor escribe el texto que le manda el móvil
         self._entrada: tuple | None = None  # (lado, x, y) al pasar por el borde
         self._al_volver: tuple | None = None  # (lado, along, caja) para recolocar el puntero aquí
         self._vuelto: tuple | None = None  # (lado, along) que avisó el receptor
@@ -1885,6 +1982,18 @@ class Control:
 
     def tecla(self, vk: int, scan: int, ext: bool, abajo: bool) -> None:
         self._evento((TECLA, vk & 0xFF, scan & 0xFFFF, (1 if ext else 0) | (2 if abajo else 0)))
+
+    def texto(self, texto: str) -> bool:
+        """0.111: texto del móvil para el PC controlado. False si ese PC es anterior a la 0.111."""
+        if not self.v5 or self._sesion is None:
+            return False
+        while texto:  # trozos que caben en una trama, sin partir un carácter
+            trozo = texto[:400]
+            while len(trozo.encode("utf-8")) > MAX_TEXTO:
+                trozo = trozo[:-20]
+            self._evento((TEXTO, trozo))
+            texto = texto[len(trozo):]
+        return True
 
     def pedir(self, orden: str) -> None:
         """Desde el gancho, la tecla rápida o la bandeja: se hace en el hilo obrero, nunca en el gancho."""
@@ -2024,6 +2133,7 @@ class Control:
             self.v2 = version >= 2
             self.v3 = version >= 3
             self.v4 = version >= 4
+            self.v5 = version >= 5
             self._entrada = entrada if entrada and len(entrada) >= 3 else None
             self._al_volver = None
             if not self._acelerado:
@@ -2255,9 +2365,10 @@ class Control:
                 if not eventos:
                     plazo = 0.0  # quieto: el próximo movimiento sale sin esperar
                     continue
-                for tanda in trocear(eventos):
+                for tanda in tandas(eventos):
                     numero += 1
-                    sock.sendall(trama_cliente(0x2, protocol.seal(codificar(numero, tanda), sello)))
+                    crudo = codificar_texto(numero, tanda[0][1]) if tanda and tanda[0][0] == TEXTO else codificar(numero, tanda)
+                    sock.sendall(trama_cliente(0x2, protocol.seal(crudo, sello)))
                     self.enviadas += 1
                 if m is not None and mov is not None:
                     m.envio.apunta()

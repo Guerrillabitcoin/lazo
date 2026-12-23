@@ -87,6 +87,7 @@
       .a-pc-estado.bien { color: #7fc79a; }
       .a-pc-estado.mal { color: var(--naranja); }
       .a-pc-x { min-height: 24px; padding: 0 8px; font-size: 11px; border-radius: 8px; color: var(--texto); }
+      .pc-viejos { margin: 0 0 8px; color: var(--naranja); }
       .recibir-pc { display: flex; width: 100%; border-radius: 12px; margin: 0 0 8px; white-space: normal; }
       /* 0.89: cada nota es un recuadro tipo post (texto a ancho completo; copiar/hora/borrar en el pie). */
       #clips { display: grid; gap: 8px; margin-top: 10px; overflow-wrap: normal; }
@@ -304,7 +305,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.110</p>
+          <p class="ver">0.111</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -489,6 +490,7 @@
           <div id="drop" class="drop" role="button" tabindex="0" aria-label="Suelta archivos o pulsa para elegir">Suelta archivos aquí · PC → móvil u otro PC</div>
           <input id="file" type="file" multiple aria-label="Elegir archivos para el móvil" hidden />
           <p id="up-stat" aria-live="polite"><small></small></p>
+          <p id="pc-viejos" class="pc-viejos" hidden><small></small></p>
           <label class="chip recibir-pc" id="recibir-pc-caja" hidden title="Tus otros PCs emparejados pueden dejar archivos en la carpeta de recibidos de este. Solo por tu red local, cifrado. Nada se abre solo.">
             <input id="recibir-pc" type="checkbox" checked /> Recibir archivos de mis otros PC</label>
           <ul id="files"></ul>
@@ -737,6 +739,15 @@
         const envios = entre.envios || [];
         const dePc = entre.recibidos || {};
         document.querySelector("#recibir-pc-caja").hidden = !destinos.length;
+        // 0.111: un PC con un LaZoo anterior no avisa de su versión: se dice claro, que es lo que suele fallar
+        const viejos = destinos.filter((d) => d.version === "").map((d) => "«" + d.nombre + "»");
+        const sinVer = destinos.filter((d) => d.version == null).map((d) => "«" + d.nombre + "»");
+        const avisoPc = document.querySelector("#pc-viejos");
+        avisoPc.hidden = !viejos.length && !sinVer.length;
+        avisoPc.firstElementChild.textContent = [
+          viejos.length ? `${viejos.join(", ")} tiene un LaZoo anterior a la 0.111: actualízalo allí (mira el número bajo el logo de su Panel).` : "",
+          sinVer.length ? `${sinVer.join(", ")} no contesta ahora: ¿está encendido y con LaZoo abierto?` : "",
+        ].filter(Boolean).join(" ");
         const recibir = document.querySelector("#recibir-pc");
         if (document.activeElement !== recibir) recibir.checked = entre.recibir !== false;
         const mandarAPc = (cuerpo) => fetch("/api/archivos-pc", { method: "POST", headers: { "Content-Type": "application/json", "X-Lazo-Local": "1" }, body: JSON.stringify(cuerpo) })
@@ -2033,6 +2044,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.110"></script>
+    <script src="/logo.js?v=0.111"></script>
   </body>
 </html>

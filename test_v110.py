@@ -264,7 +264,7 @@ class Entrega(unittest.TestCase):
         self.assertIn("ip_de_lan", (ROOT / "pcapc.py").read_text(encoding="utf-8").split("def peticion_bytes")[1].split("def peticion(")[0])
 
     def test_version(self):
-        self.assertEqual((lazo.VERSION, pcapc.VERSION, (ROOT / "VERSION.txt").read_text().strip()), ("0.110",) * 3)
+        self.assertEqual((lazo.VERSION, pcapc.VERSION, (ROOT / "VERSION.txt").read_text().strip()), ("0.111",) * 3)
         self.assertIn("Novedad 0.110", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("- 0.110 (rama `claude/archivos-entre-pcs`", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 

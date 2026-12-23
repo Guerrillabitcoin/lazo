@@ -976,9 +976,15 @@ class Vigilante:
         fn = getattr(getattr(ctl, "captura", None), "empujon", None)
         try:
             dx, dy = fn() if callable(fn) else (0, 0)
-            return int(dx), int(dy)
         except Exception:  # noqa: BLE001
-            return 0, 0
+            dx, dy = 0, 0
+        try:  # 0.111: y lo que empuja el móvil
+            import control
+
+            mx, my = control.empujon_movil()
+        except Exception:  # noqa: BLE001
+            mx, my = 0, 0
+        return int(dx) + int(mx), int(dy) + int(my)
 
 
 def hacia(mov: tuple[int, int], lado: str) -> bool:
