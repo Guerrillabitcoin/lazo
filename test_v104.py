@@ -31,15 +31,15 @@ MILKILLA = (ROOT / "milkilla.py").read_text(encoding="utf-8")
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.113")
-        self.assertEqual(pcapc.VERSION, "0.113")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.113")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.113")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.113")
-        self.assertTrue(README.startswith("# LaZoo 0.113"))
-        self.assertIn('const PAGE_VERSION = "0.113"', JS)
-        self.assertIn('<p class="ver">0.113', MESA)
-        self.assertIn("<title>LaZoo 0.113</title>", HTML)
+        self.assertEqual(lazo.VERSION, "0.114")
+        self.assertEqual(pcapc.VERSION, "0.114")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.114")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.114")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.114")
+        self.assertTrue(README.startswith("# LaZoo 0.114"))
+        self.assertIn('const PAGE_VERSION = "0.114"', JS)
+        self.assertIn('<p class="ver">0.114', MESA)
+        self.assertIn("<title>LaZoo 0.114</title>", HTML)
 
     def test_notas(self):
         self.assertIn("Novedad 0.104", README)
@@ -86,7 +86,7 @@ class Ruta(unittest.TestCase):
     def test_rutas_de_preguntas(self):
         for trozo in ('_pedir("/respuesta"', '_pedir("/preguntas"', 'SIN_RUTA = "no está"', "CUERPO_MAX = 4096"):
             self.assertIn(trozo, MILKILLA)
-        self.assertEqual(milkilla.TIPOS, ("drop", "efecto", "visuales", "cancion", "opcion"))
+        self.assertEqual(milkilla.TIPOS, ("drop", "efecto", "visuales", "cancion", "opcion", "deslizador"))
         self.assertEqual(milkilla.MODOS, ("si", "no", "silencio"))
 
     def test_reportes(self):

@@ -283,7 +283,7 @@ class Panel(unittest.TestCase):
             self.assertEqual(borde.aviso_wayland(False, lambda: (False, "x")), "")
 
     def test_version(self):
-        self.assertEqual((lazo.VERSION, pcapc.VERSION, (ROOT / "VERSION.txt").read_text().strip()), ("0.113",) * 3)
+        self.assertEqual((lazo.VERSION, pcapc.VERSION, (ROOT / "VERSION.txt").read_text().strip()), ("0.114",) * 3)
         self.assertIn("Novedad 0.109", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("- 0.109 (rama `claude/linux-windows-borde`", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 

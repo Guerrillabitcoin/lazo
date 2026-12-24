@@ -1,4 +1,4 @@
-# LaZoo 0.113
+# LaZoo 0.114
 
 Beta de las fases 2 y 4: icono en la bandeja de Windows (`LaZoo.pyw`) y primera APK de Android (`android/`). Protocolo en `protocol.py`. La última versión estable y de referencia es la [0.31](https://github.com/Guerrillabitcoin/lazo/tree/v0.31.0).
 
@@ -23,6 +23,8 @@ Hace falta Python 3.10 o más nuevo. En Windows, al instalarlo, marca **Add pyth
 **Windows:** descomprime el ZIP y haz doble clic en `iniciar.bat`. La ventana no se cierra si algo falla: deja el texto a la vista.
 
 **Windows sin consola (nuevo en 0.43):** doble clic en `LaZoo.pyw`. LaZoo queda como icono en la bandeja, junto al sonido y la Wi-Fi, sin ventana negra. Clic derecho en el icono: abrir el Panel de LaZoo, mostrar el QR, Pastillas, Solicitudes pendientes (aceptar o rechazar), Dispositivos conectados (expulsar uno o a todos), Puente Wi-Fi, Propiedades, Iniciar con Windows (apagado de serie) y Salir. Doble clic abre la ventana del PC. Si ya está en marcha, abrirlo otra vez solo trae su ventana. El registro va a `%LOCALAPPDATA%\LaZoo\lazoo.log`. Para hacer un `.exe`, mira `empaquetar-exe.md`. En Linux, desde 0.67, también hay bandeja (mira «Novedad 0.67»); en macOS llegará más adelante.
+
+**Novedad 0.114:** mando de reporte en la pastilla de Milkilla (hace falta la Milkilla t155 o posterior; con una anterior, la pastilla se queda como estaba). Cinco ejes de más y menos (luz, color, movimiento, parpadeo y distorsión): toca un lado para un poco, o desliza para decir cuánto. En «Mandos», los faders de las dos decks y del vídeo: se deslizan a los lados y con dos toques vuelven a su marca. «Estoy probando» le dice a Milkilla que lo que cambies no cuenta como rechazo. Hay preguntas que se contestan moviendo un deslizador, y las que se te pasen se quedan guardadas: arriba sale cuántas hay y puedes contestarlas luego. La App no cambia (App 4).
 
 **Novedad 0.113:** los archivos se comparten solos entre tus PC. Lo que sueltas en la caja «Archivos» de un PC, y lo que le manda el móvil, se copia solo a tus otros PC emparejados (a su carpeta de recibidos), sin pulsar nada; debajo de cada archivo sale cómo va con cada PC («ya lo tiene», el porcentaje, «pendiente» si está apagado). El móvil ve y puede bajar esos archivos esté conectado al PC que esté. Se puede apagar con «Compartir solos con mis otros PC lo que entra aquí»; entonces vuelve el botón «Enviar a…». Borrar es cosa de cada PC: lo que borras en uno no se borra en el otro ni vuelve a llegar. Cada PC comparte lo suyo, no reenvía lo que le llegó de otro. Y se arregla el envío cuando un PC tenía apuntado al otro en una dirección antigua: decía «No llego al otro PC» y no probaba el otro camino. Ahora, si el otro PC le visita, lo recoge él; y si empujarlo falla, espera a que lo recoja. Todo por tu red local y cifrado, como antes. La App no cambia (sigue siendo la App 4).
 

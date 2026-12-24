@@ -32,7 +32,7 @@ REPORTES = ("gusta", "no", "no_pega", "otro", "mas_mov", "menos_mov", "menos_par
             "sobra_efecto",                # 0.105: tiene botón en la pastilla v2
             "parar")                       # 0.107: lo mismo que MUTE en el Jam (Milkilla t145)
 PUEDE = ("opcion", "parar")   # 0.107: lo que Milkilla dice que sabe hacer, en /estado
-PASTILLA = "2"        # 0.107: versión de la pastilla que se le dice a Milkilla (2 = entiende las preguntas con opciones)
+PASTILLA = "3"        # versión de la pastilla que se le dice a Milkilla (2 = preguntas con opciones, 0.107; 3 = con deslizador, 0.114)
 # 0.103: «Mood al revés». No se le manda a Milkilla: LaZoo lee el mood en /estado y manda oscura o luminosa.
 MOOD_REVES = "mood_reves"
 
@@ -40,7 +40,7 @@ CUERPO_MAX = 4096     # bytes: lo más que admite Milkilla en un cuerpo
 SIN_RUTA = "no está"  # el «error» con que Milkilla contesta 404 a una ruta que no tiene (PuertaLocal, desde la t128)
 
 # 0.104: preguntas
-TIPOS = ("drop", "efecto", "visuales", "cancion", "opcion")
+TIPOS = ("drop", "efecto", "visuales", "cancion", "opcion", "deslizador")
 MODOS = ("si", "no", "silencio")
 ID_MAX = 64
 PREGUNTA_MAX = 200    # letras del texto de la pregunta
@@ -72,6 +72,15 @@ ATAJOS_MAX = 6
 EFECTOS = ("onda", "caleido", "infinito", "mosaico", "rebanadas",          # los de PLAY
            "remolino", "rasgado", "lente", "flor", "torsion", "derretir")  # las distorsiones
 
+# 0.114: mando de reporte (Milkilla t155 o posterior): ejes de más y menos, faders y «Estoy probando».
+PROBANDO = ("no", "tu", "solo")
+EJES_MAX = 8
+FADERS_MAX = 24
+MANDO_MAX = 30        # letras de un id o de un nombre
+FADER_TOPE = 127
+PENDIENTES_MAX = 40   # preguntas que se pasaron y se contestan luego
+EJE_MINIMO = 8        # menos que esto es un roce: no se manda
+
 # Sin proxy del sistema: esto no puede salir del PC.
 _abridor = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -83,10 +92,11 @@ class Cerrada(Exception):
 class Rechazo(ValueError):
     """Milkilla contestó con un código de error. `error` es lo que dice su JSON, si dice algo."""
 
-    def __init__(self, texto: str, code: int, error: str = "") -> None:
+    def __init__(self, texto: str, code: int, error: str = "", motivo: str = "") -> None:
         super().__init__(texto)
         self.code = code
         self.error = error
+        self.motivo = motivo
 
 
 def _pedir(ruta: str, cuerpo: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -99,14 +109,15 @@ def _pedir(ruta: str, cuerpo: dict[str, Any] | None = None) -> dict[str, Any]:
         with _abridor.open(req, timeout=ESPERA) as res:
             out = json.loads(res.read(65536).decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        error = ""
+        error = motivo = ""
         try:
             dicho = json.loads(exc.read(CUERPO_MAX).decode("utf-8"))
-            error = _texto(dicho.get("error")) if isinstance(dicho, dict) else ""
+            if isinstance(dicho, dict):
+                error, motivo = _texto(dicho.get("error")), _texto(dicho.get("motivo"))
         except (OSError, ValueError):
             pass
         raise Rechazo("Milkilla no ha entendido el reporte" if exc.code < 500 else "Milkilla está ocupada, prueba otra vez",
-                      exc.code, error) from exc
+                      exc.code, error, motivo) from exc
     except (OSError, ValueError) as exc:
         raise Cerrada("Milkilla no está abierta en el PC") from exc
     if not isinstance(out, dict):
@@ -162,6 +173,16 @@ def _limpiar(st: dict[str, Any]) -> dict[str, Any]:
         out.pop("efectosFijos", None)
     if "puede" in out:
         out["puede"] = [p for p in PUEDE if isinstance(out["puede"], list) and p in out["puede"]]
+    if "pendientes" in out:
+        cuantas = out["pendientes"]
+        if _entero(cuantas, 0, 10 ** 6):
+            out["pendientes"] = min(cuantas, PENDIENTES_MAX)
+        else:
+            del out["pendientes"]
+    if "mandos" in out:
+        out["mandos"] = _mandos(out["mandos"])
+        if out["mandos"] is None:
+            del out["mandos"]
     for clave in ("grabando", "fijo", "fijoVisuales", "eco", "parado"):
         if clave in out and not isinstance(out[clave], bool):
             del out[clave]
@@ -172,6 +193,48 @@ def _limpiar(st: dict[str, Any]) -> dict[str, Any]:
         if clave in out:
             out[clave] = _texto(out[clave], 160)
     return out
+
+
+def _mando_id(valor: Any) -> bool:
+    return isinstance(valor, str) and len(valor) <= MANDO_MAX and _id_valido(valor)
+
+
+def _fader_v(valor: Any) -> int | None:
+    v = _numero(valor, FADER_TOPE)
+    return None if v is None else round(v)
+
+
+def _mandos(crudo: Any) -> dict[str, Any] | None:
+    """0.114: los ejes y faders que ofrece Milkilla, en su orden y con sus textos. Sin nada útil, None: el móvil se
+    queda con los botones de siempre."""
+    if not isinstance(crudo, dict):
+        return None
+    ejes: list[dict[str, Any]] = []
+    faders: list[dict[str, Any]] = []
+    vistos: set[str] = set()
+    lista = crudo.get("ejes")
+    for e in lista if isinstance(lista, list) else []:
+        if not isinstance(e, dict) or not _mando_id(e.get("id")) or e["id"] in vistos or len(ejes) >= EJES_MAX:
+            continue
+        textos = {c: _texto(e.get(c), MANDO_MAX) for c in ("nombre", "menos", "mas")}
+        if all(textos.values()):
+            vistos.add(e["id"])
+            ejes.append({"id": e["id"], **textos})
+    vistos = set()
+    lista = crudo.get("faders")
+    for f in lista if isinstance(lista, list) else []:
+        if not isinstance(f, dict) or not _mando_id(f.get("id")) or f["id"] in vistos or len(faders) >= FADERS_MAX:
+            continue
+        nombre, v = _texto(f.get("nombre"), MANDO_MAX), _fader_v(f.get("v"))
+        if nombre and v is not None:
+            vistos.add(f["id"])
+            faders.append({"id": f["id"], "grupo": _texto(f.get("grupo"), MANDO_MAX), "nombre": nombre, "v": v,
+                           "neutro": _fader_v(f.get("neutro")), "vivo": f.get("vivo") is not False})
+    if not ejes and not faders:
+        return None
+    probando = crudo.get("probando")
+    return {"ejes": ejes, "faders": faders,
+            "probando": probando if isinstance(probando, str) and probando in PROBANDO else "no"}
 
 
 _eventos: dict[str, dict[str, Any]] = {}   # id -> {"tipo", "etiquetas": {limpia: la de Milkilla}}; los últimos vistos
@@ -246,14 +309,18 @@ def _clave(pid: Any) -> str:
     return json.dumps(pid, ensure_ascii=False)
 
 
-def _pregunta(cruda: Any) -> dict[str, Any] | None:
-    """La pregunta de /estado con la forma esperada, o None (y entonces el móvil no enseña tarjeta)."""
+_pendientes: dict[str, dict[str, Any]] = {}   # 0.114: como _vistas, para las que se contestan luego
+
+
+def _pregunta(cruda: Any, luego: bool = False) -> dict[str, Any] | None:
+    """La pregunta de /estado con la forma esperada, o None (y entonces el móvil no enseña tarjeta).
+    Con `luego`, una de /pendientes: sin «caduca», con «cuando» y «cancion», y sin «cambialo»."""
     if not isinstance(cruda, dict):
         return None
     pid, tipo = cruda.get("id"), cruda.get("tipo")
     texto = _texto(cruda.get("texto"), PREGUNTA_MAX)
     caduca = _numero(cruda.get("caduca"), CADUCA_MAX)
-    if not _id_valido(pid) or not isinstance(tipo, str) or tipo not in TIPOS or not texto or not caduca:
+    if not _id_valido(pid) or not isinstance(tipo, str) or tipo not in TIPOS or not texto or not (caduca or luego):
         return None
     etiquetas: dict[str, str] = {}
     lista = cruda.get("etiquetas")
@@ -262,7 +329,7 @@ def _pregunta(cruda: Any) -> dict[str, Any] | None:
         if limpia and limpia not in etiquetas and len(etiquetas) < ETIQUETAS_MAX:
             etiquetas[limpia] = etiqueta
     out: dict[str, Any] = {"id": pid, "tipo": tipo, "texto": texto, "sobre": _texto(cruda.get("sobre"), SOBRE_MAX),
-                           "hace": round(_numero(cruda.get("hace"), HACE_S_MAX) or 0, 1), "caduca": round(caduca, 1),
+                           "hace": round(_numero(cruda.get("hace"), HACE_S_MAX) or 0, 1), "caduca": round(caduca or 0, 1),
                            "etiquetas": list(etiquetas), "cambialo": cruda.get("cambialo") is True}
     opciones: dict[str, str] = {}
     if tipo == "opcion":
@@ -275,19 +342,32 @@ def _pregunta(cruda: Any) -> dict[str, Any] | None:
             return None
         out.update(opciones=list(opciones), etiquetas=[], cambialo=False)
         etiquetas = {}
+    if tipo == "deslizador":
+        f = cruda.get("fader")
+        v = _fader_v(f.get("v")) if isinstance(f, dict) else None
+        if v is None or not _mando_id(f.get("id")):
+            return None
+        out.update(etiquetas=[], cambialo=False,
+                   fader={"id": f["id"], "menos": _texto(f.get("menos"), MANDO_MAX) or "Menos",
+                          "mas": _texto(f.get("mas"), MANDO_MAX) or "Más", "v": v, "neutro": _fader_v(f.get("neutro"))})
+        etiquetas = {}
     if tipo == "cancion" and _texto(cruda.get("mood")):
         out["mood"] = _texto(cruda.get("mood"))
+    if luego:
+        out.update(cambialo=False, cuando=_texto(cruda.get("cuando"), 20), cancion=_texto(cruda.get("cancion"), 80))
+        del out["caduca"], out["hace"]
+    vistas, tope = (_pendientes, PENDIENTES_MAX * 2) if luego else (_vistas, RECUERDA)
     with _vistas_lock:
-        _vistas.pop(_clave(pid), None)
-        _vistas[_clave(pid)] = {"pregunta": out, "etiquetas": etiquetas, "opciones": opciones}
-        while len(_vistas) > RECUERDA:
-            del _vistas[next(iter(_vistas))]
+        vistas.pop(_clave(pid), None)
+        vistas[_clave(pid)] = {"pregunta": out, "etiquetas": etiquetas, "opciones": opciones}
+        while len(vistas) > tope:
+            del vistas[next(iter(vistas))]
     return out
 
 
 def _vista(pid: Any) -> dict[str, Any] | None:
     with _vistas_lock:
-        return _vistas.get(_clave(pid))
+        return _vistas.get(_clave(pid)) or _pendientes.get(_clave(pid))
 
 
 def estado() -> dict[str, Any]:
@@ -333,7 +413,7 @@ def reportar(body: dict[str, Any]) -> dict[str, Any]:
 
 def responder(r: Any) -> dict[str, Any]:
     """La respuesta del móvil a una pregunta: {id, estrellas, saltada, etiquetas, mood, tarda, cambialo}, o
-    {id, opcion, saltada, tarda} si es de opciones.
+    {id, opcion, saltada, tarda} si es de opciones, o {id, valor, saltada, tarda} si es de deslizador (0.114).
 
     Devuelve {"pregunta": "ok" | "caducada" | "contestada" | "sin_ruta"}: con las tres últimas el móvil quita
     la tarjeta sin dar error (y con «sin_ruta», Milkilla anterior a la t141, tampoco enseña el interruptor)."""
@@ -343,6 +423,9 @@ def responder(r: Any) -> dict[str, Any]:
     vista = _vista(pid)
     if vista is None:
         estado()  # LaZoo se acaba de abrir, o la pregunta es de hace mucho: se mira qué pregunta hay ahora
+        vista = _vista(pid)
+    if vista is None and r.get("luego") is True:
+        pedir("pendientes")
         vista = _vista(pid)
     if vista is None:
         return {"ok": True, "pregunta": "caducada"}
@@ -367,9 +450,17 @@ def responder(r: Any) -> dict[str, Any]:
             raise ValueError("Elige una opción o pulsa «Saltar»")
     elif opcion is not None:
         raise ValueError("Esta pregunta no tiene opciones")
+    valor = r.get("valor")
+    if pregunta["tipo"] == "deslizador":
+        if estrellas is not None or etiquetas or mood is not None or cambialo:
+            raise ValueError("Esta pregunta se contesta con el deslizador")
+        if not saltada and not _entero(valor, 0, FADER_TOPE):
+            raise ValueError("Mueve el deslizador o pulsa «Saltar»")
+    elif valor is not None:
+        raise ValueError("Esta pregunta no tiene deslizador")
     if saltada:
-        estrellas, etiquetas, mood, cambialo, opcion = None, [], None, False, None
-    elif opcion is not None:
+        estrellas, etiquetas, mood, cambialo, opcion, valor = None, [], None, False, None, None
+    elif opcion is not None or valor is not None:
         pass
     elif estrellas is None and not etiquetas and mood is None:
         raise ValueError("Elige algo o pulsa «Saltar»")
@@ -380,6 +471,8 @@ def responder(r: Any) -> dict[str, Any]:
               "mood": mood, "tarda": int(tarda), "cambialo": cambialo}
     if opcion is not None:
         cuerpo["opcion"] = vista["opciones"][opcion]
+    if valor is not None:
+        cuerpo["valor"] = valor
     try:
         out = _pedir("/respuesta", cuerpo)
     except Rechazo as exc:
@@ -578,8 +671,8 @@ def _par(valor: Any, a: str, b: str) -> dict[str, int] | None:
 
 
 def pedir(que: Any) -> dict[str, Any]:
-    """Lo que la pastilla lee aparte de /estado: las notas de la sesión y el resumen. Sin esas rutas: {"sin_ruta": True}."""
-    if que not in ("notas", "resumen"):
+    """Lo que la pastilla lee aparte de /estado: las notas de la sesión, el resumen y las preguntas pendientes. Sin esas rutas: {"sin_ruta": True}."""
+    if que not in ("notas", "resumen", "pendientes"):
         raise ValueError("No sé qué me pides")
     try:
         out = _pedir("/" + que)
@@ -589,6 +682,9 @@ def pedir(que: Any) -> dict[str, Any]:
         raise
     except Cerrada:
         return {"ok": False, "cerrada": True}
+    if que == "pendientes":
+        lista = out.get("pendientes") if isinstance(out.get("pendientes"), list) else []
+        return {"ok": True, "pendientes": [p for p in (_pregunta(c, luego=True) for c in lista[:PENDIENTES_MAX]) if p]}
     if que == "notas":
         lista = out.get("notas") if isinstance(out.get("notas"), list) else []
         return {"ok": True, "notas": [{"uid": _texto(n.get("uid"), UID_MAX), "hora": _texto(n.get("hora"), 12),
@@ -635,7 +731,62 @@ def efecto(e: Any) -> dict[str, Any]:
     return {"ok": True, "detail": dicho or "Hecho", "efectosFijos": _fijos(out.get("fijos"))}
 
 
+def _entero(valor: Any, a: int, b: int) -> bool:
+    return isinstance(valor, int) and not isinstance(valor, bool) and a <= valor <= b
+
+
+def _mandar(ruta: str, cuerpo: dict[str, Any]) -> dict[str, Any]:
+    """Una orden del mando de reporte. Una Milkilla que no tiene la ruta lo dice claro."""
+    try:
+        return _pedir(ruta, cuerpo)
+    except Rechazo as exc:
+        if exc.code == 404 and exc.error == SIN_RUTA:
+            raise ValueError("Esta Milkilla no tiene el mando del móvil (hace falta la t155 o posterior)") from exc
+        raise
+    except Cerrada as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def eje(e: Any) -> dict[str, Any]:
+    """0.114: «más» o «menos» de algo: {id, v de -100 a 100, hace ms}. Se manda una vez, al soltar."""
+    if not isinstance(e, dict) or not _mando_id(e.get("id")):
+        raise ValueError("No conozco ese mando")
+    v = e.get("v")
+    if not _entero(v, -100, 100) or abs(v) < EJE_MINIMO:
+        raise ValueError("Desliza un poco más")
+    out = _mandar("/eje", {"id": e["id"], "v": v, "hace": int(_numero(e.get("hace"), HACE_MAX) or 0)})
+    return {"ok": True, "detail": _texto(out.get("dicho"), 200) or "Apuntado"}
+
+
+def fader(f: Any) -> dict[str, Any]:
+    """0.114: mueve un fader de Milkilla: {id, v de 0 a 127, fin}. {"fader": "no", "motivo"} si ahora no se puede."""
+    if not isinstance(f, dict) or not _mando_id(f.get("id")) or not _entero(f.get("v"), 0, FADER_TOPE) \
+            or not isinstance(f.get("fin", False), bool):
+        raise ValueError("No entiendo ese fader")
+    try:
+        _mandar("/fader", {"id": f["id"], "v": f["v"], "fin": f.get("fin", False)})
+    except Rechazo as exc:
+        if exc.code == 409:
+            return {"ok": True, "fader": "no", "motivo": exc.motivo or "Ahora no se puede mover"}
+        raise
+    return {"ok": True, "fader": "ok"}
+
+
+def probando(si: Any) -> dict[str, Any]:
+    """0.114: «Estoy probando»: lo que cambie no cuenta como rechazo. Milkilla lo apaga sola a los 10 minutos."""
+    if not isinstance(si, bool):
+        raise ValueError("Es sí o no")
+    modo = _mandar("/probando", {"si": si}).get("probando")
+    return {"ok": True, "probando": modo if isinstance(modo, str) and modo in PROBANDO else ("tu" if si else "no")}
+
+
 def hacer(body: dict[str, Any]) -> dict[str, Any]:
+    if "eje" in body:
+        return eje(body["eje"])
+    if "fader" in body:
+        return fader(body["fader"])
+    if "probando" in body:
+        return probando(body["probando"])
     if "efecto" in body:
         return efecto(body["efecto"])
     if "evento" in body:

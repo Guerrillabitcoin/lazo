@@ -422,10 +422,10 @@ console.log(fitWords(el, {json.dumps(title)}));
         self.assertIn("/api/pair/hello", JS)
 
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.113")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.113")
-        self.assertIn("0.113", MESA)
-        self.assertIn("<title>LaZoo 0.113</title>", HTML)
+        self.assertEqual(lazo.VERSION, "0.114")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.114")
+        self.assertIn("0.114", MESA)
+        self.assertIn("<title>LaZoo 0.114</title>", HTML)
         self.assertIn('android:versionName="4"', APK)
         self.assertIn('android:versionCode="67"', APK)
 
