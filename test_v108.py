@@ -91,8 +91,8 @@ class EnChrome(tm.EnChrome):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.110")
-        self.assertEqual(pcapc.VERSION, "0.110")
+        self.assertEqual(lazo.VERSION, "0.114")
+        self.assertEqual(pcapc.VERSION, "0.114")
         self.assertIn("Novedad 0.108", README)
         self.assertIn("- 0.108 (rama `claude/milkilla-compacta`", AGENTS)
 

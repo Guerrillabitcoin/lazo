@@ -134,6 +134,9 @@ class DosPCs(unittest.TestCase):
         assert code == 200, r
         assert _esperar(lambda: _req(cls.a, "GET", "/api/pcapc")[1]["pcs"]), "no se emparejaron"
         assert _esperar(lambda: _req(cls.b, "GET", "/api/archivos-pc")[1]["destinos"]), "B no ve a A"
+        if os.environ.get("LAZO_PRUEBA_A_MANO", "1") == "1" and cls.__module__ == __name__:
+            for port in (cls.a, cls.b):  # 0.113: aquí se prueba el envío a mano; lo automático, en test_v113
+                _req(port, "POST", "/api/archivos-pc", {"compartir": False})
 
     @classmethod
     def _lanza(cls, pin):
@@ -254,7 +257,7 @@ class Antiguo(unittest.TestCase):
 
 class Entrega(unittest.TestCase):
     def test_panel(self):
-        for trozo in ('id="recibir-pc"', '"Enviar a " + d.nombre', "/api/archivos-pc", "PC → móvil u otro PC"):
+        for trozo in ('id="recibir-pc"', '"Enviar a " + d.nombre', "/api/archivos-pc", "los ven el móvil y tus otros PC"):
             self.assertIn(trozo, MESA)
 
     def test_nada_nuevo_a_internet(self):
@@ -264,7 +267,7 @@ class Entrega(unittest.TestCase):
         self.assertIn("ip_de_lan", (ROOT / "pcapc.py").read_text(encoding="utf-8").split("def peticion_bytes")[1].split("def peticion(")[0])
 
     def test_version(self):
-        self.assertEqual((lazo.VERSION, pcapc.VERSION, (ROOT / "VERSION.txt").read_text().strip()), ("0.110",) * 3)
+        self.assertEqual((lazo.VERSION, pcapc.VERSION, (ROOT / "VERSION.txt").read_text().strip()), ("0.114",) * 3)
         self.assertIn("Novedad 0.110", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("- 0.110 (rama `claude/archivos-entre-pcs`", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 

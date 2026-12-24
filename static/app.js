@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.110";
+const PAGE_VERSION = "0.114";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -580,12 +580,16 @@ function mkEl(tag, clase, texto) {
 
 function mkIr(pantalla) {
   mkPantalla = pantalla;
-  mk("#mk-directo").hidden = pantalla !== "directo";
+  mk("#mk-directo").hidden = pantalla !== "directo" && pantalla !== "mandos";
+  mkRollo.hidden = pantalla === "mandos";   // 0.114: los faders ocupan su sitio; la pregunta sigue saliendo abajo
+  mk("#mk-mandos").hidden = pantalla !== "mandos";
+  document.querySelectorAll("[data-mk-vista]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mkVista === pantalla ? "true" : "false"));
   mk("#mk-hoja").hidden = pantalla !== "hoja";
   mk("#mk-nota-pantalla").hidden = pantalla !== "nota";
+  mk("#mk-pendientes-pantalla").hidden = pantalla !== "pendientes";
   mk("#mk-reporte-pantalla").hidden = pantalla !== "reporte";
-  const vista = mk({ hoja: "#mk-hoja", nota: "#mk-nota-pantalla", reporte: "#mk-reporte-pantalla" }[pantalla] || "#mk-directo");
-  if (vista && pantalla !== "directo") vista.scrollTop = 0;
+  const vista = mk({ hoja: "#mk-hoja", nota: "#mk-nota-pantalla", reporte: "#mk-reporte-pantalla", pendientes: "#mk-pendientes-pantalla" }[pantalla] || "#mk-directo");
+  if (vista && pantalla !== "directo" && pantalla !== "mandos") vista.scrollTop = 0;
 }
 
 /* ---- 0.108: nada se mueve bajo el dedo ----
@@ -595,9 +599,10 @@ function mkIr(pantalla) {
 const MK_GUARDA = 700;
 const mkGuarda = { pregunta: 0, eventos: 0, rollo: 0, desdeY: 0, tapado: false, dedo: 0 };
 const mkRollo = mk("#mk-rollo");
+let mkArrastre = null;       // 0.114: el eje o fader que se está deslizando
 
 function mkDedoPuesto() {  // con límite: si el navegador se come el «pointerup», no se queda esperando
-  return mkGuarda.dedo > 0 && performance.now() - mkGuarda.dedo < 3000;
+  return mkArrastre !== null || (mkGuarda.dedo > 0 && performance.now() - mkGuarda.dedo < 3000);
 }
 mk("#view-milkilla").addEventListener("pointerdown", (event) => {
   const ahora = performance.now();
@@ -605,7 +610,7 @@ mk("#view-milkilla").addEventListener("pointerdown", (event) => {
   const en = (id) => !!event.target.closest(id);
   mkGuarda.tapado = (ahora < mkGuarda.pregunta && en("#mk-pregunta"))
     || (ahora < mkGuarda.eventos && (en("#mk-eventos") || en(".mk-nav")))
-    || (ahora < mkGuarda.rollo && en("#mk-rollo") && event.clientY >= mkGuarda.desdeY);
+    || (ahora < mkGuarda.rollo && (en("#mk-rollo") || en("#mk-mandos")) && event.clientY >= mkGuarda.desdeY);
 }, true);
 ["pointerup", "pointercancel"].forEach((tipo) => window.addEventListener(tipo, () => { mkGuarda.dedo = 0; }, true));
 mk("#view-milkilla").addEventListener("click", (event) => {
@@ -676,6 +681,8 @@ async function mkLeer() {
   mkDetalles(mkAhora);
   mkEfectos(mkAhora);
   mkPuede(mkAhora);
+  mkMandos(mkAhora);
+  mkPendAviso(mkAhora);
   mkPreguntas(mkAhora);
   mkEventos(mkAhora);
   if (mkPantalla === "nota") mkSobrePintar();
@@ -743,6 +750,388 @@ mkBotones.forEach((button) => button.addEventListener("click", () => mkReporte(b
     if (await mkReporte(que)) mkLeer();
   });
 });
+
+/* ---- 0.114: mando de reporte (Milkilla t155). Ejes de más y menos, faders y «Estoy probando».
+   Todo sale de "mandos" en /estado: sin esa clave, la pastilla se queda como en la 0.108. ---- */
+const MK_EJE_TOQUE = 40;     // lo que vale tocar un lado sin deslizar
+const MK_EJE_MIN = 8;
+const MK_FADER_CADA = 80;    // ms entre dos envíos del mismo fader
+const MK_FADER_QUIETO = 1500; // ms tras soltar en los que manda el móvil y no /estado
+const MK_SUSTITUYEN = ["mas_mov", "menos_mov", "menos_parpadeo", "mas_distorsion"];
+const MK_GRUPOS = ["", "Deck 1", "Deck 2", "Vídeo"];
+const mkFaders = new Map();  // id -> {v, hasta, cola, enviando, reloj, ultimo, enviado}
+let mkMandosFirma = "";
+let mkEjesFirma = "";
+let mkProbandoHasta = 0;
+
+/* Arrastre en horizontal, relativo: agarrar no hace saltar el valor. En vertical, la lista se desliza como siempre.
+   `h`: {vivo(), empieza(), mueve(fracción del ancho), suelta(cancelado), toca()} */
+function mkDeslizar(el, h) {
+  let desde = null;
+  const fin = (event, cancelado) => {
+    if (!desde || (event && event.pointerId !== undefined && event.pointerId !== desde.id)) return;
+    const movido = desde.movido;
+    desde = null;
+    if (mkArrastre === el) mkArrastre = null;
+    if (movido) h.suelta(cancelado); else if (!cancelado && h.toca) h.toca();
+  };
+  el.addEventListener("pointerdown", (event) => {
+    if (desde || mkGuarda.tapado || event.button > 0 || !h.vivo()) return;
+    desde = { id: event.pointerId, x: event.clientX, y: event.clientY, movido: false, ancho: el.offsetWidth || 1 };
+  });
+  el.addEventListener("pointermove", (event) => {
+    if (!desde || event.pointerId !== desde.id) return;
+    const dx = event.clientX - desde.x;
+    if (!desde.movido) {
+      if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(event.clientY - desde.y)) return;
+      desde.movido = true;
+      desde.x = event.clientX;
+      mkArrastre = el;
+      try { el.setPointerCapture(event.pointerId); } catch (_err) { /* el dedo ya no está */ }
+      h.empieza();
+      return;
+    }
+    h.mueve(dx / desde.ancho);
+  });
+  el.addEventListener("pointerup", (event) => fin(event, false));
+  el.addEventListener("pointercancel", (event) => fin(event, true));
+  el.addEventListener("lostpointercapture", (event) => fin(event, true));
+  el.addEventListener("pointerleave", (event) => { if (desde && !desde.movido) fin(event, true); });
+}
+
+function mkEjeFila(e) {
+  const fila = mkEl("div", "mk-eje");
+  fila.dataset.eje = e.id;
+  const barra = mkEl("i");
+  const nombre = mkEl("b", "", e.nombre);
+  let v = 0;
+  const pinta = () => {
+    barra.style.left = `${50 + Math.min(0, v) / 2}%`;
+    barra.style.width = `${Math.abs(v) / 2}%`;
+    fila.classList.toggle("on", Math.abs(v) >= MK_EJE_MIN);
+    nombre.textContent = Math.abs(v) >= MK_EJE_MIN ? `${v > 0 ? "+" : "−"}${Math.abs(v)}` : e.nombre;
+  };
+  const lado = (texto, valor, clase) => {
+    const b = mkEl("button", clase, texto);
+    b.type = "button";
+    b.addEventListener("click", () => mkEje(e.id, valor));
+    return b;
+  };
+  fila.append(barra, lado(e.menos, -MK_EJE_TOQUE, "mk-menos"), nombre, lado(e.mas, MK_EJE_TOQUE, "mk-mas-lado"));
+  mkDeslizar(fila, {
+    vivo: () => mkAbierta,
+    empieza: () => { v = 0; pinta(); },
+    // Medio ancho de recorrido es el tope.
+    mueve: (f) => { v = Math.max(-100, Math.min(100, Math.round(f * 200))); pinta(); },
+    suelta: (cancelado) => {
+      const valor = v;
+      v = 0;
+      pinta();
+      if (!cancelado && Math.abs(valor) >= MK_EJE_MIN) mkEje(e.id, valor);
+    },
+  });
+  return fila;
+}
+
+async function mkEje(id, v) {
+  const soltado = performance.now();
+  mkToque();
+  try {
+    const data = await api("/api/milkilla", { eje: { id, v, hace: Math.round(mkRed + performance.now() - soltado) } });
+    mkDicho(data.detail || "Apuntado");
+  } catch (err) {
+    mkDicho(err.message);
+    say(err.message);
+  }
+}
+
+function mkFaderDe(id) {
+  if (!mkFaders.has(id)) mkFaders.set(id, { v: 0, hasta: 0, cola: null, enviando: false, reloj: 0, ultimo: 0, enviado: null, fallos: 0 });
+  return mkFaders.get(id);
+}
+function mkFaderPinta(id) {
+  const v = mkFaderDe(id).v;
+  document.querySelectorAll(".mk-fader").forEach((el) => {
+    if (el.dataset.fader !== id) return;
+    el.querySelector("i").style.width = `${(v / 127) * 100}%`;
+    el.querySelector("output").textContent = String(Math.round((v / 127) * 100));
+    el.setAttribute("aria-valuenow", String(v));
+  });
+}
+/* Lo que dice Milkilla, salvo que el dedo esté puesto, acabe de soltar o quede algo por mandar. */
+function mkFaderLlega(id, v) {
+  const f = mkFaderDe(id);
+  if (performance.now() < f.hasta || f.cola || f.enviando) return;
+  if (f.v !== v) { f.v = v; mkFaderPinta(id); }
+}
+function mkFaderPon(id, v, fin) {
+  const f = mkFaderDe(id);
+  v = Math.max(0, Math.min(127, Math.round(v)));
+  const cambia = f.v !== v;
+  f.v = v;
+  if (f.local) { if (cambia) mkFaderPinta(id); return; }  // el de una pregunta pendiente: no mueve nada en Milkilla
+  f.hasta = fin ? performance.now() + MK_FADER_QUIETO : Infinity;
+  if (cambia) mkFaderPinta(id);
+  if (!fin && (!cambia || f.enviado === v)) return;
+  f.cola = { v, fin };
+  f.fallos = 0;
+  mkFaderBomba(id);
+}
+/* Un envío a la vez por fader y siempre el último valor: no llegan desordenados. El de soltar («fin») se reintenta. */
+async function mkFaderBomba(id) {
+  const f = mkFaderDe(id);
+  if (f.enviando || !f.cola || f.reloj) return;
+  const espera = f.ultimo + MK_FADER_CADA - performance.now();
+  if (espera > 0) {
+    f.reloj = window.setTimeout(() => { f.reloj = 0; mkFaderBomba(id); }, espera);
+    return;
+  }
+  const orden = f.cola;
+  f.cola = null;
+  f.enviando = true;
+  f.ultimo = performance.now();
+  try {
+    const data = await api("/api/milkilla", { fader: { id, v: orden.v, fin: orden.fin } });
+    f.enviado = orden.fin ? null : orden.v;
+    f.fallos = 0;
+    if (data.fader === "no") {
+      mkDicho(data.motivo || "Ahora no se puede mover");
+      if (orden.fin) f.hasta = 0;  // vuelve a donde está de verdad
+    }
+  } catch (err) {
+    f.enviado = null;
+    if (orden.fin && !f.cola) {
+      f.fallos += 1;
+      if (f.fallos < 4) {
+        f.cola = orden;
+        f.ultimo = performance.now() + 400;
+      } else {
+        f.hasta = 0;
+        mkDicho(err.message);
+      }
+    }
+  } finally {
+    f.enviando = false;
+  }
+  if (f.hasta !== Infinity && f.hasta) f.hasta = Math.max(f.hasta, performance.now() + (orden.fin ? MK_FADER_QUIETO : 0));
+  mkFaderBomba(id);
+}
+
+/* `d`: {id, nombre, neutro}; `alMover`, para la pregunta que se contesta con él. */
+function mkFaderFila(d, alMover) {
+  const el = mkEl("div", "mk-fader");
+  el.dataset.fader = d.id;
+  el.tabIndex = 0;
+  Object.entries({ role: "slider", "aria-valuemin": "0", "aria-valuemax": "127", "aria-label": d.nombre }).forEach(([k, v]) => el.setAttribute(k, v));
+  el.append(mkEl("i"));
+  if (d.neutro !== null && d.neutro !== undefined) {
+    const marca = mkEl("u");
+    marca.style.left = `${(d.neutro / 127) * 100}%`;
+    el.append(marca);
+  }
+  el.append(mkEl("span", "", d.nombre), mkEl("output"));
+  const vivo = () => mkAbierta && el.getAttribute("aria-disabled") !== "true";
+  const pon = (v, fin) => { mkFaderPon(d.id, v, fin); if (alMover) alMover(mkFaderDe(d.id).v); };
+  let base = 0;
+  let toque = 0;
+  mkDeslizar(el, {
+    vivo,
+    empieza: () => { base = mkFaderDe(d.id).v; mkFaderDe(d.id).hasta = Infinity; },
+    mueve: (f) => pon(base + f * 127, false),
+    suelta: () => pon(mkFaderDe(d.id).v, true),
+    toca: () => {
+      const ahora = performance.now();
+      const doble = ahora - toque < 350;
+      toque = doble ? 0 : ahora;
+      if (doble && d.neutro !== null && d.neutro !== undefined) { mkToque(); pon(d.neutro, true); }
+    },
+  });
+  el.addEventListener("keydown", (event) => {
+    const paso = { ArrowLeft: -4, ArrowDown: -4, ArrowRight: 4, ArrowUp: 4 }[event.key];
+    if (!paso || !vivo()) return;
+    event.preventDefault();
+    pon(mkFaderDe(d.id).v + paso, true);
+  });
+  return el;
+}
+
+function mkMandos(data) {
+  const m = data.mandos || null;
+  const ejes = m ? m.ejes : [];
+  const faders = m ? m.faders : [];
+  // Lo que cambie de sitio no hace caso a los toques un momento; con el dedo puesto, espera a la consulta siguiente.
+  const cambio = () => { mkGuarda.rollo = performance.now() + MK_GUARDA; mkGuarda.desdeY = 0; };
+  const firmaEjes = JSON.stringify(ejes);
+  if (firmaEjes !== mkEjesFirma && !(ejes.length && mkDedoPuesto())) {
+    if (mkEjesFirma) cambio();
+    mkEjesFirma = firmaEjes;
+    const caja = mk("#mk-ejes");
+    caja.textContent = "";
+    ejes.forEach((e) => caja.append(mkEjeFila(e)));
+    caja.hidden = !ejes.length;
+    MK_SUSTITUYEN.forEach((que) => { mk(`[data-mk="${que}"]`).hidden = ejes.length > 0; });
+    mk(".mk-votos").classList.toggle("mk-con-ejes", ejes.length > 0);
+  }
+  const firma = JSON.stringify(faders.map((f) => [f.id, f.grupo, f.nombre, f.neutro]));
+  if (firma !== mkMandosFirma && !(faders.length && mkDedoPuesto())) {
+    if (mkMandosFirma) cambio();
+    mkMandosFirma = firma;
+    const caja = mk("#mk-mandos");
+    caja.textContent = "";
+    const grupos = [...new Set(faders.map((f) => f.grupo))]
+      .sort((a, b) => (MK_GRUPOS.indexOf(a) + 1 || 99) - (MK_GRUPOS.indexOf(b) + 1 || 99));
+    grupos.forEach((g) => {
+      const parte = mkEl("section", "mk-grupo");
+      if (g) parte.append(mkEl("h3", "", g));
+      faders.filter((f) => f.grupo === g).forEach((f) => parte.append(mkFaderFila(f)));
+      caja.append(parte);
+    });
+    caja.append(mkEl("p", "mk-tenue", "Desliza a los lados. Dos toques: vuelve a la marca."));
+    faders.forEach((f) => mkFaderPinta(f.id));
+  }
+  document.querySelectorAll("#mk-mandos .mk-fader").forEach((el) => {
+    const f = faders.find((x) => x.id === el.dataset.fader);
+    if (!f) return;
+    mkFaderLlega(f.id, f.v);
+    el.setAttribute("aria-disabled", f.vivo ? "false" : "true");
+  });
+  mk("#mk-pie").hidden = !m;
+  mk('[data-mk-vista="mandos"]').hidden = !faders.length;
+  if (!faders.length && mkPantalla === "mandos" && !mkArrastre) mkIr("directo");
+  if (m && performance.now() >= mkProbandoHasta) mkProbandoPinta(m.probando);
+}
+
+function mkProbandoPinta(modo) {
+  const b = mk("#mk-probando");
+  b.dataset.modo = modo;
+  b.setAttribute("aria-pressed", modo === "no" ? "false" : "true");
+  b.textContent = { tu: "Probando", solo: "Probando (auto)" }[modo] || "Estoy probando";
+}
+mk("#mk-probando").addEventListener("click", async () => {
+  const antes = mk("#mk-probando").dataset.modo || "no";
+  const si = antes === "no";
+  mkToque();
+  mkProbandoHasta = Infinity;
+  mkProbandoPinta(si ? "tu" : "no");
+  try {
+    const data = await api("/api/milkilla", { probando: si });
+    mkProbandoPinta(data.probando);
+    mkDicho(data.probando === "no" ? "Vuelve a contar lo que cambies" : "Lo que cambies no cuenta como rechazo");
+  } catch (err) {
+    mkProbandoPinta(antes);
+    mkDicho(err.message);
+    say(err.message);
+  }
+  mkProbandoHasta = performance.now() + 1500;
+});
+
+/* Preguntas que se pasaron («pendientes»): Milkilla las guarda y aquí se contestan luego. Contestarlas no cambia lo que
+   se ve. Una contestada se queda en su sitio, apagada: las demás no se mueven bajo el dedo. */
+function mkPendAviso(data) {
+  const n = Number(data.pendientes) || 0;
+  const b = mk("#mk-pend-boton");
+  b.hidden = n < 1;
+  b.textContent = `${n} ?`;
+  b.setAttribute("aria-label", n === 1 ? "1 pregunta sin contestar" : `${n} preguntas sin contestar`);
+}
+async function mkPendLeer() {
+  const lista = mk("#mk-pend-lista");
+  lista.textContent = "";
+  lista.append(mkEl("p", "mk-tenue", "Buscando…"));
+  let data;
+  try { data = await api("/api/milkilla", { pide: "pendientes" }); } catch (err) { data = { error: err.message }; }
+  const hay = Array.isArray(data.pendientes) ? data.pendientes : [];
+  lista.textContent = "";
+  if (!hay.length) {
+    lista.append(mkEl("p", "mk-tenue", data.error || (data.cerrada ? "Milkilla está cerrada" : "No queda ninguna.")));
+    return;
+  }
+  hay.forEach((p) => lista.append(mkPendCaja(p)));
+  lista.querySelectorAll(".mk-fader").forEach((el) => mkFaderPinta(el.dataset.fader));
+}
+function mkPendCaja(p) {
+  const caja = mkEl("article", "mk-ev");
+  const r = { estrellas: null, opcion: null, mood: null, etiquetas: [], valor: null };
+  const vista = performance.now();
+  const guardar = mkEl("button", "mk-claro", "Guardar");
+  const saltar = mkEl("button", "", "Descartar");
+  const listo = () => {
+    guardar.disabled = r.estrellas === null && r.opcion === null && r.mood === null && !r.etiquetas.length && r.valor === null;
+  };
+  // Un grupo de botones; `elige(valor)` cambia `r` y `puesto(valor)` dice si está marcado.
+  const grupo = (clase, valores, elige, puesto) => {
+    const fila = mkEl("div", clase);
+    const botones = valores.map(([valor, texto]) => {
+      const b = mkEl("button", "", texto);
+      b.type = "button";
+      b.addEventListener("click", () => { elige(valor); botones.forEach((x, i) => x.classList.toggle("on", puesto(valores[i][0]))); listo(); });
+      fila.append(b);
+      return b;
+    });
+    caja.append(fila);
+  };
+  caja.append(mkEl("p", "mk-tenue", [p.cuando, p.cancion].filter(Boolean).join(" · ")), mkEl("p", "mk-ev-texto", p.texto));
+  if (p.sobre) caja.append(mkEl("p", "mk-tenue", p.sobre));
+  if (p.tipo === "opcion") {
+    grupo("mk-p-opciones", p.opciones.map((o) => [o, o]), (v) => { r.opcion = v; }, (v) => r.opcion === v);
+  } else if (p.tipo === "deslizador") {
+    const id = `pendiente:${p.id}`;
+    Object.assign(mkFaderDe(id), { v: p.fader.v, local: true });
+    r.valor = p.fader.v;
+    const hueco = mkEl("div", "mk-p-fader");
+    const lados = mkEl("div", "mk-linea");
+    lados.append(mkEl("span", "", p.fader.menos), mkEl("span", "", p.fader.mas));
+    const fila = mkFaderFila({ id, nombre: "", neutro: p.fader.neutro }, (v) => { r.valor = v; });
+    fila.setAttribute("aria-label", p.texto);
+    hueco.append(lados, fila);
+    caja.append(hueco);
+  } else {
+    grupo("mk-p-estrellas", [1, 2, 3, 4, 5].map((n) => [n, "★"]), (n) => { r.estrellas = n; }, (n) => r.estrellas !== null && n <= r.estrellas);
+    caja.lastElementChild.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-label", i ? `${i + 1} estrellas` : "1 estrella"));
+    if ((p.etiquetas || []).length) {
+      grupo("mk-p-etiquetas", p.etiquetas.map((e) => [e, e]), (e) => {
+        if (r.etiquetas.includes(e)) r.etiquetas = r.etiquetas.filter((x) => x !== e);
+        else if (r.etiquetas.length < 5) r.etiquetas.push(e);
+        else mkDicho("Cinco etiquetas como mucho");
+      }, (e) => r.etiquetas.includes(e));
+    }
+    if (p.tipo === "cancion") {
+      caja.append(mkEl("p", "mk-tenue", p.mood ? `¿Acertó el mood? (${p.mood})` : "¿Acertó el mood?"));
+      grupo("mk-ev-mood", [["ok", "Sí"], ["reves", "Era al revés"]], (v) => { r.mood = r.mood === v ? null : v; }, (v) => r.mood === v);
+    }
+  }
+  const mandar = async (saltada) => {
+    mkToque();
+    guardar.disabled = saltar.disabled = true;
+    const cuerpo = { id: p.id, luego: true, saltada, tarda: Math.round(performance.now() - vista), cambialo: false,
+                     estrellas: saltada ? null : r.estrellas, etiquetas: saltada ? [] : r.etiquetas, mood: saltada ? null : r.mood };
+    if (!saltada && r.opcion !== null) cuerpo.opcion = r.opcion;
+    if (!saltada && r.valor !== null) cuerpo.valor = r.valor;
+    try {
+      const data = await api("/api/milkilla", { respuesta: cuerpo });
+      const texto = { ok: saltada ? "Descartada" : "Guardada", contestada: "Ya estaba contestada", caducada: "Ya no está" }[data.pregunta] || "Esta Milkilla no la admite";
+      caja.classList.add("mk-juzgado", "mk-hecha");
+      caja.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      caja.querySelectorAll(".mk-fader").forEach((f) => f.setAttribute("aria-disabled", "true"));
+      saltar.textContent = "";
+      guardar.textContent = texto;
+    } catch (err) {
+      saltar.disabled = false;
+      listo();
+      mkDicho(err.message);
+    }
+  };
+  guardar.type = saltar.type = "button";
+  guardar.addEventListener("click", () => mandar(false));
+  saltar.addEventListener("click", () => mandar(true));
+  const pie = mkEl("div", "mk-ev-mood");
+  pie.append(saltar, guardar);
+  caja.append(pie);
+  listo();
+  return caja;
+}
+mk("#mk-pend-boton").addEventListener("click", () => { mkIr("pendientes"); mkPendLeer(); });
+document.querySelectorAll("[data-mk-vista]").forEach((b) => b.addEventListener("click", () => mkIr(b.dataset.mkVista)));
 
 /* ---- Efectos (0.106, Milkilla t143): un toque dura unos compases; con «Fijar» encendido, el que toques se queda.
    Tocar uno que ya está fijo lo quita. Sin la clave "efectos" en /estado, la sección no aparece. ---- */
@@ -1134,6 +1523,7 @@ const mkP = {
   caducaEn: 0,
   estrellas: null,
   opcion: null,      // 0.107: la elegida en una pregunta con opciones
+  valor: null,       // 0.114: dónde está el deslizador de la pregunta
   etiquetas: new Set(),
   mood: null,
   toque: 0,          // último toque: de ahí sale «tarda»
@@ -1183,7 +1573,7 @@ function mkPreguntas(data) {
 function mkPMostrar(p) {
   const ahora = performance.now();
   Object.assign(mkP, { actual: p, llegada: ahora, total: p.caduca * 1000, caducaEn: ahora + p.caduca * 1000,
-                       estrellas: null, opcion: null, mood: null, toque: ahora, enviarEn: 0 });
+                       estrellas: null, opcion: null, valor: null, mood: null, toque: ahora, enviarEn: 0 });
   mkP.etiquetas = new Set();
   document.querySelector("#mk-p-texto").textContent = p.texto;
   document.querySelector("#mk-p-sobre").textContent = p.sobre || "";
@@ -1203,7 +1593,23 @@ function mkPMostrar(p) {
     });
     caja.appendChild(button);
   });
-  document.querySelector("#mk-p-estrellas").hidden = p.tipo === "opcion";
+  document.querySelector("#mk-p-estrellas").hidden = p.tipo === "opcion" || p.tipo === "deslizador";
+  const hueco = document.querySelector("#mk-p-fader");
+  hueco.textContent = "";
+  if (p.tipo === "deslizador") {
+    // Se mueve de verdad mientras se contesta. No sale sola a los 4 s: «Así», o justo antes de caducar si se movió.
+    const lados = mkEl("div", "mk-linea");
+    lados.append(mkEl("span", "", p.fader.menos), mkEl("span", "", p.fader.mas));
+    hueco.append(lados, mkFaderFila({ id: p.fader.id, nombre: "", neutro: p.fader.neutro }, (v) => {
+      mkP.valor = v;
+      mkP.toque = performance.now();
+      mkP.enviarEn = Infinity;
+    }));
+    hueco.querySelector(".mk-fader").setAttribute("aria-label", p.texto);
+    mkFaderLlega(p.fader.id, p.fader.v);
+    mkFaderPinta(p.fader.id);
+    mkP.valor = mkFaderDe(p.fader.id).v;
+  }
   const opciones = document.querySelector("#mk-p-opciones");
   opciones.textContent = "";
   (p.tipo === "opcion" ? p.opciones || [] : []).forEach((nombre) => {
@@ -1246,7 +1652,8 @@ function mkPPintar() {
   });
   const p = mkP.actual;
   document.querySelector("#mk-p-cambialo").hidden = !(p && p.cambialo && (mkP.estrellas === 1 || mkP.estrellas === 2));
-  document.querySelector("#mk-p-enviar").hidden = !mkP.enviarEn;
+  document.querySelector("#mk-p-enviar").hidden = !mkP.enviarEn && !(p && p.tipo === "deslizador");
+  if (p && p.tipo === "deslizador") document.querySelector("#mk-p-enviar").textContent = "Así";
 }
 
 function mkPToque() {
@@ -1269,7 +1676,7 @@ function mkPTic() {
     // Si caduca antes de que acabe la espera, se manda un poco antes de caducar.
     const en = Math.min(mkP.enviarEn, mkP.caducaEn - 800) - ahora;
     if (en <= 0) { mkPEnviar({}); return; }
-    document.querySelector("#mk-p-enviar").textContent = `Enviar (${Math.ceil(en / 1000)})`;
+    if (p.tipo !== "deslizador") document.querySelector("#mk-p-enviar").textContent = `Enviar (${Math.ceil(en / 1000)})`;
   }
   if (queda <= 0) {
     mkP.hechas.add(String(p.id));
@@ -1280,6 +1687,7 @@ function mkPTic() {
 function mkPQuitar() {
   window.clearInterval(mkP.tic);
   mkP.tic = 0;
+  if (mkArrastre && mkPCaja.contains(mkArrastre)) mkArrastre.dispatchEvent(new Event("lostpointercapture"));  // el dedo seguía puesto: se da por soltado
   mkP.actual = null;
   mkP.enviarEn = 0;
   if (mkPCaja.hidden) return;
@@ -1297,6 +1705,7 @@ async function mkPEnviar(extra) {
                    tarda: Math.max(0, Math.round(mkP.toque - mkP.llegada)), cambialo: false, ...extra };
   if (cuerpo.saltada) Object.assign(cuerpo, { estrellas: null, etiquetas: [], mood: null, cambialo: false });
   if (p.tipo === "opcion" && !cuerpo.saltada) cuerpo.opcion = mkP.opcion;
+  if (p.tipo === "deslizador" && !cuerpo.saltada) cuerpo.valor = mkP.valor;
   mkP.hechas.add(String(p.id));
   mkPQuitar();  // la tarjeta se va al momento; si caducó (404) o ya estaba contestada (409), no se dice nada
   const dicho = document.querySelector("#mk-dicho");
@@ -1820,7 +2229,13 @@ function renderFiles(items) {
       await lzFetch("/api/files/" + item.id, { method: "DELETE" });
       syncClipboard();
     });
-    row.append(link, remove);
+    if (item.de) {  // 0.113: llegó de otro de tus PC; está en su carpeta de recibidos y se borra en el Panel
+      const de = document.createElement("small");
+      de.textContent = "de " + item.de;
+      row.append(link, de);
+    } else {
+      row.append(link, remove);
+    }
     list.append(row);
   }
 }

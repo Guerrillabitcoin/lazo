@@ -215,7 +215,7 @@ class Bandeja(unittest.TestCase):
             f = Path(d) / "autostart" / "lazoo.desktop"
             txt = f.read_text(encoding="utf-8")
             self.assertIn("Name=LaZoo", txt)
-            self.assertIn("arranque_linux.py", txt)  # 0.110: espera al escritorio y reintenta
+            self.assertIn("arranque_linux.py", txt)  # 0.111: espera al escritorio y reintenta
             bandeja_linux.set_autostart(False)
             self.assertFalse(f.exists())
         with mock.patch.dict(os.environ, {"APPIMAGE": "/home/u/LaZoo it.AppImage"}):
@@ -429,10 +429,10 @@ class Paquete(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_067(self):
-        self.assertEqual(lazo.VERSION, "0.110")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.110")
+        self.assertEqual(lazo.VERSION, "0.114")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.114")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("# LaZoo 0.110", readme)
+        self.assertIn("# LaZoo 0.114", readme)
         self.assertIn("**Novedad 0.67 (Linux):**", readme)
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         for txt in ("linux_yt.py", "bandeja_linux.py", "test_v067.py"):

@@ -87,6 +87,7 @@
       .a-pc-estado.bien { color: #7fc79a; }
       .a-pc-estado.mal { color: var(--naranja); }
       .a-pc-x { min-height: 24px; padding: 0 8px; font-size: 11px; border-radius: 8px; color: var(--texto); }
+      .pc-viejos { margin: 0 0 8px; color: var(--naranja); }
       .recibir-pc { display: flex; width: 100%; border-radius: 12px; margin: 0 0 8px; white-space: normal; }
       /* 0.89: cada nota es un recuadro tipo post (texto a ancho completo; copiar/hora/borrar en el pie). */
       #clips { display: grid; gap: 8px; margin-top: 10px; overflow-wrap: normal; }
@@ -304,7 +305,7 @@
       <header id="status" class="top" data-link="off">
         <div>
           <span class="lz-logo" data-estado="desconectado" title="LaZoo"></span>
-          <p class="ver">0.110</p>
+          <p class="ver">0.114</p>
         </div>
         <div>
           <p class="title">Panel de LaZoo</p>
@@ -486,11 +487,14 @@
             <button id="change-fotos" type="button">Cambiar carpeta</button>
             <button id="open-fotos" type="button">Abrir</button>
           </div>
-          <div id="drop" class="drop" role="button" tabindex="0" aria-label="Suelta archivos o pulsa para elegir">Suelta archivos aquí · PC → móvil u otro PC</div>
+          <div id="drop" class="drop" role="button" tabindex="0" aria-label="Suelta archivos o pulsa para elegir">Suelta archivos aquí · los ven el móvil y tus otros PC</div>
           <input id="file" type="file" multiple aria-label="Elegir archivos para el móvil" hidden />
           <p id="up-stat" aria-live="polite"><small></small></p>
+          <p id="pc-viejos" class="pc-viejos" hidden><small></small></p>
           <label class="chip recibir-pc" id="recibir-pc-caja" hidden title="Tus otros PCs emparejados pueden dejar archivos en la carpeta de recibidos de este. Solo por tu red local, cifrado. Nada se abre solo.">
             <input id="recibir-pc" type="checkbox" checked /> Recibir archivos de mis otros PC</label>
+          <label class="chip recibir-pc" id="compartir-pc-caja" hidden title="Lo que sueltas aquí y lo que te manda el móvil se copia solo a tus otros PCs emparejados, y el móvil lo ve esté conectado al PC que esté. Solo por tu red local, cifrado. Borrar es cosa de cada PC.">
+            <input id="compartir-pc" type="checkbox" checked /> Compartir solos con mis otros PC lo que entra aquí</label>
           <ul id="files"></ul>
         </section>
           </div>
@@ -737,6 +741,20 @@
         const envios = entre.envios || [];
         const dePc = entre.recibidos || {};
         document.querySelector("#recibir-pc-caja").hidden = !destinos.length;
+        document.querySelector("#compartir-pc-caja").hidden = !destinos.length;
+        const comparte = entre.compartir !== false;  // 0.113: van solos; los botones quedan para cuando está apagado
+        const reparto = entre.reparto || {};
+        const compartirCasilla = document.querySelector("#compartir-pc");
+        if (document.activeElement !== compartirCasilla) compartirCasilla.checked = comparte;
+        // 0.111: un PC con un LaZoo anterior no avisa de su versión: se dice claro, que es lo que suele fallar
+        const viejos = destinos.filter((d) => d.version === "").map((d) => "«" + d.nombre + "»");
+        const sinVer = destinos.filter((d) => d.version == null).map((d) => "«" + d.nombre + "»");
+        const avisoPc = document.querySelector("#pc-viejos");
+        avisoPc.hidden = !viejos.length && !sinVer.length;
+        avisoPc.firstElementChild.textContent = [
+          viejos.length ? `${viejos.join(", ")} tiene un LaZoo anterior a la 0.111: actualízalo allí (mira el número bajo el logo de su Panel).` : "",
+          sinVer.length ? `${sinVer.join(", ")} no contesta ahora: ¿está encendido y con LaZoo abierto?` : "",
+        ].filter(Boolean).join(" ");
         const recibir = document.querySelector("#recibir-pc");
         if (document.activeElement !== recibir) recibir.checked = entre.recibir !== false;
         const mandarAPc = (cuerpo) => fetch("/api/archivos-pc", { method: "POST", headers: { "Content-Type": "application/json", "X-Lazo-Local": "1" }, body: JSON.stringify(cuerpo) })
@@ -744,7 +762,7 @@
         const envioTexto = (e) => {
           const pct = e.total ? Math.round((e.hecho / e.total) * 100) : 0;
           if (e.estado === "enviando") return `→ ${e.a_nombre}: ${pct}%`;
-          if (e.estado === "esperando") return `→ ${e.a_nombre}: esperando a que lo recoja (hasta 5 s con LaZoo abierto allí)`;
+          if (e.estado === "esperando") return `→ ${e.a_nombre}: esperando a que lo recoja (hasta 5 s con LaZoo abierto allí)${e.mensaje ? " · " + e.mensaje : ""}`;
           if (e.estado === "hecho") return `→ ${e.a_nombre}: enviado${e.mensaje ? " · " + e.mensaje : ""}`;
           return `→ ${e.a_nombre}: ${e.mensaje || "no se pudo enviar"}`;
         };
@@ -756,8 +774,47 @@
           mixed.push({ kind: "in", at: item.at || 0, item });
         }
         mixed.sort((a, b) => (b.at || 0) - (a.at || 0));
+        // 0.113: debajo de cada archivo de este PC, cómo va con cada uno de los otros
+        const entrePcs = (ref) => {
+          const fila = document.createElement("div");
+          fila.className = "a-pc";
+          const suyos = envios.filter((x) => x.archivo === ref);
+          for (const d of destinos) {
+            const e = suyos.find((x) => x.pc === d.pc);
+            const r = (reparto[ref] || []).find((x) => x.pc === d.pc);
+            if (!comparte || (e && e.estado === "error")) {
+              const b = document.createElement("button");
+              b.type = "button";
+              b.className = "a-pc-btn";
+              b.textContent = e && e.estado === "error" ? "Reintentar con " + d.nombre : "Enviar a " + d.nombre;
+              b.title = "Por tu red local y cifrado. Si ese PC no está, espera a que vuelva.";
+              b.addEventListener("click", () => { b.disabled = true; mandarAPc({ enviar: ref, a: d.id }); });
+              fila.append(b);
+            }
+            const p = document.createElement("small");
+            if (e) {
+              p.className = "a-pc-estado" + (e.estado === "error" ? " mal" : e.estado === "hecho" ? " bien" : "");
+              p.textContent = envioTexto(e);
+              if (e.estado === "enviando" || e.estado === "esperando") {
+                const x = document.createElement("button");
+                x.type = "button";
+                x.className = "a-pc-x";
+                x.textContent = "Cancelar";
+                x.addEventListener("click", () => mandarAPc({ quitar: e.id }));
+                p.append(" ", x);
+              }
+            } else if (comparte && r) {
+              p.className = "a-pc-estado" + (r.estado === "hecho" ? " bien" : "");
+              p.textContent = r.estado === "hecho" ? `→ ${d.nombre}: ya lo tiene` : `→ ${d.nombre}: pendiente (se manda solo cuando ese PC esté encendido y con LaZoo abierto)`;
+            } else {
+              continue;
+            }
+            fila.append(p);
+          }
+          return fila.childElementCount ? fila : null;
+        };
         pintaLista(files, [mixed.map((r) => [r.kind, r.item.id || r.item.name, r.item.name, r.item.size, dePc[r.item.name] || ""]),
-          destinos, envios.map((e) => [e.id, e.estado, e.hecho, e.mensaje])], () => {
+          destinos, envios.map((e) => [e.id, e.estado, e.hecho, e.mensaje]), comparte, reparto], () => {
         const filas = [];
         for (const row of mixed) {
           const li = document.createElement("li");
@@ -775,35 +832,8 @@
               load();
             });
             li.append(badge, link, remove);
-            // 0.110: un botón por cada uno de tus otros PCs, y debajo cómo va cada envío
-            if (destinos.length) {
-              const fila = document.createElement("div");
-              fila.className = "a-pc";
-              for (const d of destinos) {
-                const b = document.createElement("button");
-                b.type = "button";
-                b.className = "a-pc-btn";
-                b.textContent = "Enviar a " + d.nombre;
-                b.title = d.modo === "directo" ? "Se lo manda ahora mismo, por tu red local y cifrado" : "Ese PC lo recoge solo en unos segundos, por tu red local y cifrado";
-                b.addEventListener("click", () => { b.disabled = true; mandarAPc({ enviar: row.item.id, a: d.id }); });
-                fila.append(b);
-              }
-              for (const e of envios.filter((x) => x.archivo === row.item.id)) {
-                const p = document.createElement("small");
-                p.className = "a-pc-estado" + (e.estado === "error" ? " mal" : e.estado === "hecho" ? " bien" : "");
-                p.textContent = envioTexto(e);
-                if (e.estado === "enviando" || e.estado === "esperando") {
-                  const x = document.createElement("button");
-                  x.type = "button";
-                  x.className = "a-pc-x";
-                  x.textContent = "Cancelar";
-                  x.addEventListener("click", () => mandarAPc({ quitar: e.id }));
-                  p.append(" ", x);
-                }
-                fila.append(p);
-              }
-              li.append(fila);
-            }
+            const pcs = destinos.length ? entrePcs(row.item.id) : null;  // 0.110 · 0.113
+            if (pcs) li.append(pcs);
           } else {
             const label = document.createElement("span");
             label.className = "file";
@@ -813,6 +843,8 @@
               load();
             });
             li.append(badge, label, remove);
+            const pcs = destinos.length && !dePc[row.item.name] ? entrePcs("m:" + row.item.name) : null;  // 0.113: lo del móvil también va
+            if (pcs) li.append(pcs);
           }
           filas.push(li);
         }
@@ -866,6 +898,9 @@
       document.querySelector("#file").addEventListener("change", (event) => {
         for (const file of event.target.files) upload(file);
         event.target.value = "";
+      });
+      document.querySelector("#compartir-pc").addEventListener("change", (event) => {
+        fetch("/api/archivos-pc", { method: "POST", headers: { "Content-Type": "application/json", "X-Lazo-Local": "1" }, body: JSON.stringify({ compartir: event.target.checked }) }).then(() => load()).catch(() => {});
       });
       document.querySelector("#recibir-pc").addEventListener("change", (event) => {
         fetch("/api/archivos-pc", { method: "POST", headers: { "Content-Type": "application/json", "X-Lazo-Local": "1" }, body: JSON.stringify({ recibir: event.target.checked }) }).then(load).catch(() => {});
@@ -2033,6 +2068,6 @@
         if (box) window.setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
       })();
     </script>
-    <script src="/logo.js?v=0.110"></script>
+    <script src="/logo.js?v=0.114"></script>
   </body>
 </html>

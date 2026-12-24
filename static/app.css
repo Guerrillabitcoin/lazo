@@ -986,3 +986,39 @@ body.mk-llena .top[data-link="on"], body.mk-llena .top[data-link="on"] + .pc-bar
 body.mk-llena .phone { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); max-width: 560px; }
 body.mk-llena .deck.mk2 { border: 0; border-radius: 0; }
 .mk-abierto .mk-suena .mk-estado { flex-wrap: wrap; }
+
+/* 0.114: mando de reporte de Milkilla: ejes de más y menos, faders y la barra de abajo. */
+.mk2 .mk-votos.mk-con-ejes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mk-ejes { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.mk-ejes[hidden], .mk-rollo[hidden], .mk-pie[hidden], .mk-pie [hidden], .mk-votos [hidden] { display: none; }
+.mk-eje, .mk-fader { position: relative; overflow: hidden; min-height: 44px; border: 1px solid var(--mk-borde); border-radius: 12px; background: var(--mk-hondo); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.mk-eje { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.mk-eje > i, .mk-fader > i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: #3a1236; pointer-events: none; }
+.mk-eje.on { border-color: var(--mk-rosa); }
+.mk-eje > b { position: relative; min-width: 84px; padding: 0 4px; text-align: center; font-size: 13px; color: var(--mk-rosa-claro); pointer-events: none; }
+.mk2 .mk-eje button { position: relative; min-width: 0; min-height: 42px; border: 0; border-radius: 0; background: none; font-size: 13px; line-height: 1.15; touch-action: pan-y; }
+.mk2 .mk-eje .mk-menos { text-align: left; }
+.mk2 .mk-eje .mk-mas-lado { text-align: right; }
+.mk-mandos { padding-top: 12px; }
+.mk-grupo { display: flex; flex-direction: column; gap: 6px; }
+.mk-grupo h3 { font-size: 15px; font-weight: 700; }
+.mk-fader { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; font-size: 14px; }
+.mk-fader > i { border-right: 3px solid var(--mk-rosa); box-sizing: border-box; min-width: 3px; }
+.mk-fader > u { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--mk-lima); opacity: 0.6; pointer-events: none; }
+.mk-fader > span, .mk-fader > output { position: relative; pointer-events: none; }
+.mk-fader > output { font-size: 12px; color: var(--mk-tenue); }
+.mk-fader[aria-disabled="true"] { opacity: 0.35; }
+.mk-pie { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; padding: 6px 12px; border-top: 1px solid var(--mk-borde); background: var(--mk-fondo); }
+.mk2 .mk-pie button { padding: 0 4px; font-size: 13px; }
+.mk2 .mk-pie [data-mk-vista][aria-pressed="true"] { background: #2B1030; border-color: var(--mk-rosa); color: var(--mk-rosa-claro); }
+.mk2 #mk-probando[aria-pressed="true"] { background: var(--mk-lima); border-color: var(--mk-lima); color: #0B0B10; font-weight: 700; }
+.mk2 #mk-probando[data-modo="solo"] { background: #232A08; color: #D9FF4D; font-weight: 600; }
+.mk-p-fader:empty { display: none; }
+.mk-p-fader { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.mk-p-fader .mk-fader { min-height: 60px; border-color: #2a241e; background: #0d0b09; }
+.mk-p-fader .mk-fader > i { background: #2b1a10; border-color: #b8622f; }
+.mk2 .mk-pend-boton { width: auto; min-width: 44px; padding: 0 8px; color: var(--mk-rosa-claro); font-weight: 700; }
+.mk-pend-lista { display: flex; flex-direction: column; gap: 10px; }
+.mk-pend-lista .mk-p-opciones, .mk-pend-lista .mk-p-estrellas, .mk-pend-lista .mk-p-etiquetas { margin-top: 0; }
+.mk2 .mk-pend-lista .mk-p-estrellas button { min-height: 48px; font-size: 28px; }
+.mk2 .mk-pend-lista .mk-ev-mood .mk-claro { background: var(--mk-crema); }
