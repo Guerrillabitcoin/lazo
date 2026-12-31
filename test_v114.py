@@ -169,14 +169,14 @@ class EnChrome(tm.EnChrome):
                 self.assertTrue(faders[-1]["fin"])
                 await pg.click("#mk-probando")
                 await self._espera(lambda: any(v[0] == "/probando" for v in tm.Falsa.visto))
-                self.assertEqual({v[1] for v in tm.Falsa.visto if v[0] in ("/eje", "/fader")}, {"3"})
+                self.assertEqual({v[1] for v in tm.Falsa.visto if v[0] in ("/eje", "/fader")}, {"4"})
                 self.assertEqual(errores, [])
                 await b.close()
 
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual((lazo.VERSION, pcapc.VERSION, (ROOT / "VERSION.txt").read_text().strip()), ("0.114",) * 3)
+        self.assertEqual((lazo.VERSION, pcapc.VERSION, (ROOT / "VERSION.txt").read_text().strip()), ("0.115",) * 3)
         self.assertIn("Novedad 0.114", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("- 0.114 (rama `claude/milkilla-mandos`", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 

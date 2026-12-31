@@ -12,7 +12,10 @@ cabecera X-Pastilla le dice a Milkilla que esta LaZoo las entiende; sin ella, so
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -32,7 +35,7 @@ REPORTES = ("gusta", "no", "no_pega", "otro", "mas_mov", "menos_mov", "menos_par
             "sobra_efecto",                # 0.105: tiene botón en la pastilla v2
             "parar")                       # 0.107: lo mismo que MUTE en el Jam (Milkilla t145)
 PUEDE = ("opcion", "parar")   # 0.107: lo que Milkilla dice que sabe hacer, en /estado
-PASTILLA = "3"        # versión de la pastilla que se le dice a Milkilla (2 = preguntas con opciones, 0.107; 3 = con deslizador, 0.114)
+PASTILLA = "4"        # versión de la pastilla que se le dice a Milkilla (2 = preguntas con opciones, 0.107; 3 = con deslizador, 0.114; 4 = con miniaturas, 0.115)
 # 0.103: «Mood al revés». No se le manda a Milkilla: LaZoo lee el mood en /estado y manda oscura o luminosa.
 MOOD_REVES = "mood_reves"
 
@@ -79,6 +82,10 @@ FADERS_MAX = 24
 MANDO_MAX = 30        # letras de un id o de un nombre
 FADER_TOPE = 127
 PENDIENTES_MAX = 40   # preguntas que se pasaron y se contestan luego
+# 0.115: miniaturas de los visuales en las preguntas (Milkilla t172 o posterior).
+MINIS_MAX = 2
+MINI_REF = re.compile(r"[0-9a-f]{40}-[0-9a-f]{1,16}")
+MINI_BYTES = 45000    # en base64 cabe en los 64 KB que se leen de Milkilla
 EJE_MINIMO = 8        # menos que esto es un roce: no se manda
 
 # Sin proxy del sistema: esto no puede salir del PC.
@@ -237,6 +244,30 @@ def _mandos(crudo: Any) -> dict[str, Any] | None:
             "probando": probando if isinstance(probando, str) and probando in PROBANDO else "no"}
 
 
+def _minis(cruda: Any) -> list[dict[str, Any]]:
+    """0.115: los visuales por los que se pregunta: deck, nombre y la referencia de su miniatura (None = aún no hay)."""
+    out: list[dict[str, Any]] = []
+    for m in cruda if isinstance(cruda, list) else []:
+        if not isinstance(m, dict) or not _entero(m.get("deck"), 1, 2) or any(o["deck"] == m["deck"] for o in out):
+            continue
+        ref = m.get("mini")
+        out.append({"deck": m["deck"], "nombre": _texto(m.get("nombre")),
+                    "mini": ref if isinstance(ref, str) and MINI_REF.fullmatch(ref) else None})
+    return out[:MINIS_MAX]
+
+
+def mini(ref: Any) -> dict[str, Any]:
+    """La miniatura de un visual, en JPEG y base64. Sin ella (o con Milkilla cerrada) no es un error: {"jpg": None}."""
+    if not isinstance(ref, str) or not MINI_REF.fullmatch(ref):
+        raise ValueError("No entiendo qué miniatura")
+    try:
+        jpg = _pedir("/mini/" + ref).get("jpg")
+        datos = base64.b64decode(jpg, validate=True) if isinstance(jpg, str) else b""
+    except (Cerrada, Rechazo, binascii.Error, ValueError):
+        return {"ok": True, "jpg": None}
+    return {"ok": True, "jpg": jpg if datos[:3] == b"\xff\xd8\xff" and len(datos) <= MINI_BYTES else None}
+
+
 _eventos: dict[str, dict[str, Any]] = {}   # id -> {"tipo", "etiquetas": {limpia: la de Milkilla}}; los últimos vistos
 
 
@@ -353,6 +384,8 @@ def _pregunta(cruda: Any, luego: bool = False) -> dict[str, Any] | None:
         etiquetas = {}
     if tipo == "cancion" and _texto(cruda.get("mood")):
         out["mood"] = _texto(cruda.get("mood"))
+    if _minis(cruda.get("minis")):
+        out["minis"] = _minis(cruda.get("minis"))
     if luego:
         out.update(cambialo=False, cuando=_texto(cruda.get("cuando"), 20), cancion=_texto(cruda.get("cancion"), 80))
         del out["caduca"], out["hace"]
@@ -795,6 +828,8 @@ def hacer(body: dict[str, Any]) -> dict[str, Any]:
         return nota_claude(body["nota_claude"])
     if "reporte_sesion" in body:
         return reporte_sesion(body["reporte_sesion"])
+    if "mini" in body:
+        return mini(body["mini"])
     if "pide" in body:
         return pedir(body["pide"])
     if "respuesta" in body:

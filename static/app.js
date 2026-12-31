@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.114";
+const PAGE_VERSION = "0.115";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -1034,6 +1034,50 @@ function mkPendAviso(data) {
   b.textContent = `${n} ?`;
   b.setAttribute("aria-label", n === 1 ? "1 pregunta sin contestar" : `${n} preguntas sin contestar`);
 }
+/* ---- 0.115: miniaturas de los visuales en las preguntas (Milkilla t172). La pregunta trae {deck, nombre, mini}; la
+   imagen se pide una vez por referencia, de una en una, y su hueco ya está reservado: al llegar no mueve nada. ---- */
+const mkMiniVistas = new Map();   // referencia → data:… (las últimas 80)
+let mkMiniCola = Promise.resolve();
+function mkMiniPide(ref) {
+  if (mkMiniVistas.has(ref)) return Promise.resolve(mkMiniVistas.get(ref));
+  const turno = mkMiniCola.then(async () => {
+    if (mkMiniVistas.has(ref)) return mkMiniVistas.get(ref);
+    const data = await api("/api/milkilla", { mini: ref });
+    if (!data.jpg) return null;
+    if (mkMiniVistas.size >= 80) mkMiniVistas.delete(mkMiniVistas.keys().next().value);
+    mkMiniVistas.set(ref, `data:image/jpeg;base64,${data.jpg}`);
+    return mkMiniVistas.get(ref);
+  }).catch(() => null);
+  mkMiniCola = turno;
+  return turno;
+}
+function mkMinis(caja, minis) {
+  const lista = Array.isArray(minis) ? minis : [];
+  const igual = caja.children.length === lista.length && lista.every((m, i) => caja.children[i].dataset.visual === `${m.deck} ${m.nombre}`);
+  if (!igual) {
+    caja.textContent = "";
+    lista.forEach((m) => {
+      const f = mkEl("figure", "mk-mini");
+      f.dataset.visual = `${m.deck} ${m.nombre}`;
+      f.append(mkEl("figcaption", "", `${m.deck} · ${m.nombre || "—"}`));
+      caja.append(f);
+    });
+  }
+  lista.forEach((m, i) => {
+    const f = caja.children[i];
+    if (!m.mini || f.dataset.mini === m.mini) return;
+    f.dataset.mini = m.mini;
+    mkMiniPide(m.mini).then((src) => {
+      if (f.dataset.mini !== m.mini) return;
+      if (!src) { delete f.dataset.mini; return; }   // no llegó: se vuelve a pedir en la siguiente consulta
+      const img = f.querySelector("img") || document.createElement("img");
+      img.alt = "";
+      img.src = src;
+      f.prepend(img);
+    });
+  });
+}
+
 async function mkPendLeer() {
   const lista = mk("#mk-pend-lista");
   lista.textContent = "";
@@ -1072,6 +1116,11 @@ function mkPendCaja(p) {
   };
   caja.append(mkEl("p", "mk-tenue", [p.cuando, p.cancion].filter(Boolean).join(" · ")), mkEl("p", "mk-ev-texto", p.texto));
   if (p.sobre) caja.append(mkEl("p", "mk-tenue", p.sobre));
+  if (p.minis) {
+    const minis = mkEl("div", "mk-minis");
+    mkMinis(minis, p.minis);
+    caja.append(minis);
+  }
   if (p.tipo === "opcion") {
     grupo("mk-p-opciones", p.opciones.map((o) => [o, o]), (v) => { r.opcion = v; }, (v) => r.opcion === v);
   } else if (p.tipo === "deslizador") {
@@ -1563,6 +1612,7 @@ function mkPreguntas(data) {
   if (mkP.actual && String(mkP.actual.id) === String(p.id)) {
     // Misma pregunta: solo se ajusta lo que le queda, y nunca para alargarlo.
     mkP.caducaEn = Math.min(mkP.caducaEn, performance.now() + p.caduca * 1000);
+    mkMinis(document.querySelector("#mk-p-minis"), p.minis);   // una miniatura puede llegar unos segundos después
     return;
   }
   if (mkDedoPuesto()) return;  // con el dedo puesto no aparece ni cambia: sale en la próxima consulta
@@ -1577,6 +1627,9 @@ function mkPMostrar(p) {
   mkP.etiquetas = new Set();
   document.querySelector("#mk-p-texto").textContent = p.texto;
   document.querySelector("#mk-p-sobre").textContent = p.sobre || "";
+  const minis = document.querySelector("#mk-p-minis");
+  minis.textContent = "";
+  mkMinis(minis, p.minis);
   const caja = document.querySelector("#mk-p-etiquetas");
   caja.textContent = "";
   (p.etiquetas || []).forEach((nombre) => {
@@ -1626,6 +1679,7 @@ function mkPMostrar(p) {
   document.querySelector("#mk-p-mood-texto").textContent = p.mood ? `¿Acertó el mood? (${p.mood})` : "¿Acertó el mood?";
   mkPPintar();
   mkPCaja.classList.toggle("mk-con-cambialo", !!p.cambialo);
+  mkPCaja.classList.toggle("mk-con-minis", !!(p.minis && p.minis.length));
   mkPCaja.hidden = true;   // aunque ya hubiera otra: vuelve a aparecer poco a poco
   void mkPCaja.offsetHeight;
   mkPCaja.hidden = false;

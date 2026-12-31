@@ -1022,3 +1022,16 @@ body.mk-llena .deck.mk2 { border: 0; border-radius: 0; }
 .mk-pend-lista .mk-p-opciones, .mk-pend-lista .mk-p-estrellas, .mk-pend-lista .mk-p-etiquetas { margin-top: 0; }
 .mk2 .mk-pend-lista .mk-p-estrellas button { min-height: 48px; font-size: 28px; }
 .mk2 .mk-pend-lista .mk-ev-mood .mk-claro { background: var(--mk-crema); }
+
+/* 0.115: miniaturas de los visuales en las preguntas. Alto fijo: la imagen que llega tarde no mueve los botones. */
+.mk-minis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.mk-minis:empty { display: none; }
+.mk-mini { position: relative; height: clamp(56px, 10.5vh, 96px); margin: 0; border-radius: 10px; overflow: hidden; background: #14110e; }
+.mk-mini img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mk-mini figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 8px 4px; font-size: 12px; line-height: 1.2; color: #f5f1e8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)); }
+.mk-pend-lista .mk-minis { margin-top: 0; }
+/* Con miniaturas, lo demás se encoge un poco, y «Saltar» y «Enviar» quedan siempre a la vista en un móvil pequeño. */
+.mk2 .mk-con-minis .mk-p-estrellas button { min-height: 52px; font-size: 34px; }
+.mk2 .mk-con-minis .mk-p-etiquetas button { min-height: 38px; padding: 3px 12px; font-size: 14px; }
+.mk-con-minis .mk-p-etiquetas { gap: 6px; }
+.mk-con-minis .mk-p-acciones { position: sticky; bottom: 0; z-index: 2; background: #000; box-shadow: 0 16px 0 #000; }
