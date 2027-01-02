@@ -1035,3 +1035,34 @@ body.mk-llena .deck.mk2 { border: 0; border-radius: 0; }
 .mk2 .mk-con-minis .mk-p-etiquetas button { min-height: 38px; padding: 3px 12px; font-size: 14px; }
 .mk-con-minis .mk-p-etiquetas { gap: 6px; }
 .mk-con-minis .mk-p-acciones { position: sticky; bottom: 0; z-index: 2; background: #000; box-shadow: 0 16px 0 #000; }
+
+/* 0.116: previsualizaciones en movimiento. La tira son 4×4 imágenes: una animación recorre las columnas y otra las filas. */
+.mk2 .mk-muestra { min-height: 0; padding: 0; border: 0; border-radius: 10px; background: #14110e; }
+.mk-muestras { grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); }
+.mk-muestras .mk-mini { width: 100%; max-width: 260px; height: auto; aspect-ratio: 16 / 9; }
+.mk-tira { position: relative; width: 100%; aspect-ratio: 16 / 9; background-size: 400% 400%;
+  animation: mk-tira-x 640ms steps(4, jump-none) infinite, mk-tira-y 2560ms steps(4, jump-none) infinite; }
+@keyframes mk-tira-x { from { background-position-x: 0; } to { background-position-x: 100%; } }
+@keyframes mk-tira-y { from { background-position-y: 0; } to { background-position-y: 100%; } }
+.mk-sin, .mk-con { position: absolute; top: 5px; left: 5px; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 600; line-height: 1.5; color: #f5f1e8; background: rgba(0, 0, 0, 0.65); animation: mk-sin 2560ms step-end infinite; }
+.mk-con { color: #1c0d04; background: #d08a5a; animation-name: mk-con; }
+@keyframes mk-sin { 0% { opacity: 1; } 25%, 100% { opacity: 0; } }
+@keyframes mk-con { 0% { opacity: 0; } 25%, 100% { opacity: 1; } }
+.mk2 .mk-muestra .mk-rotulo { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 8px 4px; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; line-height: 1.2; text-align: left; color: #f5f1e8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)); }
+.mk-aviso { position: absolute; inset: 0 0 14px; display: grid; place-items: center; font-size: 12px; font-weight: 400; color: #776c60; }
+.mk2 .mk-grande { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: rgba(0, 0, 0, 0.94); color: #f5f1e8; }
+.mk2 .mk-grande[hidden] { display: none; }
+.mk-grande .mk-tira { width: min(100vw, 150vh); }
+.mk-grande .mk-sin, .mk-grande .mk-con { top: 10px; left: 10px; font-size: 15px; }
+/* En un móvil pequeño, las opciones también se encogen un poco. */
+.mk2 .mk-con-minis .mk-p-opciones button { min-height: 46px; padding: 5px 8px; font-size: 15px; line-height: 1.2; }
+/* Con «menos movimiento» en el móvil, quieta en una imagen con el efecto; al ampliarla sí se mueve. */
+@media (prefers-reduced-motion: reduce) {
+  .mk-muestra .mk-tira { animation: none; background-position: 66.667% 66.667%; }
+  .mk-muestra .mk-sin { display: none; }
+  .mk-muestra .mk-con { animation: none; }
+}
+/* Asa: la tarjeta se quita deslizándola hacia abajo. */
+.mk-p-barra { position: relative; z-index: 3; }   /* la tapaba el fondo de los botones */
+.mk-p-asa { display: block; width: 38px; height: 4px; margin: -5px auto 7px; border-radius: 99px; background: #3a322a; }
+.mk-pregunta { overscroll-behavior: contain; }

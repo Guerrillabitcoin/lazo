@@ -44,7 +44,7 @@ const deviceId = (() => {
 
 /* 0.57: diagnóstico de conexión (sin claves, PIN ni fichas): fase actual, último error,
    versiones de PC/APK/página. Botón «Copiar diagnóstico de conexión» en PIN y espera. */
-const PAGE_VERSION = "0.115";
+const PAGE_VERSION = "0.116";
 const PAGE_PROTO = 2;
 const conn = { phase: "inicio", error: "", pc: "", proto: 0, log: [] };
 function connStep(phase, error) {
@@ -1078,6 +1078,82 @@ function mkMinis(caja, minis) {
   });
 }
 
+/* ---- 0.116: previsualizaciones en movimiento (Milkilla t176). Una tira de 4×4 imágenes que mueve el CSS: «el efecto solo»
+   (las 4 primeras, sin él) y «así se vio». Mismo trato que las miniaturas: el hueco está puesto antes de que llegue la imagen.
+   Tocarla la agranda; no cuenta como respuesta. ---- */
+const mkMuestraVistas = new Map();   // referencia → blob:… (las últimas 24)
+let mkMuestraCola = Promise.resolve();
+function mkMuestraPide(ref) {
+  const turno = mkMuestraCola.then(async () => {
+    if (mkMuestraVistas.has(ref)) return mkMuestraVistas.get(ref);
+    const data = await api("/api/milkilla", { muestra: ref });
+    if (!data.jpg) return null;
+    if (mkMuestraVistas.size >= 24) {
+      const vieja = mkMuestraVistas.keys().next().value;
+      URL.revokeObjectURL(mkMuestraVistas.get(vieja));
+      mkMuestraVistas.delete(vieja);
+    }
+    const bytes = Uint8Array.from(atob(data.jpg), (c) => c.charCodeAt(0));
+    mkMuestraVistas.set(ref, URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" })));
+    return mkMuestraVistas.get(ref);
+  }).catch(() => null);
+  mkMuestraCola = turno;
+  return turno;
+}
+function mkTira(src, antes) {
+  const t = mkEl("div", "mk-tira");
+  t.style.backgroundImage = `url(${src})`;
+  if (antes) t.append(mkEl("span", "mk-sin", "sin"), mkEl("span", "mk-con", "con"));
+  return t;
+}
+function mkMuestras(caja, muestras) {
+  const lista = Array.isArray(muestras) ? muestras : [];
+  const igual = caja.children.length === lista.length && lista.every((m, i) => caja.children[i].dataset.titulo === m.titulo);
+  if (!igual) {
+    caja.textContent = "";
+    lista.forEach((m) => {
+      const f = mkEl("button", "mk-mini mk-muestra");
+      f.type = "button";
+      f.dataset.titulo = m.titulo;
+      f.setAttribute("aria-label", `Ampliar: ${m.titulo}`);
+      f.append(mkEl("span", "mk-aviso", "Preparando…"), mkEl("span", "mk-rotulo", m.titulo));
+      f.addEventListener("click", () => { if (f.dataset.src) mkAgranda(f.dataset.src, Number(f.dataset.antes), m.titulo); });
+      caja.append(f);
+    });
+  }
+  lista.forEach((m, i) => {
+    const f = caja.children[i];
+    const aviso = f.querySelector(".mk-aviso");
+    if (m.falla && aviso) aviso.textContent = "Sin imagen";
+    if (!m.ref || f.dataset.ref === m.ref) return;
+    f.dataset.ref = m.ref;
+    mkMuestraPide(m.ref).then((src) => {
+      if (f.dataset.ref !== m.ref) return;
+      if (!src) {   // en vivo se vuelve a pedir en la siguiente consulta; una pendiente se queda así
+        delete f.dataset.ref;
+        if (aviso) aviso.textContent = "Sin imagen";
+        return;
+      }
+      f.dataset.src = src;
+      f.dataset.antes = m.antes;
+      if (aviso) aviso.remove();
+      f.prepend(mkTira(src, m.antes));
+    });
+  });
+}
+function mkAgranda(src, antes, titulo) {
+  const g = document.querySelector("#mk-grande");
+  g.textContent = "";
+  g.append(mkTira(src, antes), mkEl("span", "", titulo), mkEl("span", "mk-tenue", "Toca para cerrar"));
+  g.hidden = false;
+}
+function mkAgrandaFuera() {
+  const g = document.querySelector("#mk-grande");
+  g.hidden = true;
+  g.textContent = "";
+}
+document.querySelector("#mk-grande").addEventListener("click", mkAgrandaFuera);
+
 async function mkPendLeer() {
   const lista = mk("#mk-pend-lista");
   lista.textContent = "";
@@ -1120,6 +1196,11 @@ function mkPendCaja(p) {
     const minis = mkEl("div", "mk-minis");
     mkMinis(minis, p.minis);
     caja.append(minis);
+  }
+  if (p.muestras) {
+    const muestras = mkEl("div", "mk-minis mk-muestras");
+    mkMuestras(muestras, p.muestras);
+    caja.append(muestras);
   }
   if (p.tipo === "opcion") {
     grupo("mk-p-opciones", p.opciones.map((o) => [o, o]), (v) => { r.opcion = v; }, (v) => r.opcion === v);
@@ -1612,12 +1693,18 @@ function mkPreguntas(data) {
   if (mkP.actual && String(mkP.actual.id) === String(p.id)) {
     // Misma pregunta: solo se ajusta lo que le queda, y nunca para alargarlo.
     mkP.caducaEn = Math.min(mkP.caducaEn, performance.now() + p.caduca * 1000);
-    mkMinis(document.querySelector("#mk-p-minis"), p.minis);   // una miniatura puede llegar unos segundos después
+    mkPImagenes(p);   // una imagen puede llegar unos segundos después
     return;
   }
   if (mkDedoPuesto()) return;  // con el dedo puesto no aparece ni cambia: sale en la próxima consulta
   if (mkP.actual && mkP.enviarEn) mkPEnviar({});  // llega otra: lo elegido en la anterior no se pierde
   mkPMostrar(p);
+}
+
+function mkPImagenes(p) {   // con previsualizaciones sobran las miniaturas: no caben las dos en un móvil
+  const muestras = p.muestras && p.muestras.length ? p.muestras : null;
+  mkMinis(document.querySelector("#mk-p-minis"), muestras ? null : p.minis);
+  mkMuestras(document.querySelector("#mk-p-muestras"), muestras);
 }
 
 function mkPMostrar(p) {
@@ -1627,9 +1714,9 @@ function mkPMostrar(p) {
   mkP.etiquetas = new Set();
   document.querySelector("#mk-p-texto").textContent = p.texto;
   document.querySelector("#mk-p-sobre").textContent = p.sobre || "";
-  const minis = document.querySelector("#mk-p-minis");
-  minis.textContent = "";
-  mkMinis(minis, p.minis);
+  document.querySelector("#mk-p-minis").textContent = "";
+  document.querySelector("#mk-p-muestras").textContent = "";
+  mkPImagenes(p);
   const caja = document.querySelector("#mk-p-etiquetas");
   caja.textContent = "";
   (p.etiquetas || []).forEach((nombre) => {
@@ -1679,7 +1766,8 @@ function mkPMostrar(p) {
   document.querySelector("#mk-p-mood-texto").textContent = p.mood ? `¿Acertó el mood? (${p.mood})` : "¿Acertó el mood?";
   mkPPintar();
   mkPCaja.classList.toggle("mk-con-cambialo", !!p.cambialo);
-  mkPCaja.classList.toggle("mk-con-minis", !!(p.minis && p.minis.length));
+  mkPCaja.classList.toggle("mk-con-minis", !!((p.minis && p.minis.length) || (p.muestras && p.muestras.length)));
+  mkPCaja.style.transform = mkPCaja.style.transition = "";
   mkPCaja.hidden = true;   // aunque ya hubiera otra: vuelve a aparecer poco a poco
   void mkPCaja.offsetHeight;
   mkPCaja.hidden = false;
@@ -1744,6 +1832,9 @@ function mkPQuitar() {
   if (mkArrastre && mkPCaja.contains(mkArrastre)) mkArrastre.dispatchEvent(new Event("lostpointercapture"));  // el dedo seguía puesto: se da por soltado
   mkP.actual = null;
   mkP.enviarEn = 0;
+  mkPBaja.y = null;
+  mkPCaja.style.transform = "";
+  mkAgrandaFuera();
   if (mkPCaja.hidden) return;
   const y = mkPCaja.getBoundingClientRect().top;
   const rollo = mkRollo.scrollTop;
@@ -1789,6 +1880,46 @@ document.querySelectorAll("[data-p-mood]").forEach((button) => button.addEventLi
 document.querySelector("#mk-p-enviar").addEventListener("click", () => { mkP.toque = performance.now(); mkPEnviar({}); });
 document.querySelector("#mk-p-cambialo").addEventListener("click", () => { mkP.toque = performance.now(); mkPEnviar({ cambialo: true }); });
 document.querySelector("#mk-p-saltar").addEventListener("click", () => { mkP.toque = performance.now(); mkPEnviar({ saltada: true }); });
+
+/* 0.116: deslizar la tarjeta hacia abajo = «Saltar»: no contesta, y lo que estuviera marcado no se manda. Solo desde arriba del
+   todo (si la tarjeta está deslizada por dentro, el gesto es el de siempre) y nunca moviendo su deslizador. */
+const mkPBaja = { y: null, x: 0, cuando: 0, va: false, px: 0 };
+function mkPVuelve() {
+  mkPBaja.y = null;
+  if (!mkPBaja.va) return;
+  mkPBaja.va = false;
+  mkPCaja.style.transition = "transform 0.18s ease-out";
+  mkPCaja.style.transform = "";
+}
+mkPCaja.addEventListener("touchstart", (event) => {
+  if (event.touches.length > 1) { mkPVuelve(); return; }
+  if (!mkP.actual || performance.now() < mkGuarda.pregunta || mkPCaja.scrollTop > 0 || event.target.closest(".mk-fader")) { mkPBaja.y = null; return; }
+  const t = event.touches[0];
+  Object.assign(mkPBaja, { y: t.clientY, x: t.clientX, cuando: event.timeStamp, va: false, px: 0 });
+  mkPCaja.style.transition = "none";
+}, { passive: true });
+mkPCaja.addEventListener("touchmove", (event) => {
+  if (mkPBaja.y === null) return;
+  const t = event.touches[0];
+  const dy = t.clientY - mkPBaja.y;
+  if (!mkPBaja.va) {
+    if (Math.abs(dy) < 8 && Math.abs(t.clientX - mkPBaja.x) < 8) return;
+    if (dy < 8 || Math.abs(t.clientX - mkPBaja.x) > dy) { mkPBaja.y = null; return; }   // hacia arriba o de lado: no es esto
+    mkPBaja.va = true;
+  }
+  if (event.cancelable) event.preventDefault();   // ni desliza la página ni acaba en un toque
+  mkPBaja.px = Math.max(0, dy);
+  mkPCaja.style.transform = `translateY(${mkPBaja.px}px)`;
+}, { passive: false });
+mkPCaja.addEventListener("touchend", (event) => {
+  const { y, va, px, cuando } = mkPBaja;
+  const rapido = px > 40 && px / (event.timeStamp - cuando) > 0.5;   // px por ms, a la hora del dedo: que el móvil vaya cargado no lo frena
+  if (y === null || !va || (!rapido && px < Math.min(90, mkPCaja.offsetHeight / 4))) { mkPVuelve(); return; }
+  mkPBaja.va = false;
+  mkP.toque = performance.now();
+  mkPEnviar({ saltada: true });
+});
+mkPCaja.addEventListener("touchcancel", mkPVuelve);
 
 mkPModos.forEach((button) => button.addEventListener("click", async () => {
   try {

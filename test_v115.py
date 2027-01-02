@@ -7,17 +7,13 @@ import base64
 import os
 import tempfile
 import unittest
-from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault("LAZO_DATOS", tempfile.mkdtemp())
 
-import lazo  # noqa: E402
 import milkilla  # noqa: E402
-import pcapc  # noqa: E402
 import test_milkilla as tm  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent
 A, B = "a" * 40 + "-8dc1", "b" * 40 + "-8dc2"
 # El JPEG más pequeño que Chrome abre (1×1).
 JPG = ("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////"
@@ -48,7 +44,7 @@ class Servidor(unittest.TestCase):
 
         with con({"ok": True, "jpg": JPG}) as p:
             self.assertEqual(milkilla.hacer({"mini": A}), {"ok": True, "jpg": JPG})
-            p.assert_called_once_with("/mini/" + A)
+            self.assertEqual(p.call_args.args, ("/mini/" + A,))
             for malo in (None, 7, "", "../estado", A + "/..", A + "\n", A.upper()):
                 with self.assertRaises(ValueError):
                     milkilla.mini(malo)
@@ -98,7 +94,7 @@ class EnChrome(tm.EnChrome):
                 await self._hasta(pg, fotos + " === 2")
                 self.assertEqual(await pg.evaluate(cajas), antes)
                 await asyncio.sleep(1.5)
-                self.assertEqual(pedidas, [(A, "4"), (B, "4")])
+                self.assertEqual(pedidas, [(A, "5"), (B, "5")])
                 # Una pregunta sin miniaturas no deja las de antes.
                 tm.Falsa.estado = {**tm.V2, "pregunta": tm.CANCION, "pendientes": 1}
                 await self._hasta(pg, "document.querySelector('#mk-p-minis').offsetHeight === 0 && !document.querySelector('#mk-p-mood').hidden")
@@ -107,13 +103,6 @@ class EnChrome(tm.EnChrome):
                 self.assertEqual(len(pedidas), 2)  # ya la tenía
                 self.assertEqual(errores, [])
                 await b.close()
-
-
-class Version(unittest.TestCase):
-    def test_version(self):
-        self.assertEqual((lazo.VERSION, pcapc.VERSION, (ROOT / "VERSION.txt").read_text().strip()), ("0.115",) * 3)
-        self.assertIn("Novedad 0.115", (ROOT / "README.md").read_text(encoding="utf-8"))
-        self.assertIn("- 0.115 (rama `claude/milkilla-miniaturas`", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

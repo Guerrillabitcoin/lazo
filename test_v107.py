@@ -78,7 +78,7 @@ class Opciones(unittest.TestCase):
         self.assertEqual(st["pregunta"]["opciones"], ["Bio - Mitosis", "Weave", "Ninguno", "Los dos"])
         self.assertEqual(st["puede"], ["opcion", "parar"])
         self.assertIs(st["parado"], False)
-        self.assertEqual(Falsa.visto[0][:2], ("/estado", "4"))  # así sabe Milkilla que puede mandarlas
+        self.assertEqual(Falsa.visto[0][:2], ("/estado", "5"))  # así sabe Milkilla que puede mandarlas
 
     def test_responder(self):
         milkilla.estado()
@@ -141,12 +141,12 @@ class Pagina(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.115")
-        self.assertEqual(pcapc.VERSION, "0.115")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.115")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.115")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.115")
-        self.assertIn('const PAGE_VERSION = "0.115"', JS)
+        self.assertEqual(lazo.VERSION, "0.116")
+        self.assertEqual(pcapc.VERSION, "0.116")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.116")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.116")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.116")
+        self.assertIn('const PAGE_VERSION = "0.116"', JS)
 
     def test_notas(self):
         self.assertIn("Novedad 0.107", README)

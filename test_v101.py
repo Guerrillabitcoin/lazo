@@ -142,12 +142,12 @@ class AplicarSuyoNoEnsucia(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.115")
-        self.assertEqual(pcapc.VERSION, "0.115")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.115")
-        self.assertIn("0.115", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
-        self.assertIn("0.115", (ROOT / "static" / "app.js").read_text(encoding="utf-8"))
-        self.assertIn("0.115", (ROOT / "static" / "mesa.html").read_text(encoding="utf-8"))
+        self.assertEqual(lazo.VERSION, "0.116")
+        self.assertEqual(pcapc.VERSION, "0.116")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.116")
+        self.assertIn("0.116", (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("0.116", (ROOT / "static" / "app.js").read_text(encoding="utf-8"))
+        self.assertIn("0.116", (ROOT / "static" / "mesa.html").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

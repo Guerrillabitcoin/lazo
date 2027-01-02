@@ -31,15 +31,15 @@ MILKILLA = (ROOT / "milkilla.py").read_text(encoding="utf-8")
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(lazo.VERSION, "0.115")
-        self.assertEqual(pcapc.VERSION, "0.115")
-        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.115")
-        self.assertEqual(reportar.AGENTE, "LaZoo/0.115")
-        self.assertEqual(avisar.AGENTE, "LaZoo/0.115")
-        self.assertTrue(README.startswith("# LaZoo 0.115"))
-        self.assertIn('const PAGE_VERSION = "0.115"', JS)
-        self.assertIn('<p class="ver">0.115', MESA)
-        self.assertIn("<title>LaZoo 0.115</title>", HTML)
+        self.assertEqual(lazo.VERSION, "0.116")
+        self.assertEqual(pcapc.VERSION, "0.116")
+        self.assertEqual((ROOT / "VERSION.txt").read_text().strip(), "0.116")
+        self.assertEqual(reportar.AGENTE, "LaZoo/0.116")
+        self.assertEqual(avisar.AGENTE, "LaZoo/0.116")
+        self.assertTrue(README.startswith("# LaZoo 0.116"))
+        self.assertIn('const PAGE_VERSION = "0.116"', JS)
+        self.assertIn('<p class="ver">0.116', MESA)
+        self.assertIn("<title>LaZoo 0.116</title>", HTML)
 
     def test_notas(self):
         self.assertIn("Novedad 0.105", README)

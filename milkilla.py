@@ -35,7 +35,7 @@ REPORTES = ("gusta", "no", "no_pega", "otro", "mas_mov", "menos_mov", "menos_par
             "sobra_efecto",                # 0.105: tiene botón en la pastilla v2
             "parar")                       # 0.107: lo mismo que MUTE en el Jam (Milkilla t145)
 PUEDE = ("opcion", "parar")   # 0.107: lo que Milkilla dice que sabe hacer, en /estado
-PASTILLA = "4"        # versión de la pastilla que se le dice a Milkilla (2 = preguntas con opciones, 0.107; 3 = con deslizador, 0.114; 4 = con miniaturas, 0.115)
+PASTILLA = "5"        # versión de la pastilla que se le dice a Milkilla (2 = preguntas con opciones, 0.107; 3 = con deslizador, 0.114; 4 = con miniaturas, 0.115; 5 = con previsualizaciones, 0.116)
 # 0.103: «Mood al revés». No se le manda a Milkilla: LaZoo lee el mood en /estado y manda oscura o luminosa.
 MOOD_REVES = "mood_reves"
 
@@ -86,6 +86,9 @@ PENDIENTES_MAX = 40   # preguntas que se pasaron y se contestan luego
 MINIS_MAX = 2
 MINI_REF = re.compile(r"[0-9a-f]{40}-[0-9a-f]{1,16}")
 MINI_BYTES = 45000    # en base64 cabe en los 64 KB que se leen de Milkilla
+MUESTRA_REF = re.compile(r"[0-9a-f]{32}")
+MUESTRA_BYTES = 180000
+MUESTRAS_MAX = 3
 EJE_MINIMO = 8        # menos que esto es un roce: no se manda
 
 # Sin proxy del sistema: esto no puede salir del PC.
@@ -106,7 +109,7 @@ class Rechazo(ValueError):
         self.motivo = motivo
 
 
-def _pedir(ruta: str, cuerpo: dict[str, Any] | None = None) -> dict[str, Any]:
+def _pedir(ruta: str, cuerpo: dict[str, Any] | None = None, leer: int = 65536) -> dict[str, Any]:
     datos = None if cuerpo is None else json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
     if datos is not None and len(datos) > CUERPO_MAX:
         raise ValueError("Es demasiado largo para Milkilla")
@@ -114,7 +117,7 @@ def _pedir(ruta: str, cuerpo: dict[str, Any] | None = None) -> dict[str, Any]:
                                  headers={"X-Milkilla": "1", "X-Pastilla": PASTILLA, "Content-Type": "application/json"})
     try:
         with _abridor.open(req, timeout=ESPERA) as res:
-            out = json.loads(res.read(65536).decode("utf-8"))
+            out = json.loads(res.read(leer).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         error = motivo = ""
         try:
@@ -256,16 +259,39 @@ def _minis(cruda: Any) -> list[dict[str, Any]]:
     return out[:MINIS_MAX]
 
 
+def _muestras(cruda: Any) -> list[dict[str, Any]]:
+    """0.116: previsualizaciones en movimiento: 16 imágenes de 256×144 en una tira de 4×4, a 160 ms. `antes` = cuántas de
+    las primeras van sin el efecto. `ref` None = aún no está; con `falla`, no va a estar."""
+    out: list[dict[str, Any]] = []
+    for m in cruda if isinstance(cruda, list) else []:
+        # la página solo sabe mover esta forma: con otra, mejor nada que una imagen descuadrada
+        if not isinstance(m, dict) or (m.get("n"), m.get("col"), m.get("ms")) != (16, 4, 160) or not _texto(m.get("titulo")):
+            continue
+        ref = m.get("ref")
+        out.append({"titulo": _texto(m.get("titulo"), OPCION_MAX), "ref": ref if isinstance(ref, str) and MUESTRA_REF.fullmatch(ref) else None,
+                    "falla": m.get("falla") is True, "antes": 4 if m.get("antes") == 4 else 0})
+    return out[:MUESTRAS_MAX]
+
+
+def muestra(ref: Any) -> dict[str, Any]:
+    """La tira de una previsualización, como `mini`."""
+    return _imagen("/muestra/", MUESTRA_REF, ref, MUESTRA_BYTES)
+
+
 def mini(ref: Any) -> dict[str, Any]:
     """La miniatura de un visual, en JPEG y base64. Sin ella (o con Milkilla cerrada) no es un error: {"jpg": None}."""
-    if not isinstance(ref, str) or not MINI_REF.fullmatch(ref):
-        raise ValueError("No entiendo qué miniatura")
+    return _imagen("/mini/", MINI_REF, ref, MINI_BYTES)
+
+
+def _imagen(ruta: str, forma: re.Pattern[str], ref: Any, tope: int) -> dict[str, Any]:
+    if not isinstance(ref, str) or not forma.fullmatch(ref):
+        raise ValueError("No entiendo qué imagen")
     try:
-        jpg = _pedir("/mini/" + ref).get("jpg")
+        jpg = _pedir(ruta + ref, leer=tope * 4 // 3 + 4000).get("jpg")
         datos = base64.b64decode(jpg, validate=True) if isinstance(jpg, str) else b""
     except (Cerrada, Rechazo, binascii.Error, ValueError):
         return {"ok": True, "jpg": None}
-    return {"ok": True, "jpg": jpg if datos[:3] == b"\xff\xd8\xff" and len(datos) <= MINI_BYTES else None}
+    return {"ok": True, "jpg": jpg if datos[:3] == b"\xff\xd8\xff" and len(datos) <= tope else None}
 
 
 _eventos: dict[str, dict[str, Any]] = {}   # id -> {"tipo", "etiquetas": {limpia: la de Milkilla}}; los últimos vistos
@@ -386,6 +412,8 @@ def _pregunta(cruda: Any, luego: bool = False) -> dict[str, Any] | None:
         out["mood"] = _texto(cruda.get("mood"))
     if _minis(cruda.get("minis")):
         out["minis"] = _minis(cruda.get("minis"))
+    if _muestras(cruda.get("muestras")):
+        out["muestras"] = _muestras(cruda.get("muestras"))
     if luego:
         out.update(cambialo=False, cuando=_texto(cruda.get("cuando"), 20), cancion=_texto(cruda.get("cancion"), 80))
         del out["caduca"], out["hace"]
@@ -830,6 +858,8 @@ def hacer(body: dict[str, Any]) -> dict[str, Any]:
         return reporte_sesion(body["reporte_sesion"])
     if "mini" in body:
         return mini(body["mini"])
+    if "muestra" in body:
+        return muestra(body["muestra"])
     if "pide" in body:
         return pedir(body["pide"])
     if "respuesta" in body:
