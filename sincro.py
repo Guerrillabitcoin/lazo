@@ -50,7 +50,17 @@ def yo() -> dict:
     import pcapc
 
     return {"pc_id": pcapc.AJUSTES.pc_id or pcapc.AJUSTES.clave()[3:], "nombre": pcapc.AJUSTES.nombre_propio() or control.pc_name(),
-            "puerto": int(PUERTO), "sistema": _sistema()}
+            "puerto": int(PUERTO), "sistema": _sistema(), "lazoo": pcapc.VERSION}
+
+
+VERSIONES: dict[str, str] = {}  # 0.111: id del otro PC aquí → su versión de LaZoo ("" = anterior a la 0.111)
+
+
+def _apuntar_version(ident: str, data: Any) -> None:
+    import re
+
+    v = data.get("yo", {}).get("lazoo") if isinstance(data, dict) and isinstance(data.get("yo"), dict) else None
+    VERSIONES[ident] = v if isinstance(v, str) and re.fullmatch(r"\d{1,3}\.\d{1,4}", v) else ""
 
 
 def paquete(completo: bool = True) -> dict:
@@ -103,6 +113,7 @@ def atender(who: str, ip: str, data: Any) -> tuple[int, dict]:
         return 400, {"error": "falta quién eres"}
     if suyo["pc_id"] == pcapc.AJUSTES.pc_id:
         return 400, {"error": "es este mismo PC"}
+    _apuntar_version(who, data)
     nombres.NOMBRES.enlazar(who, "pc:" + suyo["pc_id"], host=f"{ip}:{suyo['puerto']}" if ":" not in ip else f"[{ip}]:{suyo['puerto']}")
     nombres.NOMBRES.fusionar(data.get("nombres"))
     if isinstance(data.get("borde"), dict):
@@ -116,6 +127,7 @@ def atender(who: str, ip: str, data: Any) -> tuple[int, dict]:
     try:  # 0.110: archivos que esperan a que ese PC los recoja
         import entrepcs
 
+        entrepcs.ENTRE.repartir(recoge=who)  # 0.113: lo que aún no tiene se pone a esperarle, solo
         esperan = entrepcs.ENTRE.pendientes_para(who)
     except Exception:  # noqa: BLE001
         esperan = []
@@ -261,6 +273,7 @@ class Sincro:
         if suyo is None:
             self._poner(pid, estado="error", siguiente=self.reloj() + ESPERA_ERROR, mensaje="Respuesta rara del otro PC")
             return "error"
+        _apuntar_version(pid, r)
         host = f"[{fila['host']}]" if ":" in str(fila["host"]) else str(fila["host"])
         nombres.NOMBRES.enlazar(pid, "pc:" + suyo["pc_id"], host=f"{host}:{fila['puerto']}")
         nombres.NOMBRES.fusionar(r.get("nombres"))
@@ -278,6 +291,12 @@ class Sincro:
                 entrepcs.ENTRE.recoger(fila, kd, r["archivos"], suyo["nombre"])
             except Exception:  # noqa: BLE001
                 pass
+        try:  # 0.113: y lo de este PC que a él le falta, se le manda solo
+            import entrepcs
+
+            entrepcs.ENTRE.repartir(directo=pid)
+        except Exception:  # noqa: BLE001
+            pass
         firma_ok = ""
         desacuerdos = 0
         if comparte and r.get("comparte") is True:

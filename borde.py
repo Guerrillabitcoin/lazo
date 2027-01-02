@@ -365,7 +365,33 @@ def _cerca_del_borde(x: int, y: int, c: dict[str, int], lado: str, margen: int) 
 
 # --- Pantallas de este PC (y, con suerte, de un Linux con Wayland) ---------------------------
 
-def pantallas_de_este() -> list[dict[str, Any]]:
+PANTALLAS_VALEN = 20.0  # s que se recuerdan en Linux (0.112)
+_pant_lock = threading.Lock()
+_pant: list[Any] = [None, 0.0]
+
+
+def pantallas_de_este(fresco: bool = False) -> list[dict[str, Any]]:
+    """Las pantallas de este PC. 0.112: en Linux se recuerdan PANTALLAS_VALEN s. Preguntarlo es
+    lanzar `xrandr` (o hablar con XWayland, que en una sesión Wayland puede tener que arrancar): se
+    hacía en cada sincronización con otro PC (cada 5 s), cada vez que se colocaba el puntero y,
+    lo peor, antes de contestar al PC que empieza a controlar este."""
+    recordar = sys.platform.startswith("linux") and "unittest" not in sys.modules
+    if recordar and not fresco:
+        filas, cuando = _pant
+        if filas is not None and time.monotonic() - cuando < (PANTALLAS_VALEN if filas else 3.0):
+            return [dict(f) for f in filas]
+    with _pant_lock:
+        if recordar and not fresco:  # otro hilo acaba de preguntarlo
+            filas, cuando = _pant
+            if filas is not None and time.monotonic() - cuando < (PANTALLAS_VALEN if filas else 3.0):
+                return [dict(f) for f in filas]
+        filas = _pantallas_ahora()
+        if recordar:
+            _pant[:] = [[dict(f) for f in filas], time.monotonic()]
+    return filas
+
+
+def _pantallas_ahora() -> list[dict[str, Any]]:
     try:
         import control
 
@@ -976,9 +1002,15 @@ class Vigilante:
         fn = getattr(getattr(ctl, "captura", None), "empujon", None)
         try:
             dx, dy = fn() if callable(fn) else (0, 0)
-            return int(dx), int(dy)
         except Exception:  # noqa: BLE001
-            return 0, 0
+            dx, dy = 0, 0
+        try:  # 0.111: y lo que empuja el móvil
+            import control
+
+            mx, my = control.empujon_movil()
+        except Exception:  # noqa: BLE001
+            mx, my = 0, 0
+        return int(dx) + int(mx), int(dy) + int(my)
 
 
 def hacia(mov: tuple[int, int], lado: str) -> bool:

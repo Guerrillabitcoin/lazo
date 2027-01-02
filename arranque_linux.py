@@ -8,7 +8,8 @@ o si la bandeja se caía, LaZoo no estaba y nadie decía nada.
        por DISPLAY y WAYLAND_DISPLAY.
     2. Si LaZoo ya está abierto en ese puerto, no abre otro.
     3. Abre la bandeja y, si se cae, la vuelve a abrir (hasta INTENTOS veces). Si la cierras tú, no.
-    4. Apunta lo que pasó en ~/.cache/lazoo/arranque.log (sin PIN ni nada de lo que copias).
+    4. Apunta lo que pasó en ~/.cache/lazoo/arranque.log, y desde la 0.112 también lo que LaZoo
+       escribiría en una consola (sin el PIN ni nada de lo que copias).
 
 Solo biblioteca estándar. Nada sale a internet.
 """
@@ -125,14 +126,20 @@ def main(argv: list[str] | None = None, env: dict[str, str] | None = None,
         apuntar(f"No hay escritorio después de {ESPERA_ESCRITORIO:.0f} s: no arranca.", log)
         return 2
     env["PYTHONFAULTHANDLER"] = "1"  # si se cae, en el registro queda dónde
+    # 0.112: lo que LaZoo iría escribiendo en una consola (quién conecta, qué PC controla este, qué
+    # tardó) también se guarda, al momento y sin el PIN. Antes se tiraba y no había forma de saber
+    # por qué el otro PC decía «no responde».
+    env["PYTHONUNBUFFERED"] = "1"
+    env["LAZO_SIN_PIN"] = "1"
 
     def lanzar(cmd: list[str], entorno: dict[str, str]) -> int:
         try:
-            errores: Any = open(log, "a", encoding="utf-8")
+            salida: Any = open(log, "a", encoding="utf-8")
         except OSError:
-            errores = subprocess.DEVNULL
-        try:  # la salida normal (lleva el PIN) no se guarda
-            return subprocess.call(cmd, env=entorno, cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=errores)
+            salida = subprocess.DEVNULL
+        errores = salida
+        try:
+            return subprocess.call(cmd, env=entorno, cwd=str(ROOT), stdout=salida, stderr=errores)
         finally:
             if errores is not subprocess.DEVNULL:
                 errores.close()
